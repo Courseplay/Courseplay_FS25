@@ -120,6 +120,25 @@ test('rejected preparation retries GIANTS action with its requested direction', 
     eq(tick(s,1070,7),true)
 end)
 
+test('preparing flag cannot starve rejected preparation action retries', function()
+    local s = strategy()
+    local finished, preparing, calls = false, true, 0
+    s.vehicle.child.getIsAIPreparingToDrive = function() return preparing end
+    s.vehicle.actionController = {actions={{name='fold',
+        aiEventListener={{eventName='onAIImplementPrepareForWork',direction=1}},
+        getIsFinished=function() return finished end,
+        doAction=function(self,direction,isAI)
+            eq(direction,1); eq(isAI,true); calls=calls+1; finished=true
+        end}}}
+    s:beginAIWorkStart(); tick(s,50,1); tick(s,60,2)
+    eq(tick(s,70,3),false); eq(calls,0)
+    eq(tick(s,560,4),false); eq(calls,1)
+    -- Finishing an action must not override another preparation blocker.
+    eq(tick(s,1060,5),false); eq(calls,1)
+    preparing=false
+    eq(tick(s,1070,6),true)
+end)
+
 test('unrelated and already completed actions are not retried', function()
     local s = strategy()
     local calls=0
