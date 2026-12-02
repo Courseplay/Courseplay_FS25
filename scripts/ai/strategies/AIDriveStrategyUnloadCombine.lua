@@ -352,6 +352,51 @@ function AIDriveStrategyUnloadCombine:isManualChopper()
     return self:isManualCombine() and proxy:isManualChopper()
 end
 
+--- Short-range sugarcane conveyors need trailer alignment, not chopper spacing.
+function AIDriveStrategyUnloadCombine:usesPreciseSugarcaneAlignment()
+    if self:isManualCombine() then return false end
+    local strategy = self:getCombineStrategy()
+    local controller = strategy and strategy.combineController
+    return controller ~= nil and controller.isSugarcaneHarvesterWithBunker ~= nil and
+        controller:isSugarcaneHarvesterWithBunker() and strategy:hasAutoAimPipe()
+end
+
+function AIDriveStrategyUnloadCombine:getSugarcaneUnloadTarget()
+    local strategy = self:getCombineStrategy()
+    if not self.sugarcaneUnloadTarget or self.sugarcaneUnloadTarget.combineStrategy ~= strategy then
+        self.sugarcaneUnloadTarget = SugarcaneUnloadTarget(self,strategy)
+    end
+    return self.sugarcaneUnloadTarget
+end
+
+--- Keep a stable interior receiving point in the measured conveyor reach.
+function AIDriveStrategyUnloadCombine:driveBesideSugarcane()
+    local target = self:getSugarcaneUnloadTarget()
+    local rootX,pipeZ,reason = target:getOffset()
+    if rootX == nil then
+        self:setMaxSpeed(0)
+        self:debugSparse('Sugarcane unloader waiting: %s',reason or 'no-position')
+        return
+    end
+    local strategy = self:getCombineStrategy()
+    local reference = self:getPipeOffsetReferenceNode()
+    local ax,ay,az = target:getAimWorldPosition()
+    local _,_,fillZ = worldToLocal(reference,ax,ay,az)
+    local error = pipeZ-fillZ
+    local factor = strategy:isDischarging() and 0.75 or 2
+    local speed = math.abs(self.combineToUnload.lastSpeedReal or 0)*3600 + CpMathUtil.clamp(error*factor,-10,15)
+    if error > 0.5 and speed < 2 then speed=2 end
+    if strategy:isPipeMoving() then speed=math.min(speed,self.combineToUnload:getLastSpeed()+2) end
+    local _,_,z = localToLocal(self.vehicle:getAIDirectionNode(),reference,0,0,0)
+    local gx,_,gz = localToWorld(reference,rootX,0,z+self.ppc:getNormalLookaheadDistance())
+    local _,_,forward = worldToLocal(self.vehicle:getAIDirectionNode(),gx,0,gz)
+    if forward <= 1 then speed=0 end
+    self:setMaxSpeed(math.max(0,math.min(speed,self.settings.fieldSpeed:getValue())))
+    self:debugSparse('Sugarcane unloader: rootX=%.2f fillZ=%.2f targetZ=%.2f error=%.2f speed=%.1f',
+        rootX,fillZ,pipeZ,error,speed)
+    return gx,gz
+end
+
 function AIDriveStrategyUnloadCombine:getManualChopperFollower()
     local proxy = self:getCombineStrategy()
     if not self.manualChopperFollower or self.manualChopperFollower.proxy ~= proxy then
@@ -409,7 +454,7 @@ end
 
 function AIDriveStrategyUnloadCombine:isProximitySpeedControlEnabled()
     local strategy = self:getCombineStrategy()
-    return not (self.state == self.states.UNLOADING_MOVING_COMBINE and strategy and strategy:hasAutoAimPipe())
+    return self:usesPreciseSugarcaneAlignment() or not (self.state == self.states.UNLOADING_MOVING_COMBINE and strategy and strategy:hasAutoAimPipe())
 end
 
 function AIDriveStrategyUnloadCombine:ignoreProximityObject(object, vehicle, moveForwards, hitTerrain)
@@ -421,7 +466,7 @@ function AIDriveStrategyUnloadCombine:ignoreProximityObject(object, vehicle, mov
             (self:isManualCombine() and not self:isManualChopper() and self.state == self.states.DRIVING_TO_COMBINE and hitTerrain) or
             (self:isManualCombine() and not self:isManualChopper() and self.state == self.states.UNLOADING_MOVING_COMBINE and hitTerrain) or
             -- these states handle the proximity by themselves
-            (self.state == self.states.UNLOADING_MOVING_COMBINE and vehicle == self.combineToUnload) or
+            (self.state == self.states.UNLOADING_MOVING_COMBINE and vehicle == self.combineToUnload and not self:usesPreciseSugarcaneAlignment()) or
             (self.state == self.states.HANDLE_CHOPPER_HEADLAND_TURN and vehicle == self.combineToUnload)
 end
 
@@ -540,7 +585,7 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
     elseif self.state == self.states.UNLOADING_MOVING_COMBINE then
 
         local x, z
-        if self:getCombineStrategy():hasAutoAimPipe() then
+        if self:getCombineStrategy():hasAutoAimPipe() and not self:usesPreciseSugarcaneAlignment() then
             x, z = self:unloadMovingChopper()
         else
             x, z = self:unloadMovingCombine(dt)
@@ -723,6 +768,7 @@ end
 --- For manually-driven combines this goal is computed on every frame (bypassing the placeholder course entirely) so
 --- the unloader stays aligned through curves using the live pipe reference node.
 function AIDriveStrategyUnloadCombine:driveBesideCombine()
+    if self:usesPreciseSugarcaneAlignment() then return self:driveBesideSugarcane() end
 
     local dz = self:getBestTargetNodeDistanceFromPipe()
     if dz == nil then
@@ -1074,7 +1120,7 @@ end
 --- side of the chopper is already harvested, or behind it if both sides have fruit.
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyUnloadCombine:calculateAutoAimPipeOffsetX(harvester)
-    if harvester and self:isManualChopper() then return self:getAutoAimPipeOffsetX() end
+    if harvester and (self:isManualChopper() or self:usesPreciseSugarcaneAlignment()) then return self:getAutoAimPipeOffsetX() end
     local strategy = harvester and self:getCombineStrategy()
     if strategy and strategy.hasAutoAimPipe and strategy:hasAutoAimPipe() then
         local fruitLeft, fruitRight = strategy:getFruitAtSides()
@@ -1214,6 +1260,13 @@ end
 ---@return number, number x and z offset of the pipe's end from the combine's root node in the Giants coordinate system
 ---(x > 0 left, z > 0 forward) corrected with the manual offset settings
 function AIDriveStrategyUnloadCombine:getPipeOffset(combine)
+    if self:usesPreciseSugarcaneAlignment() then
+        local x,z = self:getSugarcaneUnloadTarget():getOffset()
+        if x ~= nil then return x,z end
+        -- Neutral numeric fallback for approach calculations; call/unload guards
+        -- reject an unavailable receiving position instead of driving there.
+        return self:getCombineStrategy():getPipeOffset(-self.settings.combineOffsetX:getValue(),self.settings.combineOffsetZ:getValue())
+    end
     local offsetX, offsetZ = self:getCombineStrategy():getPipeOffset(-self.settings.combineOffsetX:getValue(), self.settings.combineOffsetZ:getValue())
     if self:getCombineStrategy():hasAutoAimPipe() then
         return self:getAutoAimPipeOffsetX(), offsetZ
@@ -1232,6 +1285,7 @@ function AIDriveStrategyUnloadCombine:getFollowingCourseOffset(combine)
 end
 
 function AIDriveStrategyUnloadCombine:getAutoAimPipeOffsetX()
+    if self:usesPreciseSugarcaneAlignment() then return self:getPipeOffset(self.combineToUnload) end
     if self:isManualChopper() then
         local follower = self:getManualChopperFollower()
         return follower:getSideOffset(follower.side)
@@ -1280,6 +1334,7 @@ function AIDriveStrategyUnloadCombine:releaseCombine()
     end
     self.combineToUnload = nil
     self.manualChopperFollower = nil
+    self.sugarcaneUnloadTarget = nil
     self.manualChopperReverseStart = nil
     self:clearInfoText(InfoTextManager.MANUAL_CHOPPER_WAITING)
     self.servingManualCombine = false
@@ -1370,7 +1425,7 @@ end
 
 function AIDriveStrategyUnloadCombine:isBehindAndAlignedToCombine(debugEnabled)
     -- if the harvester has an auto aim pipe, like a chopper we can relax our conditions
-    local hasAutoAimPipe = self:getCombineStrategy():hasAutoAimPipe()
+    local hasAutoAimPipe = self:getCombineStrategy():hasAutoAimPipe() and not self:usesPreciseSugarcaneAlignment()
     local dx, _, dz = localToLocal(self.vehicle.rootNode, self:getPipeOffsetReferenceNode(), 0, 0, 0)
     local pipeOffset = self:getPipeOffset(self.combineToUnload)
     if dz > (hasAutoAimPipe and -5 or 0) then
@@ -1781,6 +1836,14 @@ end
 function AIDriveStrategyUnloadCombine:call(combine, waypoint)
     self.combineToUnload = combine
     self.servingManualCombine = self:isManualCombine()
+    if self:usesPreciseSugarcaneAlignment() then
+        local point,reason = self:getSugarcaneUnloadTarget():getTarget()
+        if not point then
+            self:debug('Sugarcane unloader: no safe receiving position (%s)',reason or 'unknown')
+            self:releaseCombine()
+            return false
+        end
+    end
     local xOffset, zOffset = self:getPipeOffset(combine)
     if waypoint then
         -- combine set up a rendezvous waypoint for us, go there

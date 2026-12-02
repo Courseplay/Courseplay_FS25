@@ -204,4 +204,32 @@ test('complete buffered cycle keeps the course and can fill and wait again',func
     assert(s.unloadState==s.states.STOPPING_FOR_UNLOAD and s.maxSpeed==0)
 end)
 
+test('restart diagnostic survives the actual two-stage Courseplay logging format',function()
+    local s,c,i=fixture(1000,1000,0)
+    tick(s);tick(s);i.raw,i.free=900,100
+    local function loadFunction(file,declaration)
+        local handle=assert(io.open(file,'r'));local source=handle:read('*a');handle:close()
+        local start=assert(source:find(declaration,1,true))
+        local finish=assert(source:find('\nend',start,true))
+        assert(loadstring(source:sub(start,finish+3)))()
+    end
+    AIDriveStrategyCourse={}
+    CpDebug={isChannelActive=function() return true end,getText=function() return 'test' end}
+    CpUtil={debugEnabledForVehicle=function() return true end,getName=function() return 'CH950' end,
+        try=function(fn,...) return fn(...) end}
+    getDate=function() return ':00' end
+    loadFunction('scripts/CpUtil.lua','function CpUtil.internalPrint(tag, ...)')
+    loadFunction('scripts/CpUtil.lua','function CpUtil.internalPrintVehicle(vehicle, tag, str, ...)')
+    loadFunction('scripts/CpUtil.lua','function CpUtil.debugVehicle(channel, vehicle, ...)')
+    loadFunction('scripts/ai/strategies/AIDriveStrategyCourse.lua','function AIDriveStrategyCourse:debug(...)')
+    s.debug=AIDriveStrategyCourse.debug
+    s.getStateAsString=function() return 'WAITING_FOR_UNLOAD_ON_FIELD' end
+    local originalPrint=print
+    local message
+    print=function(text) message=text end
+    tick(s)
+    print=originalPrint
+    assert(s.resumes==1 and message and message:find('90.0 percent',1,true))
+end)
+
 print('Sugarcane bunker regression tests: '..count..' passed')

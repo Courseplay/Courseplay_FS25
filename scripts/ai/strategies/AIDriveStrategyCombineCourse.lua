@@ -388,7 +388,7 @@ function AIDriveStrategyCombineCourse:driveUnloadOnField()
             if self.combineController:isSugarcaneHarvesterWithBunker() then
                 if not self:isFull() and self.combineController:getFillLevelPercentage() <=
                         self.sugarcaneBunkerResumeFillLevelPercentage and not self:shouldStopForUnloading() then
-                    self:debug('Sugarcane bunker at %.1f%%, continue working', self.combineController:getFillLevelPercentage())
+                    self:debug('Sugarcane bunker at %.1f percent, continue working', self.combineController:getFillLevelPercentage())
                     self:changeToFieldWork()
                 end
             elseif not self:isFull() and not self:shouldStopForUnloading() and not self:alwaysNeedsUnloader() then
