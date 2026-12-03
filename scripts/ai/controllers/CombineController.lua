@@ -209,7 +209,18 @@ function CombineController:isChopper()
 end
 
 function CombineController:isSugarcaneHarvester()
-    local isSugarcaneType = self.vehicle.typeName ~= nil and string.find(self.vehicle.typeName, "combineCutterFruitPreparer", 1, true) ~= nil
+    local isSugarcaneType = false
+
+    if self.implement.typeName ~= nil and string.find(self.implement.typeName, "combineCutterFruitPreparer", 1, true) ~= nil then
+        if self.implement.spec_fruitPreparer ~= nil and self.implement.spec_fruitPreparer.fruitTypes ~= nil then
+            for _, fruitTypeIndex in ipairs(self.implement.spec_fruitPreparer.fruitTypes) do
+                if fruitTypeIndex == FruitType.SUGARCANE then
+                    isSugarcaneType = true
+                    break
+                end
+            end
+        end
+    end 
 
     return isSugarcaneType;
 end
