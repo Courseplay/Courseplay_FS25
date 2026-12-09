@@ -187,6 +187,37 @@ test('GIANTS moving fill target does not move the snapshotted receiving point',f
     local x,y,z=h:getAimWorldPosition();trailer.aim.z=trailer.aim.z+3
     local x2,y2,z2=h:getAimWorldPosition();assert(x==x2 and y==y2 and z==z2)
 end)
+
+test('configured moving fill range uses its centre without moving the native node',function()
+    local u,cs,trailer=fixture()
+    trailer.aim.parent=trailer.rootNode
+    trailer.aim.z=trailer.rootNode.z+1.6
+    local native={node=trailer.aim,baseTrans={0,2,1.6},startZ=1.6,endZ=-1.4}
+    trailer.getFillUnitByIndex=function() return {autoAimTarget=native} end
+    local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
+    assert(math.abs(h.aim.z-0.1)<0.001)
+    assert(trailer.aim.z==trailer.rootNode.z+1.6 and native.baseTrans[3]==1.6)
+    local x,z=h:getOffset()
+    trailer.aim.z=trailer.rootNode.z-1.4;g_time=600
+    local nx,nz=h:getOffset()
+    assert(math.abs(nx-x)<0.001 and math.abs(nz-z)<0.001)
+end)
+
+test('reversed fill range and transformed parent retain a compartment-specific centre',function()
+    local u,cs,trailer=fixture()
+    local parent={x=trailer.rootNode.x,y=0,z=trailer.rootNode.z-1,angle=0}
+    local native={node={parent=parent},baseTrans={0,2,1},startZ=-1,endZ=3}
+    trailer.getFillUnitByIndex=function(self,index) assert(index==1);return {autoAimTarget=native} end
+    local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
+    assert(math.abs(h.aim.z)<0.001)
+end)
+
+test('invalid configured fill range falls back to the existing native receiving point',function()
+    local u,cs,trailer=fixture()
+    trailer.getFillUnitByIndex=function() return {autoAimTarget={node={parent=trailer.rootNode},
+        baseTrans={0,2,0},startZ=30,endZ=40}} end
+    local h=u:getSugarcaneUnloadTarget();assert(h:getTarget());assert(h.aim.z==0)
+end)
 test('receiving point follows trailer movement and articulation',function()
     local u,cs,trailer=fixture();local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
     trailer.rootNode.x=4;trailer.rootNode.z=-22

@@ -18,6 +18,24 @@ function SugarcaneUnloadTarget:getAimPoint(target)
     local trailer, index = target.trailer, target.fillUnitIx
     local size = trailer.size
     if not size or not size.width or not size.length or not trailer.rootNode then return end
+    local function interior(x,y,z)
+        if math.abs(x) <= size.width/2-self.EDGE_MARGIN and
+                math.abs(z-(size.lengthOffset or 0)) <= size.length/2-self.EDGE_MARGIN then
+            return {node=trailer.rootNode, x=x, y=y, z=z}
+        end
+    end
+    -- GIANTS may start a movable auto-aim point near the front wall. Plan around
+    -- the middle of its configured fill range rather than freezing that endpoint.
+    -- Do not move the GIANTS node: pipe aiming and fill distribution remain native.
+    local unit = trailer.getFillUnitByIndex and trailer:getFillUnitByIndex(index)
+    local autoAim = unit and unit.autoAimTarget
+    if autoAim and autoAim.node and autoAim.baseTrans and
+            type(autoAim.startZ) == 'number' and type(autoAim.endZ) == 'number' then
+        local x,y,z = localToLocal(getParent(autoAim.node),trailer.rootNode,
+            autoAim.baseTrans[1],autoAim.baseTrans[2],(autoAim.startZ+autoAim.endZ)/2)
+        local point = interior(x,y,z)
+        if point then return point end
+    end
     local nodes = {}
     if trailer.getFillUnitAutoAimTargetNode then
         local node = trailer:getFillUnitAutoAimTargetNode(index)
@@ -26,10 +44,8 @@ function SugarcaneUnloadTarget:getAimPoint(target)
     table.insert(nodes, target.node)
     for _, node in ipairs(nodes) do
         local x,y,z = localToLocal(node, trailer.rootNode, 0,0,0)
-        if math.abs(x) <= size.width/2-self.EDGE_MARGIN and
-                math.abs(z-(size.lengthOffset or 0)) <= size.length/2-self.EDGE_MARGIN then
-            return {node=trailer.rootNode, x=x, y=y, z=z}
-        end
+        local point = interior(x,y,z)
+        if point then return point end
     end
 end
 
