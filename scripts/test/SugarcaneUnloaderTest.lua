@@ -188,14 +188,14 @@ test('GIANTS moving fill target does not move the snapshotted receiving point',f
     local x2,y2,z2=h:getAimWorldPosition();assert(x==x2 and y==y2 and z==z2)
 end)
 
-test('configured moving fill range uses its centre without moving the native node',function()
+test('configured fill range adds forward reserve without moving the native node',function()
     local u,cs,trailer=fixture()
     trailer.aim.parent=trailer.rootNode
     trailer.aim.z=trailer.rootNode.z+1.6
     local native={node=trailer.aim,baseTrans={0,2,1.6},startZ=1.6,endZ=-1.4}
     trailer.getFillUnitByIndex=function() return {autoAimTarget=native} end
     local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
-    assert(math.abs(h.aim.z-0.1)<0.001)
+    assert(math.abs(h.aim.z+0.4)<0.001)
     assert(trailer.aim.z==trailer.rootNode.z+1.6 and native.baseTrans[3]==1.6)
     local x,z=h:getOffset()
     trailer.aim.z=trailer.rootNode.z-1.4;g_time=600
@@ -203,13 +203,21 @@ test('configured moving fill range uses its centre without moving the native nod
     assert(math.abs(nx-x)<0.001 and math.abs(nz-z)<0.001)
 end)
 
-test('reversed fill range and transformed parent retain a compartment-specific centre',function()
+test('reversed fill range and transformed parent retain the forward reserve',function()
     local u,cs,trailer=fixture()
     local parent={x=trailer.rootNode.x,y=0,z=trailer.rootNode.z-1,angle=0}
     local native={node={parent=parent},baseTrans={0,2,1},startZ=-1,endZ=3}
     trailer.getFillUnitByIndex=function(self,index) assert(index==1);return {autoAimTarget=native} end
     local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
-    assert(math.abs(h.aim.z)<0.001)
+    assert(math.abs(h.aim.z+0.5)<0.001)
+end)
+
+test('short fill range limits forward reserve to retain interior space',function()
+    local u,cs,trailer=fixture()
+    trailer.getFillUnitByIndex=function() return {autoAimTarget={node={parent=trailer.rootNode},
+        baseTrans={0,2,0},startZ=-0.2,endZ=0.2}} end
+    local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
+    assert(math.abs(h.aim.z+0.1)<0.001)
 end)
 
 test('invalid configured fill range falls back to the existing native receiving point',function()
@@ -309,6 +317,37 @@ end)
 test('moving lifecycle still stops for turns',function()
     local u,cs=fixture();cs.turning=true
     u:unloadMovingCombine();assert(u.maxSpeed==0)
+end)
+
+test('active sugarcane following keeps its assignment through heading changes',function()
+    local u,cs,trailer=fixture()
+    local recovered=false
+    u.isBehindAndAlignedToCombine=function() return false end
+    u.isInFrontAndAlignedToMovingCombine=function() return false end
+    u.startWaitingForSomethingToDo=function() recovered=true end
+    for step,angle in ipairs({40,-40,50,-50}) do
+        u.vehicle.node.angle=angle;articulate(u,trailer,0);g_time=step*600
+        u:unloadMovingCombine()
+        assert(not recovered)
+    end
+end)
+
+test('sugarcane following still recovers when the harvester is out of range',function()
+    local u,cs,trailer=fixture();u.vehicle.node.z=-80;articulate(u,trailer,0)
+    local recovered=false
+    u.startWaitingForSomethingToDo=function() recovered=true end
+    u:unloadMovingCombine();assert(recovered)
+end)
+
+test('ordinary combine retains its alignment-based recovery',function()
+    local u,cs=fixture();cs.buffered=false;cs.autoAim=false
+    u.driveBesideCombine=function() return 0,0 end
+    u.isBehindAndAlignedToCombine=function() return false end
+    u.isInFrontAndAlignedToMovingCombine=function() return false end
+    u.info=function() end
+    local recovered=false
+    u.startWaitingForSomethingToDo=function() recovered=true end
+    u:unloadMovingCombine();assert(recovered)
 end)
 test('moving lifecycle transfers to stopped unloading when the harvester waits',function()
     local u,cs=fixture();cs.waiting=true

@@ -6,6 +6,7 @@ SugarcaneUnloadTarget = CpObject()
 SugarcaneUnloadTarget.EDGE_MARGIN = 0.5
 SugarcaneUnloadTarget.ANGLE_MARGIN = math.rad(5)
 SugarcaneUnloadTarget.CHECK_INTERVAL_MS = 200
+SugarcaneUnloadTarget.FORWARD_RESERVE = 0.5
 
 function SugarcaneUnloadTarget:init(unloader, combineStrategy)
     self.unloader = unloader
@@ -31,8 +32,12 @@ function SugarcaneUnloadTarget:getAimPoint(target)
     local autoAim = unit and unit.autoAimTarget
     if autoAim and autoAim.node and autoAim.baseTrans and
             type(autoAim.startZ) == 'number' and type(autoAim.endZ) == 'number' then
+        -- Bias the receiving point rearwards so the tractor travels further
+        -- forward. Keep at least a quarter of the configured range at each end.
+        local centre = (autoAim.startZ+autoAim.endZ)/2
+        local reserve = math.min(self.FORWARD_RESERVE,math.abs(autoAim.endZ-autoAim.startZ)/4)
         local x,y,z = localToLocal(getParent(autoAim.node),trailer.rootNode,
-            autoAim.baseTrans[1],autoAim.baseTrans[2],(autoAim.startZ+autoAim.endZ)/2)
+            autoAim.baseTrans[1],autoAim.baseTrans[2],centre-reserve)
         local point = interior(x,y,z)
         if point then return point end
     end

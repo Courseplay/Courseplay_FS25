@@ -2343,6 +2343,15 @@ function AIDriveStrategyUnloadCombine:unloadMovingCombine()
         self.followCourse = Course.createStraightForwardCourse(self.vehicle, 20, self.followingCourseOffset)
         self.followCourse:setOffset(self.followingCourseOffset, 0)
         self:startCourse(self.followCourse, 1)
+    elseif self:usesPreciseSugarcaneAlignment() then
+        -- Entry alignment was checked before following started. The live goal
+        -- and proximity controller handle bends; a transient heading difference
+        -- must not release this short-range conveyor's unloader mid-approach.
+        local dx,_,dz = localToLocal(self.vehicle:getAIDirectionNode(),self:getPipeOffsetReferenceNode(),0,0,0)
+        if MathUtil.vector2Length(dx,dz) > 40 then
+            self:debug('Sugarcane unloader too far from harvester, recovering approach')
+            self:startWaitingForSomethingToDo()
+        end
     elseif not self:isBehindAndAlignedToCombine() and not self:isInFrontAndAlignedToMovingCombine() then
         -- call these again just to log the reason
         self:isBehindAndAlignedToCombine(true)
