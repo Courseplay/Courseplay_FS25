@@ -387,10 +387,14 @@ function AIDriveStrategyUnloadCombine:driveBesideSugarcane()
     local speed = math.abs(self.combineToUnload.lastSpeedReal or 0)*3600 + CpMathUtil.clamp(error*factor,-10,15)
     if error > 0.5 and speed < 2 then speed=2 end
     if strategy:isPipeMoving() then speed=math.min(speed,self.combineToUnload:getLastSpeed()+2) end
-    local _,_,z = localToLocal(self.vehicle:getAIDirectionNode(),reference,0,0,0)
-    local gx,_,gz = localToWorld(reference,rootX,0,z+self.ppc:getNormalLookaheadDistance())
+    -- This is a CP-driven harvester with a real, offset course. Follow its
+    -- bends instead of projecting a straight tangent from its current yaw.
+    local gx,_,gz = self.ppc:getGoalPointPosition()
     local _,_,forward = worldToLocal(self.vehicle:getAIDirectionNode(),gx,0,gz)
-    if forward <= 1 then speed=0 end
+    if forward <= 1 then
+        speed=0
+        self:debugSparse('Sugarcane unloader waiting: course goal behind vehicle (forward %.2f)',forward)
+    end
     self:setMaxSpeed(math.max(0,math.min(speed,self.settings.fieldSpeed:getValue())))
     self:debugSparse('Sugarcane unloader: rootX=%.2f fillZ=%.2f targetZ=%.2f error=%.2f speed=%.1f',
         rootX,fillZ,pipeZ,error,speed)
@@ -2293,7 +2297,10 @@ function AIDriveStrategyUnloadCombine:unloadMovingCombine()
     end
 
     --when the combine is empty, stop and wait for next combine (unless this can't work without an unloader nearby)
-    if combineStrategy:getFillLevelPercentage() <= 0.1 and not combineStrategy:alwaysNeedsUnloader() then
+    local keepFollowingSugarcane = self:usesPreciseSugarcaneAlignment() and
+        not combineStrategy:isTurning() and not combineStrategy:willWaitForUnloadToFinish()
+    if combineStrategy:getFillLevelPercentage() <= 0.1 and not combineStrategy:alwaysNeedsUnloader() and
+            not keepFollowingSugarcane then
         self:debug('Combine empty, finish unloading.')
         self:onUnloadingMovingCombineFinished(combineStrategy)
         return

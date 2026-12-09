@@ -82,6 +82,13 @@ local function fixture()
     u.changeToUnloadWhenTrailerFull=function() return false end
     u.isBehindAndAlignedToCombine=function() return true end
     u.isInFrontAndAlignedToMovingCombine=function() return false end
+    -- Analytic stand-in for a PPC following a straight, laterally offset course.
+    -- Curve tests below replace this with an independent forward course goal.
+    u.ppc.getGoalPointPosition=function()
+        local x=u:getSugarcaneUnloadTarget():getOffset()
+        local _,_,z=localToLocal(tractor.node,harvester.node,0,0,0)
+        return localToWorld(harvester.node,x or 0,0,z+5)
+    end
     return u,cs,trailer,yaw
 end
 local count=0
@@ -308,11 +315,50 @@ test('moving ordinary combine uses existing alignment without constructing a sug
     local gx,gz=u:driveBesideCombine()
     assert(gx and gz and not u.sugarcaneUnloadTarget)
 end)
-test('moving lifecycle still finishes when the finite bunker is empty',function()
-    local u,cs=fixture();cs.percent=0
+test('ordinary combine still finishes when its bunker is empty',function()
+    local u,cs=fixture();cs.percent=0;cs.buffered=false
+    u.driveBesideCombine=function() return 0,0 end
     local finished=false
     u.onUnloadingMovingCombineFinished=function() finished=true end
     u:unloadMovingCombine();assert(finished)
+end)
+
+test('sugarcane keeps following when its small buffer briefly empties during work',function()
+    local u,cs=fixture();cs.percent=0
+    local finished=false
+    u.onUnloadingMovingCombineFinished=function() finished=true end
+    u:unloadMovingCombine();assert(not finished)
+    cs.percent=10;g_time=600
+    u:unloadMovingCombine();assert(not finished)
+end)
+
+test('empty sugarcane buffer can still finish for a turn or final unload wait',function()
+    for _,state in ipairs({'turning','waiting'}) do
+        local u,cs=fixture();cs.percent=0;cs[state]=true
+        local finished=false
+        u.onUnloadingMovingCombineFinished=function() finished=true end
+        u:unloadMovingCombine();assert(finished)
+    end
+end)
+
+test('sugarcane follows the course around a bend instead of a rearward tangent',function()
+    local u,cs,trailer=fixture()
+    u.vehicle.node.angle=-80;articulate(u,trailer,0)
+    local gx,gy,gz=localToWorld(u.vehicle.node,0,0,7)
+    u.ppc.getGoalPointPosition=function() return gx,gy,gz end
+    local x,z=u:driveBesideSugarcane()
+    assert(x==gx and z==gz and u.maxSpeed>0)
+    -- The old tangent to the harvester really is behind in this situation.
+    local rootX=u:getSugarcaneUnloadTarget():getOffset()
+    local tx,_,tz=localToWorld(u.combineToUnload.node,rootX,0,u.vehicle.node.z+5)
+    local _,_,forward=worldToLocal(u.vehicle.node,tx,0,tz)
+    assert(forward<=1)
+end)
+
+test('a genuinely rearward course goal still cannot command forward driving',function()
+    local u=fixture()
+    u.ppc.getGoalPointPosition=function() return localToWorld(u.vehicle.node,0,0,-5) end
+    u:driveBesideSugarcane();assert(u.maxSpeed==0)
 end)
 test('moving lifecycle still stops for turns',function()
     local u,cs=fixture();cs.turning=true
