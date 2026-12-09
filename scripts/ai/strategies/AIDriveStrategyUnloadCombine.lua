@@ -365,7 +365,6 @@ function AIDriveStrategyUnloadCombine:getSugarcaneUnloadTarget()
     local strategy = self:getCombineStrategy()
     if not self.sugarcaneUnloadTarget or self.sugarcaneUnloadTarget.combineStrategy ~= strategy then
         self.sugarcaneUnloadTarget = SugarcaneUnloadTarget(self,strategy)
-        self.sugarcaneFollowEstablished = false
     end
     return self.sugarcaneUnloadTarget
 end
@@ -388,38 +387,10 @@ function AIDriveStrategyUnloadCombine:driveBesideSugarcane()
     local speed = math.abs(self.combineToUnload.lastSpeedReal or 0)*3600 + CpMathUtil.clamp(error*factor,-10,15)
     if error > 0.5 and speed < 2 then speed=2 end
     if strategy:isPipeMoving() then speed=math.min(speed,self.combineToUnload:getLastSpeed()+2) end
-    local vehicleX,_,vehicleZ = localToLocal(self.vehicle:getAIDirectionNode(),reference,0,0,0)
-    if not self.sugarcaneFollowEstablished and math.abs(error) <= 2 and math.abs(vehicleX-rootX) <= 1.5 then
-        self.sugarcaneFollowEstablished = true
-        self:debug('Sugarcane unloader: receiving position reached, following offset course')
-    end
-    local gx,gz
-    local goalSource
-    if self.sugarcaneFollowEstablished then
-        -- Once beside the harvester, retain course following through bends and
-        -- temporary gaps. Do not turn a gap into another direct approach.
-        gx,_,gz = self.ppc:getGoalPointPosition()
-        goalSource = 'course'
-    else
-        -- During approach the copied course may start ahead of the tractor.
-        -- First align directly with the receiving lane, as before.
-        gx,_,gz = localToWorld(reference,rootX,0,vehicleZ+self.ppc:getNormalLookaheadDistance())
-        goalSource = 'approach'
-    end
+    local _,_,z = localToLocal(self.vehicle:getAIDirectionNode(),reference,0,0,0)
+    local gx,_,gz = localToWorld(reference,rootX,0,z+self.ppc:getNormalLookaheadDistance())
     local _,_,forward = worldToLocal(self.vehicle:getAIDirectionNode(),gx,0,gz)
-    if forward <= 1 and not self.sugarcaneFollowEstablished then
-        -- A bend can move even the approach tangent behind us. A forward course
-        -- point is usable temporarily without declaring the approach complete.
-        local cx,_,cz = self.ppc:getGoalPointPosition()
-        local _,_,courseForward = worldToLocal(self.vehicle:getAIDirectionNode(),cx,0,cz)
-        if courseForward > 1 then
-            gx,gz,forward,goalSource = cx,cz,courseForward,'approach-course'
-        end
-    end
-    if forward <= 1 then
-        speed=0
-        self:debugSparse('Sugarcane unloader waiting: %s goal behind vehicle (forward %.2f)',goalSource,forward)
-    end
+    if forward <= 1 then speed=0 end
     self:setMaxSpeed(math.max(0,math.min(speed,self.settings.fieldSpeed:getValue())))
     self:debugSparse('Sugarcane unloader: rootX=%.2f fillZ=%.2f targetZ=%.2f error=%.2f speed=%.1f',
         rootX,fillZ,pipeZ,error,speed)
@@ -1364,7 +1335,6 @@ function AIDriveStrategyUnloadCombine:releaseCombine()
     self.combineToUnload = nil
     self.manualChopperFollower = nil
     self.sugarcaneUnloadTarget = nil
-    self.sugarcaneFollowEstablished = nil
     self.manualChopperReverseStart = nil
     self:clearInfoText(InfoTextManager.MANUAL_CHOPPER_WAITING)
     self.servingManualCombine = false
@@ -2323,10 +2293,7 @@ function AIDriveStrategyUnloadCombine:unloadMovingCombine()
     end
 
     --when the combine is empty, stop and wait for next combine (unless this can't work without an unloader nearby)
-    local keepFollowingSugarcane = self:usesPreciseSugarcaneAlignment() and
-        not combineStrategy:isTurning() and not combineStrategy:willWaitForUnloadToFinish()
-    if combineStrategy:getFillLevelPercentage() <= 0.1 and not combineStrategy:alwaysNeedsUnloader() and
-            not keepFollowingSugarcane then
+    if combineStrategy:getFillLevelPercentage() <= 0.1 and not combineStrategy:alwaysNeedsUnloader() then
         self:debug('Combine empty, finish unloading.')
         self:onUnloadingMovingCombineFinished(combineStrategy)
         return
