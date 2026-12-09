@@ -61,6 +61,11 @@ local function fixture()
     local trailer={rootNode={x=3,z=-24},size={width=3,length=10}}
     trailer.aim={x=3,y=2,z=-24}
     trailer.getFillUnitAutoAimTargetNode=function(self) return self.aim end
+    trailer.getAttacherVehicle=function() return tractor end
+    trailer.getActiveInputAttacherJoint=function()
+        local x,y,z=localToWorld(tractor.node,0,0,-3)
+        return {node={x=x,y=y,z=z}}
+    end
     tractor.getChildVehicles=function(self) return {self,trailer} end
     local target={node=trailer.aim,trailer=trailer,fillUnitIx=1}
     local u=setmetatable({vehicle=tractor,combineToUnload=harvester,best=target,maxSpeed=math.huge,
@@ -105,6 +110,77 @@ test('position does not chase current pipe rotation',function()
     yaw.node.angle=70;g_time=600
     local b=h:getTarget()
     assert(a==b and a.x==b.x and a.z==b.z)
+end)
+
+local function articulate(u,trailer,degrees)
+    local hx,_,hz=localToWorld(u.vehicle.node,0,0,-3)
+    trailer.rootNode.angle=(u.vehicle.node.angle or 0)+degrees
+    local dx,_,dz=localDirectionToWorld(trailer.rootNode,0,0,6)
+    trailer.rootNode.x,trailer.rootNode.z=hx-dx,hz-dz
+    trailer.aim.x,trailer.aim.z=trailer.rootNode.x,trailer.rootNode.z
+end
+
+test('a trailer swinging in does not invalidate or move the planned target',function()
+    local u,cs,trailer=fixture();local h=u:getSugarcaneUnloadTarget()
+    local point=h:getTarget();assert(point)
+    local x,z=h:getOffset()
+    for step,angle in ipairs({35,-35,60,-60,0}) do
+        articulate(u,trailer,angle);g_time=step*600
+        local nextPoint,reason=h:getTarget()
+        assert(nextPoint==point,reason)
+        local nextX,nextZ=h:getOffset()
+        assert(math.abs(nextX-x)<0.001 and math.abs(nextZ-z)<0.001)
+    end
+end)
+
+test('an initially angled trailer has the same straight receiving destination',function()
+    local straight=fixture();local expectedX,expectedZ=straight:getSugarcaneUnloadTarget():getOffset()
+    local u,cs,trailer=fixture();articulate(u,trailer,50)
+    local x,z=u:getSugarcaneUnloadTarget():getOffset()
+    assert(x and math.abs(x-expectedX)<0.001 and math.abs(z-expectedZ)<0.001)
+end)
+
+test('planned overlap with the harvester is still rejected',function()
+    local u=fixture();local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())
+    local clear,reason=h:isPositionClear(h:getGeometry(),h.aim,0,-7.7)
+    assert(not clear and reason=='vehicle-clearance')
+end)
+
+test('unknown attachment geometry cannot bypass target clearance',function()
+    local u,cs,trailer=fixture();trailer.getActiveInputAttacherJoint=nil
+    local point,reason=u:getSugarcaneUnloadTarget():getTarget()
+    assert(not point and reason=='unknown-attachment')
+end)
+
+test('dolly and trailer use their hitch chain regardless of child order',function()
+    local u,cs,trailer=fixture()
+    local dolly={rootNode={x=3,z=-20},size={width=2,length=3},
+        getAttacherVehicle=function() return u.vehicle end,
+        getActiveInputAttacherJoint=function()
+            local x,y,z=localToWorld(u.vehicle.node,0,0,-3)
+            return {node={x=x,y=y,z=z}}
+        end}
+    trailer.rootNode.z=-28;trailer.aim.z=-28
+    trailer.getAttacherVehicle=function() return dolly end
+    trailer.getActiveInputAttacherJoint=function()
+        local x,y,z=localToWorld(dolly.rootNode,0,0,-2)
+        return {node={x=x,y=y,z=z}}
+    end
+    u.vehicle.getChildVehicles=function() return {u.vehicle,trailer,dolly} end
+    local h=u:getSugarcaneUnloadTarget();local p=h:getTarget();assert(p)
+    local x,z=h:getOffset()
+    local hx,_,hz=localToWorld(u.vehicle.node,0,0,-3)
+    dolly.rootNode.angle=30
+    local dx,_,dz=localDirectionToWorld(dolly.rootNode,0,0,2)
+    dolly.rootNode.x,dolly.rootNode.z=hx-dx,hz-dz
+    hx,_,hz=localToWorld(dolly.rootNode,0,0,-2)
+    trailer.rootNode.angle=-25
+    dx,_,dz=localDirectionToWorld(trailer.rootNode,0,0,6)
+    trailer.rootNode.x,trailer.rootNode.z=hx-dx,hz-dz
+    g_time=600
+    assert(h:getTarget()==p)
+    local nx,nz=h:getOffset()
+    assert(math.abs(nx-x)<0.001 and math.abs(nz-z)<0.001)
 end)
 test('GIANTS moving fill target does not move the snapshotted receiving point',function()
     local u,cs,trailer=fixture();local h=u:getSugarcaneUnloadTarget();assert(h:getTarget())

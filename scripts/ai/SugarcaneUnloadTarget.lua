@@ -81,12 +81,57 @@ local function bounds(object, reference, offsetX, offsetZ)
     return b
 end
 
+--- Plan a straight vehicle train through its actual hitch positions. Projecting
+--- the current articulation into the destination would make that destination
+--- change (or overlap the harvester) while the trailer is still swinging in.
+function SugarcaneUnloadTarget:getAlignedLayout()
+    local vehicle = self.unloader.vehicle
+    local positions, visiting = {[vehicle]={x=0,z=0}}, {}
+    local function position(object)
+        if positions[object] then return positions[object] end
+        if visiting[object] then return end
+        visiting[object] = true
+        local parent = object.getAttacherVehicle and object:getAttacherVehicle()
+        local joint = object.getActiveInputAttacherJoint and object:getActiveInputAttacherJoint()
+        if not parent or not parent.rootNode or not object.rootNode or not joint or not joint.node then return end
+        local p = position(parent)
+        if not p then return end
+        local px,_,pz = localToLocal(joint.node,parent.rootNode,0,0,0)
+        local cx,_,cz = localToLocal(joint.node,object.rootNode,0,0,0)
+        local result = {x=p.x+px-cx,z=p.z+pz-cz}
+        positions[object] = result
+        visiting[object] = nil
+        return result
+    end
+    local layout = {}
+    for _, object in pairs(vehicle:getChildVehicles()) do
+        local p = position(object)
+        if not p then return nil,'unknown-attachment' end
+        local size = object.size
+        if not size or not size.width or not size.length then return nil,'unknown-size' end
+        local b = {minX=math.huge,maxX=-math.huge,minZ=math.huge,maxZ=-math.huge}
+        for _, x in ipairs({-size.width/2,size.width/2}) do
+            for _, z in ipairs({-size.length/2,size.length/2}) do
+                local bx,_,bz = localToLocal(vehicle.rootNode,vehicle:getAIDirectionNode(),
+                    p.x+x,0,p.z+z+(size.lengthOffset or 0))
+                b.minX,b.maxX = math.min(b.minX,bx),math.max(b.maxX,bx)
+                b.minZ,b.maxZ = math.min(b.minZ,bz),math.max(b.maxZ,bz)
+            end
+        end
+        table.insert(layout,b)
+    end
+    local receiver = self.receiver and positions[self.receiver.trailer]
+    if not receiver then return nil,'unknown-attachment' end
+    local x,_,z = localToLocal(vehicle.rootNode,vehicle:getAIDirectionNode(),
+        receiver.x+self.aim.x,0,receiver.z+self.aim.z)
+    return layout,nil,x,z
+end
+
 --- Check the predicted aligned vehicle/implement footprints at this receiving point.
 function SugarcaneUnloadTarget:isPositionClear(geometry,aim,x,z)
     local unloader = self.unloader
-    local vehicleNode = unloader.vehicle:getAIDirectionNode()
-    local ax,ay,az = localToWorld(aim.node,aim.x,aim.y,aim.z)
-    local localX,_,localZ = worldToLocal(vehicleNode,ax,ay,az)
+    local layout,reason,localX,localZ = self:getAlignedLayout()
+    if not layout then return false,reason end
     local rootX,rootZ = x-localX,z-localZ
     local harvesterBounds = {}
     for _, object in pairs(unloader.combineToUnload:getChildVehicles()) do
@@ -95,9 +140,9 @@ function SugarcaneUnloadTarget:isPositionClear(geometry,aim,x,z)
         table.insert(harvesterBounds,b)
     end
     local avoidFruit = not unloader.settings.avoidFruit or unloader.settings.avoidFruit:getValue()
-    for _, object in pairs(unloader.vehicle:getChildVehicles()) do
-        local b = bounds(object,vehicleNode,rootX,rootZ)
-        if not b then return false,'unknown-size' end
+    for _, footprint in ipairs(layout) do
+        local b = {minX=footprint.minX+rootX,maxX=footprint.maxX+rootX,
+            minZ=footprint.minZ+rootZ,maxZ=footprint.maxZ+rootZ}
         for _, other in ipairs(harvesterBounds) do
             if b.maxX+self.EDGE_MARGIN > other.minX and b.minX-self.EDGE_MARGIN < other.maxX and
                     b.maxZ+self.EDGE_MARGIN > other.minZ and b.minZ-self.EDGE_MARGIN < other.maxZ then
@@ -133,6 +178,12 @@ function SugarcaneUnloadTarget:getTarget()
         return self.valid and self.position or nil,self.reason
     end
     self.nextCheck,self.offsetX,self.offsetZ = g_time+self.CHECK_INTERVAL_MS,offsetX,offsetZ
+    local layout,reason,fillX,fillZ = self:getAlignedLayout()
+    if not layout then
+        self.valid,self.reason = false,reason
+        return nil,reason
+    end
+    self.alignedFillX = fillX
     local geometry = self:getGeometry()
     local function usable(point)
         local x,z = point.x-offsetX,point.z+offsetZ
@@ -146,18 +197,16 @@ function SugarcaneUnloadTarget:getTarget()
             for _, child in pairs(u.combineToUnload:getChildVehicles()) do width=math.max(width,AIUtil.getWidth(child)) end
             local ownWidth = AIUtil.getWidth(u.vehicle)
             for _, child in pairs(u.vehicle:getChildVehicles()) do ownWidth=math.max(ownWidth,AIUtil.getWidth(child)) end
-            local ax,ay,az = localToWorld(self.aim.node,self.aim.x,self.aim.y,self.aim.z)
-            local fillX = worldToLocal(u.vehicle:getAIDirectionNode(),ax,ay,az)
             for _, side in ipairs({1,-1}) do
                 local x = side*((width+ownWidth)/2+0.75)+fillX
                 local squared = geometry.radius^2-(x-geometry.px)^2
                 if squared > 0 then table.insert(candidates,{x=x,z=geometry.pz-math.sqrt(squared)}) end
             end
         end
-        local ax,ay,az = localToWorld(self.aim.node,self.aim.x,self.aim.y,self.aim.z)
-        local currentX,_,currentZ = worldToLocal(geometry.reference,ax,ay,az)
+        local currentX,_,currentZ = localToLocal(u.vehicle:getAIDirectionNode(),geometry.reference,0,0,0)
         table.sort(candidates,function(a,b)
-            return (a.x-currentX)^2+(a.z-currentZ)^2 < (b.x-currentX)^2+(b.z-currentZ)^2
+            return (a.x-offsetX-fillX-currentX)^2+(a.z+offsetZ-fillZ-currentZ)^2 <
+                (b.x-offsetX-fillX-currentX)^2+(b.z+offsetZ-fillZ-currentZ)^2
         end)
         for _, point in ipairs(candidates) do
             local clear,reason = usable(point)
@@ -184,7 +233,5 @@ end
 function SugarcaneUnloadTarget:getOffset()
     local point,reason = self:getTarget()
     if not point then return nil,nil,reason end
-    local ax,ay,az = self:getAimWorldPosition()
-    local fillX = worldToLocal(self.unloader.vehicle:getAIDirectionNode(),ax,ay,az)
-    return point.x-self.offsetX-fillX,point.z+self.offsetZ
+    return point.x-self.offsetX-self.alignedFillX,point.z+self.offsetZ
 end
