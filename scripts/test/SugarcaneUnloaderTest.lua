@@ -128,25 +128,26 @@ test('yaw limits and an angular reserve are respected',function()
     local u,cs,trailer,yaw=fixture();yaw.minRotationLimits[2]=-0.2;yaw.maxRotationLimits[2]=0.2
     assert(not u:getSugarcaneUnloadTarget():getTarget())
 end)
-test('off-field outer side is not selected',function()
+test('reachable outer side may be selected beside the field',function()
     local u=fixture();field=function(x) return x<2 end
-    local point=u:getSugarcaneUnloadTarget():getTarget();assert(point and point.x<0)
+    local point=u:getSugarcaneUnloadTarget():getTarget();assert(point and point.x>0)
 end)
-test('fruit on the only in-field side leaves no safe receiving position',function()
+test('clear verge remains usable when the field side has fruit',function()
     local u=fixture();field=function(x) return x<2 end;crop=function(x) return x< -2 end
-    assert(not u:getSugarcaneUnloadTarget():getTarget())
+    local point=u:getSugarcaneUnloadTarget():getTarget();assert(point and point.x>0)
 end)
-test('fruit avoidance setting changes fruit checks but not the field boundary',function()
+test('fruit blocks off-field targets until fruit avoidance is disabled',function()
     local u=fixture();crop=function() return true end
+    field=function() return false end
     assert(not u:getSugarcaneUnloadTarget():getTarget())
     u.settings.avoidFruit=setting(false);g_time=600
     assert(u:getSugarcaneUnloadTarget():getTarget())
     field=function() return false end;g_time=1200
-    assert(not u:getSugarcaneUnloadTarget():getTarget())
+    assert(u:getSugarcaneUnloadTarget():getTarget())
 end)
 test('selected side stays fixed when it becomes blocked',function()
     local u=fixture();local h=u:getSugarcaneUnloadTarget();local p=h:getTarget();assert(p and p.x>0)
-    field=function(x) return x<2 end;g_time=600
+    crop=function(x) return x>2 end;g_time=600
     assert(not h:getTarget() and h.position==p)
 end)
 test('small manual offsets work and out-of-reach offsets stop',function()
@@ -208,7 +209,7 @@ test('moving lifecycle transfers to stopped unloading when the harvester waits',
     u:unloadMovingCombine();assert(u.state==u.states.UNLOADING_STOPPED_COMBINE)
 end)
 test('unsafe initial target does not launch a pathfinder approach',function()
-    local u=fixture();field=function() return false end
+    local u=fixture();crop=function() return true end
     local released=false
     u.releaseCombine=function(self) released=true;self.combineToUnload=nil end
     assert(not u:call(u.combineToUnload,nil) and released)

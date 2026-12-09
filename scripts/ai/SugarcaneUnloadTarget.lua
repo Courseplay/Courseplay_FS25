@@ -108,7 +108,8 @@ function SugarcaneUnloadTarget:isPositionClear(geometry,aim,x,z)
         for step=0,steps do
             for _, lateral in ipairs({b.minX,(b.minX+b.maxX)/2,b.maxX}) do
                 local wx,_,wz = localToWorld(geometry.reference,lateral,0,b.minZ+(b.maxZ-b.minZ)*step/steps)
-                if not CpFieldUtil.isOnField(wx,wz) then return false,'off-field' end
+                -- A reachable receiving position may be on the verge beside the
+                -- field. Fruit and vehicle clearance still apply there.
                 if avoidFruit and PathfinderUtil.hasFruit(wx,wz,0.5,0.5) ~= false then return false,'fruit' end
             end
         end
