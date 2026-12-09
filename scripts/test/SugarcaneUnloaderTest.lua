@@ -343,6 +343,8 @@ end)
 
 test('sugarcane follows the course around a bend instead of a rearward tangent',function()
     local u,cs,trailer=fixture()
+    assert(u:getSugarcaneUnloadTarget():getTarget())
+    u.sugarcaneFollowEstablished=true
     u.vehicle.node.angle=-80;articulate(u,trailer,0)
     local gx,gy,gz=localToWorld(u.vehicle.node,0,0,7)
     u.ppc.getGoalPointPosition=function() return gx,gy,gz end
@@ -357,8 +359,42 @@ end)
 
 test('a genuinely rearward course goal still cannot command forward driving',function()
     local u=fixture()
+    assert(u:getSugarcaneUnloadTarget():getTarget())
+    u.sugarcaneFollowEstablished=true
     u.ppc.getGoalPointPosition=function() return localToWorld(u.vehicle.node,0,0,-5) end
     u:driveBesideSugarcane();assert(u.maxSpeed==0)
+end)
+
+test('initial sugarcane approach does not blindly use the copied course goal',function()
+    local u=fixture()
+    local h=u:getSugarcaneUnloadTarget();local laneX=h:getOffset()
+    u.ppc.getGoalPointPosition=function() return 0,0,-10 end
+    local gx,gz=u:driveBesideSugarcane()
+    assert(math.abs(gx-laneX)<0.001 and gx~=0 and u.maxSpeed>0)
+    assert(not u.sugarcaneFollowEstablished)
+end)
+
+test('reaching the receiver switches once and retains following through a later gap',function()
+    local u,cs,trailer=fixture()
+    local h=u:getSugarcaneUnloadTarget();local laneX,pipeZ=h:getOffset()
+    u.vehicle.node.x,u.vehicle.node.z=laneX,pipeZ+9
+    articulate(u,trailer,0)
+    u:driveBesideSugarcane();assert(u.sugarcaneFollowEstablished)
+    u.vehicle.node.angle=-80;u.vehicle.node.z=-15;articulate(u,trailer,0);g_time=600
+    local gx,gy,gz=localToWorld(u.vehicle.node,0,0,7)
+    u.ppc.getGoalPointPosition=function() return gx,gy,gz end
+    u.maxSpeed=math.huge
+    local x,z=u:driveBesideSugarcane()
+    assert(x==gx and z==gz and u.maxSpeed>0 and u.sugarcaneFollowEstablished)
+end)
+
+test('approach can use a forward course point when the direct tangent is behind',function()
+    local u,cs,trailer=fixture()
+    u.vehicle.node.angle=-80;articulate(u,trailer,0)
+    local gx,gy,gz=localToWorld(u.vehicle.node,0,0,7)
+    u.ppc.getGoalPointPosition=function() return gx,gy,gz end
+    local x,z=u:driveBesideSugarcane()
+    assert(x==gx and z==gz and u.maxSpeed>0 and not u.sugarcaneFollowEstablished)
 end)
 test('moving lifecycle still stops for turns',function()
     local u,cs=fixture();cs.turning=true
