@@ -512,7 +512,6 @@ Il percorso viene salvato automaticamente alla chiusura dell'editor e sovrascriv
     <text name="CP_infoTexts_drivingToSelfUnload" text="Guida al rimorchio"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Rilevamento del campo"/>
     <text name="CP_infoTexts_outOfMoney" text="Senza soldi"/>
-    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="In attesa che finisca la pioggia"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Aspetta che la neve scompaia"/>
     <text name="CP_infoTexts_waitForUnloader" text="Aspettando lo scaricatore"/>
@@ -1118,5 +1117,6 @@ Ora la tua selezione dovrebbe essere simile all'immagine.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-  </texts>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
+</texts>
 </l10n>

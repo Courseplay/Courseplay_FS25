@@ -1824,6 +1824,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 			<Text language="de"><![CDATA[Warte auf Gülle-/Gärrestversorgung]]></Text>
 			<Text language="en"><![CDATA[Waiting for slurry/digestate supply]]></Text>
 		</Translation>
+		<Translation name="CP_infoTexts_waitingForHoseTool">
+			<Text language="de">Warte auf Arbeitsbereitschaft des PnH-Geräts</Text>
+			<Text language="en">Waiting for PnH implement readiness</Text>
+		</Translation>
 		<Translation name="CP_infoTexts_waitForRainToFinish">
 			<Text language="de"><![CDATA[Warte auf besseres Wetter]]></Text>
 			<Text language="en"><![CDATA[Waiting for rain to finish]]></Text>

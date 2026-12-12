@@ -367,8 +367,22 @@ function PumpsAndHosesController:getDriveData()
             self:debug('Hose supply wait ended: supply stable or work lifted/disabled')
         end
     end
+    local strategy = self.driveStrategy
+    local waitingForTool = not waiting and next(self.tools) ~= nil and strategy and strategy.states and
+        strategy.states.WAITING_FOR_LOWER ~= nil and strategy.state == strategy.states.WAITING_FOR_LOWER
+    if waitingForTool then
+        self:setInfoText(InfoTextManager.WAITING_FOR_HOSE_TOOL)
+    else
+        self:clearInfoText(InfoTextManager.WAITING_FOR_HOSE_TOOL)
+    end
     self.waiting = waiting
     return nil, nil, nil, waiting and 0 or nil
+end
+
+function PumpsAndHosesController:onStart()
+    if next(self.tools) ~= nil then
+        self:setInfoText(InfoTextManager.WAITING_FOR_HOSE_TOOL)
+    end
 end
 
 --- Dispatch only this DLC carrier action. Full AI turn events would also invoke
@@ -404,6 +418,7 @@ function PumpsAndHosesController:onRaising()
     end
     self:setCarrierLowered(false)
     self:clearInfoText(InfoTextManager.WAITING_FOR_HOSE_SUPPLY)
+    self:clearInfoText(InfoTextManager.WAITING_FOR_HOSE_TOOL)
 end
 
 function PumpsAndHosesController:onFinished()
