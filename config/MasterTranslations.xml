@@ -1824,6 +1824,18 @@ The course is saved automatically on closing of the editor and overrides the sel
 			<Text language="de"><![CDATA[Warte auf Gülle-/Gärrestversorgung]]></Text>
 			<Text language="en"><![CDATA[Waiting for slurry/digestate supply]]></Text>
 		</Translation>
+		<Translation name="CP_pnhStatus_initializing">
+			<Text language="de">Versorgungsstatus wird initialisiert</Text>
+			<Text language="en">Initializing supply status</Text>
+		</Translation>
+		<Translation name="CP_pnhStatus_underPerforming">
+			<Text language="de">DLC meldet Unterversorgung</Text>
+			<Text language="en">DLC reports insufficient supply</Text>
+		</Translation>
+		<Translation name="CP_pnhStatus_ready">
+			<Text language="de">DLC meldet keine Unterversorgung</Text>
+			<Text language="en">DLC reports no supply shortfall</Text>
+		</Translation>
 		<Translation name="CP_infoTexts_waitForRainToFinish">
 			<Text language="de"><![CDATA[Warte auf besseres Wetter]]></Text>
 			<Text language="en"><![CDATA[Waiting for rain to finish]]></Text>

@@ -512,7 +512,6 @@ La course est automatiquement sauvegardée à la fermeture de l'éditeur et remp
     <text name="CP_infoTexts_drivingToSelfUnload" text="en route vers la benne"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Détection du champ"/>
     <text name="CP_infoTexts_outOfMoney" text="Plus d'argent disponible"/>
-    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Attend que la pluie s'arrête pour continuer"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Attend que la neige fonde"/>
     <text name="CP_infoTexts_waitForUnloader" text="Attend d'être déchargé"/>
@@ -1063,5 +1062,8 @@ Votre sélection devrait ressembler à l'illustration ci-contre.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-  </texts>
+      <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
+    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
+    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
+</texts>
 </l10n>

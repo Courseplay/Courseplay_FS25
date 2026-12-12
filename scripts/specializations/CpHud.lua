@@ -370,7 +370,7 @@ function CpHud:onDrawUIInfo()
     local spec = self.spec_cpHud
 
     if PumpsAndHosesController then
-        PumpsAndHosesController.installInfoDisplayCompatibility(self)
+        PumpsAndHosesController.drawStatus(self)
     end
 
     spec.hud:draw(spec.status)

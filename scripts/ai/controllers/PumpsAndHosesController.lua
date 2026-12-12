@@ -3,7 +3,6 @@
 --- Only the server's fieldwork strategy owns this controller and its timers.
 PumpsAndHosesController = CpObject(ImplementController)
 
-PumpsAndHosesController.wrappedDrawListeners = {}
 
 function PumpsAndHosesController.isDlcSpecialization(spec)
     if string.find(string.lower(spec.className or ''), 'pumpsandhosespack', 1, true) then
@@ -23,43 +22,46 @@ function PumpsAndHosesController.isDlcSpecialization(spec)
     return false
 end
 
---- The normal draw event suppresses active-input flags for AI vehicles. Give
---- only PnH's display listeners the AI-aware flags, preserving selection and
---- all input permissions. Do not change getIsAIActive or enable action events.
-function PumpsAndHosesController.installInfoDisplayCompatibility(vehicle)
-    for _, child in pairs(vehicle:getChildVehicles()) do
-        for _, spec in ipairs(child.eventListeners and child.eventListeners.onDraw or {}) do
-            if PumpsAndHosesController.isDlcSpecialization(spec) and
-                not PumpsAndHosesController.wrappedDrawListeners[spec] then
-                local original = spec.onDraw
-                if type(original) == 'function' then
-                    spec.onDraw = function(object, active, activeIgnoreSelection, selected, ...)
-                        local root = object.rootVehicle
-                        if object.isClient and root and root.getIsCpActive and root:getIsCpActive() and
-                            CpUtil.getCurrentVehicle() == root then
-                            active = object:getIsActiveForInput(false, true)
-                            activeIgnoreSelection = object:getIsActiveForInput(true, true)
-                            if not object.cpPnhDrawDiagnosed then
-                                object.cpPnhDrawDiagnosed = true
-                                CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, object,
-                                    'Hose UI callback %s: active=%s, activeIgnoreSelection=%s, selected=%s',
-                                    tostring(spec.className), tostring(active), tostring(activeIgnoreSelection), tostring(selected))
-                            end
-                        end
-                        return original(object, active, activeIgnoreSelection, selected, ...)
-                    end
-                    PumpsAndHosesController.wrappedDrawListeners[spec] = true
-                end
-            end
-        end
-    end
-end
-
 function PumpsAndHosesController.getMaterialName(index)
     if index ~= nil and g_fillTypeManager ~= nil then
         return g_fillTypeManager:getFillTypeNameByIndex(index) or 'UNREGISTERED'
     end
     return 'NONE'
+end
+
+function PumpsAndHosesController.getDeliveryState(tool)
+    local delivery = tool['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer']
+    if delivery == nil then
+        return nil
+    end
+    if delivery.hasInitializedDeliveryCredit ~= true or type(delivery.isUnderPerforming) ~= 'boolean' then
+        return 'initializing'
+    end
+    return delivery.isUnderPerforming and 'underPerforming' or 'ready'
+end
+
+--- A local read-only display, independent of the F1 input-help visibility and
+--- server-only CP controller. Only show state actually exposed by the DLC.
+function PumpsAndHosesController.drawStatus(vehicle)
+    if not vehicle.isClient then
+        return
+    end
+    local y = 0.90
+    for _, tool in pairs(vehicle:getChildVehicles()) do
+        local state = PumpsAndHosesController.getDeliveryState(tool)
+        if state then
+            local label = g_i18n:getText('CP_pnhStatus_' .. state)
+            local text = 'PnH · ' .. CpUtil.getName(tool) .. ': ' .. label
+            setTextAlignment(RenderText.ALIGN_CENTER)
+            setTextBold(false)
+            setTextColor(0, 0, 0, 0.9)
+            renderText(0.5008, y - 0.001, 0.014, text)
+            setTextColor(1, 1, 1, 1)
+            renderText(0.5, y, 0.014, text)
+            setTextAlignment(RenderText.ALIGN_LEFT)
+            y = y - 0.022
+        end
+    end
 end
 
 --- Runs with and without CP, so a working manual pass provides a reference
@@ -238,8 +240,23 @@ function PumpsAndHosesController:sample(tool, params)
     if data.lastSample == g_time then
         return
     end
-    local supplied = (params.sprayFillLevel or 0) > 0 and
-        (params.sprayFillType == FillType.LIQUIDMANURE or params.sprayFillType == FillType.DIGESTATE)
+    local deliveryState = self.getDeliveryState(tool)
+    -- The manual reference run processed area with WATER and briefly zero
+    -- deliveryCredit. Neither identifies a supply failure in this DLC.
+    -- A reported initialized/non-underperforming state is provisional readiness,
+    -- not proof of flow. Keep tracing interruption/recovery to validate it.
+    local supplied
+    if deliveryState ~= nil then
+        supplied = deliveryState == 'ready'
+    else
+        supplied = (params.sprayFillLevel or 0) > 0 and
+            (params.sprayFillType == FillType.LIQUIDMANURE or params.sprayFillType == FillType.DIGESTATE)
+    end
+    if data.deliveryState ~= deliveryState then
+        self:debug('Hose delivery readiness %s: %s -> %s', CpUtil.getName(tool),
+            tostring(data.deliveryState), tostring(deliveryState))
+        data.deliveryState = deliveryState
+    end
     if data.supplied ~= supplied or data.fillType ~= params.sprayFillType or data.source ~= params.sprayVehicle then
         self:debug('Hose supply %s: available=%s, level=%s, material=%s (%s), source=%s, sourceUnit=%s',
             CpUtil.getName(tool), tostring(supplied), tostring(params.sprayFillLevel),
