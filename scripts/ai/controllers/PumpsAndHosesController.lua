@@ -247,7 +247,8 @@ function PumpsAndHosesController:logConnectorGraph(object)
     local seen, loggedVehicles = {}, {}
     local index, remaining = 1, 200
     local skip = {hose=true, nodes=true, components=true, i3dMappings=true,
-        rootVehicle=true, rootNode=true, xmlFile=true, specCache=true}
+        rootVehicle=true, rootNode=true, xmlFile=true, specCache=true, mission=true,
+        networkTimeInterpolator=true}
     local function logVehicle(vehicle, path)
         self:debug('Hose endpoint reference %s: %s -> %s (%s)', CpUtil.getName(object),
             path, CpUtil.getName(vehicle), tostring(vehicle.configFileName))
@@ -290,6 +291,21 @@ function PumpsAndHosesController:logConnectorGraph(object)
         end
     end
     logVehicle(object,'local device')
+    local endpointQueue = {}
+    for connectorIndex, entry in pairs(connector.connectors or {}) do
+        local hose = type(entry)=='table' and entry.umbilicalHose
+        if type(hose)=='table' then
+            local path = 'connector.connectors.' .. tostring(connectorIndex) .. '.umbilicalHose'
+            logMethods(hose,path)
+            if type(hose.connectorsInfo)=='table' then
+                table.insert(endpointQueue,{value=hose.connectorsInfo,path=path..'.connectorsInfo',depth=0})
+                self:debug('Hose endpoint metadata %s: connector=%s, sourceEnd=%s, fillAmount=%s, draining=%s',
+                    CpUtil.getName(object), tostring(connectorIndex), tostring(hose.liquidSourceConnectorType),
+                    tostring(hose.liquidFillAmount), tostring(hose.liquidIsDraining))
+            end
+        end
+    end
+    if #endpointQueue>0 then queue=endpointQueue end
     while queue[index] and remaining>0 do
         local item=queue[index]
         index=index+1
@@ -309,7 +325,7 @@ function PumpsAndHosesController:logConnectorGraph(object)
                 if not skip[key] and type(child)~='function' and type(child)~='userdata' then
                     remaining=remaining-1
                     if type(child)=='table' then
-                        if child~=object and rawget(child,'configFileName') then
+                        if child==object or rawget(child,'configFileName') then
                             logVehicle(child,path)
                         elseif not seen[child] then
                             self:debug('Hose connector graph %s: %s=<table>',CpUtil.getName(object),path)
