@@ -512,6 +512,10 @@ El curso se guarda automáticamente al cerrar el editor y anula el curso selecci
     <text name="CP_infoTexts_drivingToSelfUnload" text="Conduciendo hacia el remolque"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Detección de campo en progreso"/>
     <text name="CP_infoTexts_outOfMoney" text="Sin dinero"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
+    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
+    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Esperando que termine la lluvia"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Esperando a que desaparezca la nieve"/>
     <text name="CP_infoTexts_waitForUnloader" text="Esperando el descargador"/>
@@ -1111,8 +1115,5 @@ Ahora su selección debería verse similar a la imagen.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-      <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
-    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
-    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
-</texts>
+  </texts>
 </l10n>

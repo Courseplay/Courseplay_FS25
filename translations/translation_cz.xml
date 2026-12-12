@@ -512,6 +512,10 @@ Trasa se automaticky uloží při zavření editoru a přepíše vybranou trasu.
     <text name="CP_infoTexts_drivingToSelfUnload" text="Jede k odvozci"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Detekce pole"/>
     <text name="CP_infoTexts_outOfMoney" text="Došly peníze"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
+    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
+    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Čeká na konec deště"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Čeká až roztaje sníh"/>
     <text name="CP_infoTexts_waitForUnloader" text="Čeká na odvozce"/>
@@ -1067,8 +1071,5 @@ Nyní by váš výběr měl vypadat podobně jako na obrázku.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-      <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
-    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
-    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
-</texts>
+  </texts>
 </l10n>

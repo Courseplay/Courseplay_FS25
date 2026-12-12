@@ -509,6 +509,10 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="Körning till släpvagn"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Fältdetektering"/>
     <text name="CP_infoTexts_outOfMoney" text="Slut på pengar"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
+    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
+    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Väntar på att regnet ska ta slut"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Väntar på att snön ska försvinna"/>
     <text name="CP_infoTexts_waitForUnloader" text="Väntar på avlastare"/>
@@ -680,8 +684,5 @@
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-      <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
-    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
-    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
-</texts>
+  </texts>
 </l10n>
