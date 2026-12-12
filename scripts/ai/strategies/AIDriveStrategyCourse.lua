@@ -488,10 +488,17 @@ function AIDriveStrategyCourse:getCanContinueWork()
     for _, controller in pairs(self.controllers) do
         ---@type ImplementController
         if not controller:canContinueWork() then
+            if PumpsAndHosesController then
+                PumpsAndHosesController.traceReadiness(self, false, nil, nil, controller)
+            end
             return false
         end
     end
-    return self.vehicle:getCanAIFieldWorkerContinueWork()
+    local canContinue, stopAI, reason = self.vehicle:getCanAIFieldWorkerContinueWork()
+    if PumpsAndHosesController then
+        PumpsAndHosesController.traceReadiness(self, canContinue, stopAI, reason)
+    end
+    return canContinue, stopAI, reason
 end
 
 -----------------------------------------------------------------------------------------------------------------------

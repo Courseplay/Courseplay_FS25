@@ -29,6 +29,106 @@ function PumpsAndHosesController.getMaterialName(index)
     return 'NONE'
 end
 
+local function liftDebugEnabled(root)
+    return root and root.isServer and CpDebug.isChannelActive and
+        CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, root)
+end
+
+local function liftMode(root)
+    return root.getIsCpActive and root:getIsCpActive() and 'CP' or 'MANUAL/OTHER'
+end
+
+local function isLiftAction(action)
+    local name = string.lower(action.name or '')
+    return name == 'lowertoolcarrier' or name == 'lowerfoldable' or name == 'lowerfoldableaistart' or name == 'lower'
+end
+
+--- Wrap the existing action invocation, preserving its arguments and result.
+--- In particular, do not add a retry: GIANTS may already retry actions through
+--- forceDirectionUntilFinished. The trace must establish what actually happens.
+if VehicleActionControllerAction and VehicleActionControllerAction.doAction then
+    local originalDoAction = VehicleActionControllerAction.doAction
+    VehicleActionControllerAction.doAction = function(action, direction, isAIEvent)
+        local source = action.getSourceVehicle and action:getSourceVehicle()
+        local root = source and source.rootVehicle
+        local trace = source and PumpsAndHosesController.isDlcVehicle(source) and isLiftAction(action) and liftDebugEnabled(root)
+        if trace then
+            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
+                'PnH lift command BEFORE: mode=%s, action=%s, requested=%s, aiEvent=%s, last=%s, valid=%s, forced=%s',
+                liftMode(root), tostring(action.name), tostring(direction), tostring(isAIEvent),
+                tostring(action.lastDirection), tostring(action.lastValidDirection), tostring(action.forceDirectionUntilFinished))
+        end
+        local success = originalDoAction(action, direction, isAIEvent)
+        if trace then
+            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
+                'PnH lift command AFTER: action=%s, accepted=%s, last=%s, valid=%s, forced=%s',
+                tostring(action.name), tostring(success), tostring(action.lastDirection),
+                tostring(action.lastValidDirection), tostring(action.forceDirectionUntilFinished))
+        end
+        return success
+    end
+end
+
+--- Record the result of the real readiness check, not an extra invocation of
+--- it. No assumption that false means geometrically raised: it can mean power,
+--- turn-on state or another DLC condition as well.
+function PumpsAndHosesController.traceReadiness(strategy, canContinue, stopAI, reason, controller)
+    if not liftDebugEnabled(strategy.vehicle) then return end
+    local scoped = false
+    for _, child in pairs(strategy.vehicle:getChildVehicles()) do
+        if child.cpHoseSupplyController then scoped = true break end
+    end
+    if not scoped then return end
+    local previous = strategy.cpPnhReadinessTrace
+    if previous and previous.canContinue == canContinue and previous.controller == controller and
+        previous.stopAI == stopAI and g_time - previous.time < 1000 then return end
+    strategy.cpPnhReadinessTrace = {time=g_time,canContinue=canContinue,stopAI=stopAI,controller=controller}
+    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, strategy.vehicle,
+        'PnH lift readiness: canContinue=%s, stopAI=%s, reason=%s, controllerImplement=%s',
+        tostring(canContinue), tostring(stopAI), tostring(reason),
+        controller and controller.implement and CpUtil.getName(controller.implement) or 'GIANTS vehicle check')
+end
+
+function PumpsAndHosesController.traceLiftState(implement)
+    local root = implement.rootVehicle
+    if not implement['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer'] or not liftDebugEnabled(root) then return end
+    if implement.cpPnhLiftTraceAt and g_time - implement.cpPnhLiftTraceAt < 1000 then return end
+    implement.cpPnhLiftTraceAt = g_time
+    local selected = root.getSelectedVehicle and root:getSelectedVehicle()
+    local actions = root.actionController
+    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
+        'PnH lift rig: mode=%s, selected=%s, sequence=%s, sequenceDirection=%s', liftMode(root),
+        selected and CpUtil.getName(selected) or 'not exposed',
+        tostring(actions and actions.currentSequenceIndex), tostring(actions and actions.lastDirection))
+    for _, child in pairs(root:getChildVehicles()) do
+        if PumpsAndHosesController.isDlcVehicle(child) then
+            local carrier = child['spec_pdlc_pumpsAndHosesPack.toolCarrier']
+            local animation = carrier and carrier.animationName
+            local time = animation and child.getAnimationTime and child:getAnimationTime(animation)
+            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, child,
+                'PnH lift state: mode=%s, lowered=%s, turnedOn=%s, canTurnOn=%s, preparing=%s, animation=%s, animationTime=%s, headlandMode=%s, lastHeadlandMode=%s, unlocked=%s, performReset=%s, resetState=%s',
+                liftMode(root), child.getIsLowered and tostring(child:getIsLowered()) or 'not exposed',
+                child.getIsTurnedOn and tostring(child:getIsTurnedOn()) or 'not exposed',
+                child.getCanBeTurnedOn and tostring(child:getCanBeTurnedOn()) or 'not exposed',
+                child.getIsAIPreparingToDrive and tostring(child:getIsAIPreparingToDrive()) or 'not exposed',
+                tostring(animation), tostring(time), tostring(carrier and carrier.headlandMode),
+                tostring(carrier and carrier.lastHeadlandMode), tostring(carrier and carrier.isUnlocked),
+                tostring(carrier and carrier.performReset), tostring(carrier and carrier.resetState))
+        end
+    end
+    for _, action in ipairs(actions and actions.actions or {}) do
+        local source = action.getSourceVehicle and action:getSourceVehicle()
+        if source and PumpsAndHosesController.isDlcVehicle(source) and isLiftAction(action) then
+            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
+                'PnH lift action state: action=%s, last=%s, valid=%s, forced=%s, lowerFinished=%s, raiseFinished=%s',
+                tostring(action.name), tostring(action.lastDirection), tostring(action.lastValidDirection),
+                tostring(action.forceDirectionUntilFinished),
+                action.getIsFinished and tostring(action:getIsFinished(1)) or 'not exposed',
+                action.getIsFinished and tostring(action:getIsFinished(-1)) or 'not exposed')
+        end
+    end
+end
+
 function PumpsAndHosesController.getDeliveryState(tool)
     local delivery = tool['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer']
     if delivery == nil then
@@ -393,6 +493,7 @@ function PumpsAndHosesController:setCarrierLowered(lowered)
         return
     end
     self.carrierLowered = lowered
+    self:debug('PnH lift lifecycle: requestedLowered=%s, mode=%s', tostring(lowered), liftMode(self.vehicle))
     local eventName = lowered and 'onAIImplementEndTurn' or 'onAIImplementStartTurn'
     for _, action in ipairs(actionController.actions or {}) do
         if action.name == 'lowerToolCarrier' and action.getSourceVehicle then
@@ -422,10 +523,12 @@ function PumpsAndHosesController:onRaising()
 end
 
 function PumpsAndHosesController:onFinished()
+    self:debug('PnH lift lifecycle: onFinished, mode=%s', liftMode(self.vehicle))
     self:onRaising()
 end
 
 function PumpsAndHosesController:delete()
+    self:debug('PnH lift lifecycle: delete, mode=%s', liftMode(self.vehicle))
     for tool in pairs(self.tools) do
         if tool.cpHoseSupplyController == self then
             tool.cpHoseSupplyController = nil
@@ -453,5 +556,6 @@ local function onWorkAreaUpdateTick(implement, superFunc, ...)
         end
     end
     PumpsAndHosesController.traceDelivery(implement, 'after')
+    PumpsAndHosesController.traceLiftState(implement)
 end
 WorkArea.onUpdateTick = Utils.overwrittenFunction(WorkArea.onUpdateTick, onWorkAreaUpdateTick)
