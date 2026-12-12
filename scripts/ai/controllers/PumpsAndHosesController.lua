@@ -172,6 +172,68 @@ function PumpsAndHosesController.getDeliveryState(tool)
     return delivery.isUnderPerforming and 'underPerforming' or 'ready'
 end
 
+local function isOutOfFill(reason)
+    return type(reason) == 'table' and type(reason.isa) == 'function' and
+        AIMessageErrorOutOfFill ~= nil and reason:isa(AIMessageErrorOutOfFill)
+end
+
+--- The root GIANTS check can reject the zero-capacity hose rig as out of fill
+--- even when PnH supplies/consumes WATER. Replace only this material decision.
+--- Recheck physical readiness because an early material rejection can hide later
+--- Foldable/Attachable/TurnOnVehicle checks in the specialization chain.
+function PumpsAndHosesController.canUseHoseSupplyReadiness(vehicle, reason)
+    if not vehicle.isServer or not isOutOfFill(reason) then return false end
+    local children = vehicle:getChildVehicles()
+    local hasHoseTool = false
+    for _, child in pairs(children) do
+        local supply = child.cpHoseSupplyController
+        local monitored = supply and supply.vehicle == vehicle and supply.workRequested and supply.tools[child] ~= nil and
+            PumpsAndHosesController.getDeliveryState(child) ~= nil
+        if monitored then
+            hasHoseTool = true
+        elseif child.spec_sprayer then
+            -- Cannot attribute a root-level empty-tank result to PnH when another
+            -- sprayer/spreader is present, even if it appears to have material.
+            return false
+        end
+        if child.spec_sowingMachine or child.spec_treePlanter or child.spec_palletFiller or
+            child.spec_forageWagon or child.spec_baler or child.spec_combine then
+            return false
+        end
+    end
+    if not hasHoseTool then return false end
+    local function ready() return true, false, nil end
+    for _, child in pairs(children) do
+        if child.getIsAIPreparingToDrive and child:getIsAIPreparingToDrive() then return false end
+        local supply = child.cpHoseSupplyController
+        local monitored = supply and supply.vehicle == vehicle and supply.workRequested and supply.tools[child] ~= nil and
+            PumpsAndHosesController.getDeliveryState(child) ~= nil
+        if child.getCanAIImplementContinueWork then
+            local canContinue, _, childReason = child:getCanAIImplementContinueWork()
+            if not canContinue and not (monitored and isOutOfFill(childReason)) then return false end
+        end
+        if monitored then
+            -- These base-game functions are read-only checks. Do not send extra
+            -- AI lifecycle events or force the DLC's lowering/turn-on state.
+            for _, check in ipairs({
+                {spec=child.spec_attachable, class=Attachable},
+                {spec=child.spec_foldable, class=Foldable},
+                {spec=child.spec_turnOnVehicle, class=TurnOnVehicle}
+            }) do
+                if check.spec then
+                    if not check.class or not check.class.getCanAIImplementContinueWork or
+                        not check.class.getCanAIImplementContinueWork(child, ready) then
+                        return false
+                    end
+                end
+            end
+        end
+    end
+    -- Supply itself is intentionally NOT forced to ready. The existing hose
+    -- controller keeps speed zero and the wait message until the DLC is ready.
+    return true
+end
+
 --- Discover the actual connector graph before controlling a remote pump.
 --- Never select a supplier by distance or call undocumented methods by guess.
 function PumpsAndHosesController:logConnectorGraph(object)
