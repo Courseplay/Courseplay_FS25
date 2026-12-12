@@ -1101,6 +1101,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
-      <text name="CP_infoTexts_waitingForHoseSupply" text="Warte auf Gülle-/Gärrestversorgung"/>
-</texts>
+  </texts>
 </l10n>
