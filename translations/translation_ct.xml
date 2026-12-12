@@ -512,6 +512,8 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="駕車前往拖車"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Field detection"/>
     <text name="CP_infoTexts_outOfMoney" text="資金不足"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="等待雨停"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Waits for snow to disappear"/>
     <text name="CP_infoTexts_waitForUnloader" text="等待卸載機"/>
@@ -1069,6 +1071,5 @@ Now your selection should look similar to the image.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
-</texts>
+  </texts>
 </l10n>

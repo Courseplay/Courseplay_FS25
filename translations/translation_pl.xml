@@ -512,6 +512,8 @@ Kurs jest automatycznie zapisywany po zamknięciu edytora i nadpisuje wybrany ku
     <text name="CP_infoTexts_drivingToSelfUnload" text="Przejazd do przyczepy"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Wykrywanie pola"/>
     <text name="CP_infoTexts_outOfMoney" text="Brak pieniędzy"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Oczekuje na koniec opadów"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Oczekiwanie na stopnienie śniegu"/>
     <text name="CP_infoTexts_waitForUnloader" text="Oczekiwanie na rozładowującego"/>
@@ -1045,6 +1047,5 @@ Twój wybór powinien wyglądać podobnie do tego zdjęcia.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
-</texts>
+  </texts>
 </l10n>
