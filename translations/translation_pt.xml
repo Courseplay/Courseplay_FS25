@@ -512,6 +512,7 @@ A rota é guardada automaticamente ao fechar o editor e sobrepõe-se a qualquer 
     <text name="CP_infoTexts_drivingToSelfUnload" text="A dirigir para o reboque"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Detecção do campo"/>
     <text name="CP_infoTexts_outOfMoney" text="Acabou-se o dinheiro"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="À espera que acabe de chover"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="À espera que a neve desapareça"/>
     <text name="CP_infoTexts_waitForUnloader" text="À espera para descarregar"/>
@@ -1071,5 +1072,5 @@ Agora a tua seleção deve parecer-se com a imagem.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-</texts>
+  </texts>
 </l10n>

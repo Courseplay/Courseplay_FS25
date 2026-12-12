@@ -512,6 +512,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_drivingToSelfUnload" text="ÜLW entladen"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Felderkennung"/>
     <text name="CP_infoTexts_outOfMoney" text="Kein Geld mehr"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Warte auf Gülle-/Gärrestversorgung"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Warte auf besseres Wetter"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Warte solange Schnee liegt"/>
     <text name="CP_infoTexts_waitForUnloader" text="Warte auf Abfahrer"/>
@@ -1101,6 +1102,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
-      <text name="CP_infoTexts_waitingForHoseSupply" text="Warte auf Gülle-/Gärrestversorgung"/>
-</texts>
+  </texts>
 </l10n>

@@ -511,6 +511,7 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="트레일러로 이동 중입니다."/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="필드를 탐색중입니다."/>
     <text name="CP_infoTexts_outOfMoney" text="자금이 부족합니다."/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="비가 멈출 때까지 대기 중입니다."/>
     <text name="CP_infoTexts_waitForSnowToClear" text="눈이 사라질 때까지 대기 중입니다."/>
     <text name="CP_infoTexts_waitForUnloader" text="언로더를 기다리는 중입니다."/>
@@ -1174,5 +1175,5 @@ HUD의 '목표 아이콘'을 사용하여 AI 지도에서 적재 및 하역 위�
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-</texts>
+  </texts>
 </l10n>
