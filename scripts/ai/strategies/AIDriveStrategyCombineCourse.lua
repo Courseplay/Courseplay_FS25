@@ -21,6 +21,8 @@ AIDriveStrategyCombineCourse = CpObject(AIDriveStrategyFieldWorkCourse)
 
 -- fill level when we start making a pocket to unload if we are on the outermost headland
 AIDriveStrategyCombineCourse.pocketFillLevelFullPercentage = 95
+-- Keep some buffer space before restarting a full sugarcane harvester.
+AIDriveStrategyCombineCourse.sugarcaneBunkerResumeFillLevelPercentage = 95
 AIDriveStrategyCombineCourse.safeUnloadDistanceBeforeEndOfRow = 30
 -- when fill level is above this threshold, don't start the next row if the pipe would be
 -- in the fruit
@@ -264,6 +266,7 @@ function AIDriveStrategyCombineCourse:getDriveData(dt, vX, vY, vZ)
         self:checkBlockingUnloader()
 
         if self:isFull() then
+            if self.combineController:isSugarcaneHarvesterWithBunker() then self:setMaxSpeed(0) end
             self:changeToUnloadOnField()
         elseif self:alwaysNeedsUnloader() then
             if not self.pipeController:isFillableTrailerUnderPipe() then
@@ -382,7 +385,13 @@ function AIDriveStrategyCombineCourse:driveUnloadOnField()
     elseif self.unloadState == self.states.WAITING_FOR_UNLOAD_ON_FIELD then
         if g_updateLoopIndex % 5 == 0 then
             --small delay, to make sure no more fillLevel change is happening
-            if not self:isFull() and not self:shouldStopForUnloading() and not self:alwaysNeedsUnloader() then
+            if self.combineController:isSugarcaneHarvesterWithBunker() then
+                if not self:isFull() and self.combineController:getFillLevelPercentage() <=
+                        self.sugarcaneBunkerResumeFillLevelPercentage and not self:shouldStopForUnloading() then
+                    self:debug('Sugarcane bunker at %.1f percent, continue working', self.combineController:getFillLevelPercentage())
+                    self:changeToFieldWork()
+                end
+            elseif not self:isFull() and not self:shouldStopForUnloading() and not self:alwaysNeedsUnloader() then
                 self:debug('not full anymore, can continue working')
                 self:changeToFieldWork()
             elseif self:alwaysNeedsUnloader() and self:isFillableTrailerUnderPipe() then
@@ -632,6 +641,13 @@ function AIDriveStrategyCombineCourse:changeToUnloadOnField()
     self:rememberCourse(self.fieldWorkCourse, self:getBestWaypointToContinueFieldWork())
     if self.settings.selfUnload:getValue() and self:startSelfUnload(self.states.DRIVING_TO_SELF_UNLOAD) then
         self:debug('Start self unload')
+    elseif self.combineController:isSugarcaneHarvesterWithBunker() then
+        -- A buffered sugarcane harvester waits on its course; no grain-combine
+        -- pocket/pull-back manoeuvre is required for this first-stage support.
+        self:setMaxSpeed(0)
+        self:debug('Sugarcane bunker full: %.1f / %.1f l, waiting for unloading on the field',
+            self.combineController:getFillLevel(), self.combineController:getCapacity())
+        self:startWaitingForUnloadWhenFull()
     elseif self.settings.avoidFruit:getValue() and self:shouldMakePocket() then
         -- I'm on the edge of the field or fruit is on both sides, make a pocket on the right side and wait there for the unload
         local pocketCourse, nextIx = self:createPocketCourse()

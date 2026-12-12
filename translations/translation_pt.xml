@@ -14,6 +14,9 @@
     <text name="CP_unit_meter" text="m"/>
     <text name="CP_unit_foot" text="ft"/>
     <text name="CP_copy" text="Copiar rota: "/>
+    <text name="CP_callManualUnloader" text="Unloader"/>
+    <text name="CP_callManualUnloaderActive" text="ACTIVE"/>
+    <text name="CP_callManualUnloaderInactive" text="OFF"/>
     <text name="CP_infoText" text="Courseplay(%s): Para ajuda, reportar um erro ou para notas de actualizações, é favor visitar: https://github.com/Courseplay/Courseplay_FS25."/>
     <text name="CP_error_no_course" text="Cria uma rota antes de começares o serviço."/>
     <text name="CP_error_could_not_generate_course" text="Não é possível gerar a rota. Mais informação no ficheiro de registro."/>
@@ -1056,6 +1059,17 @@ Agora a tua seleção deve parecer-se com a imagem.
     <text name="input_CP_OPEN_GLOBAL_SETTINGS" text="CP: Abre Configurações Globais"/>
     <text name="input_CP_OPEN_COURSEGENERATOR_SETTINGS" text="CP: Abre Menu do Gerador Rotas"/>
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Abrir gestor de rotas"/>
+    <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Abrir menu"/>
+    <!---->
+    <!--manualChopper-->
+    <!---->
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
   </texts>
 </l10n>

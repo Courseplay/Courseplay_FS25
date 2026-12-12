@@ -14,6 +14,9 @@
     <text name="CP_unit_meter" text="m"/>
     <text name="CP_unit_foot" text="ft"/>
     <text name="CP_copy" text="작업 경로 복사: "/>
+    <text name="CP_callManualUnloader" text="Unloader"/>
+    <text name="CP_callManualUnloaderActive" text="ACTIVE"/>
+    <text name="CP_callManualUnloaderInactive" text="OFF"/>
     <text name="CP_infoText" text="Courseplay(%s): 도움말, 버그리포트 또는 패치 노트를 보려면 다음 링크를 방문하세요: https://github.com/Courseplay/Courseplay_FS25."/>
     <text name="CP_error_no_course" text="작업을 실행하기 전에 경로를 생성하세요."/>
     <text name="CP_error_could_not_generate_course" text="경로를 생성할 수 없습니다. 자세한 내용은 로그를 확인하세요."/>
@@ -1159,6 +1162,17 @@ HUD의 '목표 아이콘'을 사용하여 AI 지도에서 적재 및 하역 위�
     <text name="input_CP_OPEN_GLOBAL_SETTINGS" text="CP: 전역 설정 열기"/>
     <text name="input_CP_OPEN_COURSEGENERATOR_SETTINGS" text="CP: 경로 생성기/작업 메뉴 열기"/>
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: 경로 관리자 열기"/>
+    <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: 메뉴 열기"/>
+    <!---->
+    <!--manualChopper-->
+    <!---->
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
   </texts>
 </l10n>

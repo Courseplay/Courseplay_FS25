@@ -113,6 +113,10 @@ function AIDriveStrategyCourse:clearInfoText(text)
     end
 end
 
+function AIDriveStrategyCourse:getPPC()
+    return self.ppc
+end
+
 function AIDriveStrategyCourse:setAIVehicle(vehicle, jobParameters)
     self.vehicle = vehicle
     --self:fixTurnOnEvent()
@@ -213,15 +217,19 @@ function AIDriveStrategyCourse:updateAIWorkStart()
         startup.phase = "WAIT"
         startup.retryAt = g_time + 500
     else
+        local preparingImplement
         for _, implement in pairs(self.vehicle:getChildVehicles()) do
             if implement.getIsAIPreparingToDrive and implement:getIsAIPreparingToDrive() then
-                return false
+                preparingImplement = implement
+                break
             end
         end
         -- Fold actions do not all use forceUntilFinished in FS25. A preparation
         -- request can be rejected while another action is still changing state.
         -- Check the actual registered actions and retry their explicit direction,
         -- through the GIANTS callback, rather than forcing fold/turn-on states.
+        -- A stopped intermediate fold position also reports "preparing". Do not
+        -- let that flag prevent the retry needed to leave that position.
         local waitingForAction = false
         local actionController = self.vehicle.actionController
         if actionController then
@@ -242,9 +250,16 @@ function AIDriveStrategyCourse:updateAIWorkStart()
                 end
             end
         end
-        if waitingForAction then
+        if preparingImplement or waitingForAction then
             if g_time >= startup.retryAt then
                 startup.retryAt = g_time + 500
+            end
+            if preparingImplement and g_time >= (startup.nextWaitDebugAt or 0) then
+                local fold = preparingImplement.spec_foldable or {}
+                self:debug('AI startup: still preparing %s, fold time %s, middle %s, direction %s',
+                    tostring(preparingImplement.typeName), tostring(fold.foldAnimTime),
+                    tostring(fold.foldMiddleAnimTime), tostring(fold.foldMoveDirection))
+                startup.nextWaitDebugAt = g_time + 5000
             end
             return false
         end

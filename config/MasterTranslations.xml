@@ -35,6 +35,18 @@
 			<Text language="de"><![CDATA[Kurs kopieren:]]></Text>
 			<Text language="en"><![CDATA[Copy course:]]></Text>
 		</Translation>
+		<Translation name="CP_callManualUnloader">
+			<Text language="de"><![CDATA[Abfahrer]]></Text>
+			<Text language="en"><![CDATA[Unloader]]></Text>
+		</Translation>
+		<Translation name="CP_callManualUnloaderActive">
+			<Text language="de"><![CDATA[AKTIV]]></Text>
+			<Text language="en"><![CDATA[ACTIVE]]></Text>
+		</Translation>
+		<Translation name="CP_callManualUnloaderInactive">
+			<Text language="de"><![CDATA[AUS]]></Text>
+			<Text language="en"><![CDATA[OFF]]></Text>
+		</Translation>
 		<Translation name="CP_infoText">
 			<Text language="de"><![CDATA[Courseplay(%s): Für Hilfe, Fehler oder Patch Notes, bitte hier vorbei schauen: https://github.com/Courseplay/Courseplay_FS25.]]></Text>
 			<Text language="en"><![CDATA[Courseplay(%s): For help, bug reports or patch notes, please visit: https://github.com/Courseplay/Courseplay_FS25.]]></Text>
@@ -3269,6 +3281,10 @@ TPS extension
 			<Text language="de"><![CDATA[CP: Kursmanager öffnen]]></Text>
 			<Text language="en"><![CDATA[CP: Open course manager]]></Text>
 		</Translation>
+		<Translation name="input_CP_CALL_GRAIN_CART">
+			<Text language="de"><![CDATA[CP: Abfahrer für manuell gefahrenen Ernter umschalten]]></Text>
+			<Text language="en"><![CDATA[CP: Toggle unloader for manually driven harvester]]></Text>
+		</Translation>
 		<Translation name="input_CP_OPEN_INGAME_MENU">
 			<Text language="de"><![CDATA[CP: Menu öffnen]]></Text>
 			<Text language="en"><![CDATA[CP: Open menu]]></Text>
@@ -3280,4 +3296,13 @@ TPS extension
 		</Translation>
 		-->
 	</Category>
+    <Category name="manualChopper">
+        <Translation name="CP_vehicle_setting_manualChopperSide_title"><Text language="de">Manueller Häcksler: Abfahrerseite</Text><Text language="en">Manual forage harvester: unloader position</Text></Translation>
+        <Translation name="CP_vehicle_setting_manualChopperSide_tooltip"><Text language="de">Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter.</Text><Text language="en">Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind.</Text></Translation>
+        <Translation name="CP_vehicle_setting_manualChopperSide_auto"><Text language="de">Automatisch</Text><Text language="en">Automatic</Text></Translation>
+        <Translation name="CP_vehicle_setting_manualChopperSide_left"><Text language="de">Links</Text><Text language="en">Left</Text></Translation>
+        <Translation name="CP_vehicle_setting_manualChopperSide_right"><Text language="de">Rechts</Text><Text language="en">Right</Text></Translation>
+        <Translation name="CP_vehicle_setting_manualChopperSide_behind"><Text language="de">Dahinter</Text><Text language="en">Behind</Text></Translation>
+        <Translation name="CP_infoTexts_manualChopperWaiting"><Text language="de">Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung</Text><Text language="en">Manual unloader: waiting for clear ground or alignment</Text></Translation>
+    </Category>
 </Translations>

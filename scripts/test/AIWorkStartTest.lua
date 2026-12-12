@@ -120,6 +120,25 @@ test('rejected preparation retries GIANTS action with its requested direction', 
     eq(tick(s,1070,7),true)
 end)
 
+test('preparing flag cannot starve rejected preparation action retries', function()
+    local s = strategy()
+    local finished, preparing, calls = false, true, 0
+    s.vehicle.child.getIsAIPreparingToDrive = function() return preparing end
+    s.vehicle.actionController = {actions={{name='fold',
+        aiEventListener={{eventName='onAIImplementPrepareForWork',direction=1}},
+        getIsFinished=function() return finished end,
+        doAction=function(self,direction,isAI)
+            eq(direction,1); eq(isAI,true); calls=calls+1; finished=true
+        end}}}
+    s:beginAIWorkStart(); tick(s,50,1); tick(s,60,2)
+    eq(tick(s,70,3),false); eq(calls,0)
+    eq(tick(s,560,4),false); eq(calls,1)
+    -- Finishing an action must not override another preparation blocker.
+    eq(tick(s,1060,5),false); eq(calls,1)
+    preparing=false
+    eq(tick(s,1070,6),true)
+end)
+
 test('unrelated and already completed actions are not retried', function()
     local s = strategy()
     local calls=0
@@ -242,6 +261,7 @@ end)
 -- Run real resetFold/measurePipeProperties against stateful engine stand-ins.
 local timers
 local function pipe(folded, current, target, anim, foldDirection)
+    entityExists=function(node) return node~=nil and node~=0 end
     timers = {}
     Timer = {createOneshot=function(ms, f)
         local timer={callback=f, delete=function(self) self.deleted=true end}
@@ -251,7 +271,7 @@ local function pipe(folded, current, target, anim, foldDirection)
     Foldable={setAnimTime=function(implement,t) implement.spec_foldable.foldAnimTime=t end}
     AnimatedVehicle={updateAnimations=function() end}
     local spec={currentState=current, targetState=target, animation={name='pipe'}}
-    local impl={spec_pipe=spec, anim=anim, turnedOn=true,
+    local impl={rootNode=1,spec_pipe=spec, anim=anim, turnedOn=true,
         spec_foldable={turnOnFoldDirection=1, foldAnimTime=folded and 0 or 1, foldMoveDirection=foldDirection or 0},
         setAnimationTime=function(self,name,time) self.anim=time end,
         getAnimationTime=function(self,name) assert(name); return self.anim end,
@@ -262,7 +282,18 @@ local function pipe(folded, current, target, anim, foldDirection)
             self.turnedOn=false -- Simulate the measurement side effect.
         end,
         updatePipeNodes=function() end,
-        setFoldDirection=function(self,direction,noEventSend) eq(noEventSend,true); self.direction=direction end,
+        setFoldState=function(self,direction,middle,noEventSend)
+            eq(noEventSend,true)
+            local fold=self.spec_foldable
+            if fold.foldMoveDirection ~= direction or fold.moveToMiddle ~= middle then
+                fold.foldMoveDirection=direction; fold.moveToMiddle=middle
+                -- GIANTS deliberately offsets the fold time on direction changes.
+                if direction > 0 then fold.foldAnimTime=math.min(1,fold.foldAnimTime+0.0001)
+                elseif direction < 0 then fold.foldAnimTime=math.max(0,fold.foldAnimTime-0.0001) end
+            end
+            self.direction=direction
+        end,
+        setFoldDirection=function(self,direction,noEventSend) self:setFoldState(direction,false,noEventSend) end,
         getIsTurnedOn=function(self) return self.turnedOn end,
         setIsTurnedOn=function(self,on,noEventSend) eq(noEventSend,true); self.turnedOn=on end,
         getAIDirectionNode=function() return 1 end,
@@ -301,6 +332,74 @@ test('overlapping measurements flush old restoration and ignore stale callbacks'
     timers[2].callback()
     eq(i.cpPipeMeasurementRestore,nil)
     eq(i.anim,0); eq(i.direction,0); eq(i.turnedOn,true)
+end)
+
+test('deferred pipe restoration ignores a vehicle removed before the callback',function()
+    local c,i=pipe(true,1,1,0,0)
+    c:measurePipeProperties()
+    i.rootNode=0
+    i.setFoldState=function() error('deleted fold state accessed') end
+    i.setPipeState=function() error('deleted pipe accessed') end
+    timers[1].callback()
+    eq(i.cpPipeMeasurementRestore,nil)
+    eq(timers[1].deleted,true)
+end)
+
+test('repeated pipe measurements keep stationary fold middle exact',function()
+    local c,i=pipe(true,1,1,0,0)
+    local fold=i.spec_foldable
+    fold.turnOnFoldDirection=-1 -- CH950: unfolds towards zero.
+    fold.foldAnimTime=0.25; fold.foldMiddleAnimTime=0.25; fold.moveToMiddle=true
+    for n=1,3 do
+        c:measurePipeProperties(); i.cpPipeMeasurementRestore()
+        eq(fold.foldAnimTime,0.25); eq(fold.foldMoveDirection,0); eq(fold.moveToMiddle,true)
+    end
+end)
+
+test('stationary middle offset left by old measurements is repaired',function()
+    local c,i=pipe(true,1,1,0,0)
+    i.spec_foldable.turnOnFoldDirection=-1
+    i.spec_foldable.foldAnimTime=0.2501999867916107
+    i.spec_foldable.foldMiddleAnimTime=0.25
+    c:measurePipeProperties(); i.cpPipeMeasurementRestore()
+    eq(i.spec_foldable.foldAnimTime,0.25)
+end)
+
+test('CH950 preparation completes after restoring its exact middle position',function()
+    local c,i=pipe(true,1,1,0,0)
+    local fold=i.spec_foldable
+    fold.turnOnFoldDirection=-1
+    fold.foldAnimTime=0.2501999867916107; fold.foldMiddleAnimTime=0.25
+    c:measurePipeProperties(); i.cpPipeMeasurementRestore()
+    local s=strategy()
+    s.vehicle.child=i
+    i.cpPipeMeasurementFinishedAt=0
+    i.getIsAIPreparingToDrive=function()
+        return fold.foldAnimTime ~= 0 and fold.foldAnimTime ~= 1 and
+            fold.foldAnimTime ~= fold.foldMiddleAnimTime
+    end
+    s.vehicle.actionController={actions={{
+        aiEventListener={{eventName='onAIImplementPrepareForWork',direction=1}},
+        getIsFinished=function() return fold.foldAnimTime <= fold.foldMiddleAnimTime end,
+        doAction=function() error('completed middle position must not be retried') end}}}
+    s:beginAIWorkStart(); tick(s,50,1); tick(s,60,2)
+    eq(tick(s,70,3),true)
+end)
+
+test('arbitrary stopped fold position is preserved instead of snapping to middle',function()
+    local c,i=pipe(true,1,1,0,0)
+    i.spec_foldable.foldAnimTime=0.4; i.spec_foldable.foldMiddleAnimTime=0.25
+    c:measurePipeProperties(); i.cpPipeMeasurementRestore()
+    eq(i.spec_foldable.foldAnimTime,0.4)
+end)
+
+test('moving fold preserves its middle target and is not snapped',function()
+    local c,i=pipe(true,1,1,0,1)
+    local fold=i.spec_foldable
+    fold.foldAnimTime=0.2498; fold.foldMiddleAnimTime=0.25; fold.moveToMiddle=true
+    c:measurePipeProperties(); i.cpPipeMeasurementRestore()
+    eq(fold.foldMoveDirection,1); eq(fold.moveToMiddle,true)
+    assert(fold.foldAnimTime ~= 0.25)
 end)
 
 test('folded measurement preserves opening target and original animation',function()

@@ -14,6 +14,9 @@
     <text name="CP_unit_meter" text="m"/>
     <text name="CP_unit_foot" text="ft"/>
     <text name="CP_copy" text="Kurs kopieren:"/>
+    <text name="CP_callManualUnloader" text="Abfahrer"/>
+    <text name="CP_callManualUnloaderActive" text="AKTIV"/>
+    <text name="CP_callManualUnloaderInactive" text="AUS"/>
     <text name="CP_infoText" text="Courseplay(%s): Für Hilfe, Fehler oder Patch Notes, bitte hier vorbei schauen: https://github.com/Courseplay/Courseplay_FS25."/>
     <text name="CP_error_no_course" text="Erstelle einen Kurs vor dem Starten des Jobs."/>
     <text name="CP_error_could_not_generate_course" text="Konnte keinen Kurs generieren. Bitte versuchen es mit anderen Einstellungen."/>
@@ -1086,6 +1089,17 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="input_CP_OPEN_GLOBAL_SETTINGS" text="CP: Globale Einstellungen öffnen"/>
     <text name="input_CP_OPEN_COURSEGENERATOR_SETTINGS" text="CP: Kursgenerator/Jobmenü öffnen"/>
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Kursmanager öffnen"/>
+    <text name="input_CP_CALL_GRAIN_CART" text="CP: Abfahrer für manuell gefahrenen Ernter umschalten"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Menu öffnen"/>
+    <!---->
+    <!--manualChopper-->
+    <!---->
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manueller Häcksler: Abfahrerseite"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatisch"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Links"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
   </texts>
 </l10n>

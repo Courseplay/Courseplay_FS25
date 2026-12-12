@@ -352,6 +352,14 @@ function PipeController:measurePipeProperties()
         (foldable.turnOnFoldDirection == 1 and foldable.foldAnimTime == 1))
     local foldAnimTime = foldable and foldable.foldAnimTime
     local currentFoldDirection = foldable and foldable.foldMoveDirection
+    local moveToMiddle = foldable and foldable.moveToMiddle == true
+    -- Older measurements could leave a stopped middle position displaced by the
+    -- small offset added by GIANTS setFoldState. Repair only a nearby, stationary
+    -- middle position; moving animations and arbitrary stopped positions stay intact.
+    if foldable and currentFoldDirection == 0 and foldable.foldMiddleAnimTime ~= nil and
+            math.abs(foldAnimTime - foldable.foldMiddleAnimTime) < 0.001 then
+        foldAnimTime = foldable.foldMiddleAnimTime
+    end
     local wasTurnedOn = self.implement.getIsTurnedOn and self.implement:getIsTurnedOn()
     local pipeAnimTime = self.pipeSpec.animation.name and self.implement:getAnimationTime(self.pipeSpec.animation.name)
     local targetPipeState = self.pipeSpec.targetState
@@ -384,7 +392,7 @@ function PipeController:measurePipeProperties()
 
     --- Restoring old states.
     self:resetFold(isFolded, currentFoldDirection, foldAnimTime, 
-        currentPipeState, targetPipeState, pipeAnimTime, wasTurnedOn)
+        currentPipeState, targetPipeState, pipeAnimTime, wasTurnedOn, moveToMiddle)
     self:printFoldableDebug()
     self:printPipeDebug()
     local configOffsetX = g_vehicleConfigurations:get(self.implement, "unloadOffsetX" )
@@ -452,7 +460,8 @@ end
 ---@param targetPipeState number
 ---@param pipeAnimTime number|nil
 ---@param wasTurnedOn boolean|nil
-function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, currentPipeState, targetPipeState, pipeAnimTime, wasTurnedOn)
+---@param moveToMiddle boolean|nil original intermediate-position target; do not turn it into a full fold movement
+function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, currentPipeState, targetPipeState, pipeAnimTime, wasTurnedOn, moveToMiddle)
     local function restoreTurnOn()
         if wasTurnedOn ~= nil and self.implement:getIsTurnedOn() ~= wasTurnedOn then
             self.implement:setIsTurnedOn(wasTurnedOn, true)
@@ -475,11 +484,9 @@ function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, 
         self.implement:setPipeState(PipeController.PIPE_STATE_CLOSED, true)
         self.implement:updatePipeNodes(99999999, nil)
         -- - Implement was not unfolded, so we restore the old state.
-        self.implement:setFoldDirection(-self.foldableSpec.turnOnFoldDirection, true)
+        self.implement:setFoldDirection(0, true)
         Foldable.setAnimTime(self.implement, foldAnimTime, false)
         AnimatedVehicle.updateAnimations(self.implement, 99999999, true)
-        self.implement:setFoldDirection(0, true)
-        self.implement:setFoldDirection(-self.foldableSpec.turnOnFoldDirection, true)
         local implement = self.implement
         local restore
         local timer
@@ -491,7 +498,18 @@ function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, 
                 timer:delete()
                 timer = nil
             end
-            implement:setFoldDirection(currentFoldDirection, true)
+            -- A vehicle can be sold, returned or removed by an MP event before
+            -- this deferred callback runs. Never restore animations on dead nodes.
+            if not implement.rootNode or not entityExists(implement.rootNode) then
+                implement.cpPipeMeasurementRestore = nil
+                return
+            end
+            implement:setFoldState(currentFoldDirection, moveToMiddle == true, true)
+            if currentFoldDirection == 0 then
+                -- Restore the exact position after state callbacks. In particular,
+                -- getIsAIPreparingToDrive compares the middle position exactly.
+                Foldable.setAnimTime(implement, foldAnimTime, false)
+            end
             -- Folding can affect the pipe again. Restore its original target and
             -- animation only after the fold animation has been processed.
             implement:setPipeState(targetPipeState, true)

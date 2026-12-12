@@ -36,7 +36,34 @@ function CombineController:getFillLevel()
             end
         end
     end
+    if self:isSugarcaneHarvesterWithBunker() then
+        local capacity = self:getCapacity()
+        local freeCapacity = self.implement:getFillUnitFreeCapacity(self.combineSpec.fillUnitIndex)
+        -- The DLC bunker can reserve capacity not reflected by the raw fill level.
+        -- Free capacity may already include incoming fruit: do not add it twice.
+        if type(freeCapacity) == 'number' and freeCapacity >= 0 and freeCapacity <= capacity then
+            fillLevel = math.max(fillLevel, capacity-freeCapacity)
+        end
+    end
     return fillLevel
+end
+
+--- Match the actual harvesting implement, including DLC/mod type prefixes.
+function CombineController:isSugarcaneHarvester()
+    local typeName = self.implement.typeName
+    if type(typeName) ~= 'string' or not string.find(typeName, 'combineCutterFruitPreparer', 1, true) then
+        return false
+    end
+    -- Keep similarly named vehicle types for other crops on their existing path.
+    if FillType.SUGARCANE and self.implement.getFillUnitSupportsFillType then
+        return self.implement:getFillUnitSupportsFillType(self.combineSpec.fillUnitIndex, FillType.SUGARCANE)
+    end
+    return true
+end
+
+function CombineController:isSugarcaneHarvesterWithBunker()
+    local capacity = self:getCapacity()
+    return self:isSugarcaneHarvester() and type(capacity) == 'number' and capacity > 0 and capacity <= 10000000
 end
 
 function CombineController:getFillLevelPercentage()
