@@ -15,6 +15,14 @@ local function processCultivatorArea(cultivator,superFunc,...)
 	end
 	local specSpray = cultivator.spec_sprayer
 	local sprayerParams = specSpray.workAreaParameters
+    local supply = cultivator.cpHoseSupplyController
+    if supply then
+        supply:sample(cultivator, sprayerParams)
+        if not supply:isSupplyRequired() or supply:isWaitingForTool(cultivator) then
+            -- Also prevent cultivating without slurry during the braking frame.
+            return 0, 0
+        end
+    end
 	local fertilizingEnabled = rootVehicle:getCpSettings().sowingMachineFertilizerEnabled:getValue()
 	if not fertilizingEnabled then 
 		sprayerParams.sprayFillLevel = 0

@@ -262,6 +262,7 @@ function AIDriveStrategyFieldWorkCourse:initializeImplementControllers(vehicle)
         self.states.TURNING,
         self.states.DRIVING_TO_WORK_START_WAYPOINT
     }
+    self:appendImplementController(PumpsAndHosesController(vehicle), {})
     self:addImplementController(vehicle, BalerController, Baler, {})
     self:addImplementController(vehicle, BaleWrapperController, BaleWrapper, defaultDisabledStates)
     self:addImplementController(vehicle, BaleLoaderController, BaleLoader, defaultDisabledStates)

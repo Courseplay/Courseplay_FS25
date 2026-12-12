@@ -40,6 +40,15 @@ local function processSprayerArea(sprayer, superFunc, ...)
     if rootVehicle.getIsCpActive and rootVehicle:getIsCpActive() then
         local specSpray = sprayer.spec_sprayer
         local sprayerParams = specSpray.workAreaParameters
+        local supply = sprayer.cpHoseSupplyController
+        if supply then
+            supply:sample(sprayer, sprayerParams)
+            if not supply:isSupplyRequired() or supply:isWaitingForTool(sprayer) then
+                -- Avoid the native UNKNOWN-fill-type job abort while supply is
+                -- absent. Do not invent a fill type or apply material for free.
+                return 0, 0
+            end
+        end
         --- If the vehicle is standing, them disable the sprayer.
         if rootVehicle:getLastSpeed() < 0.1 then
             sprayerParams.sprayFillLevel = 0

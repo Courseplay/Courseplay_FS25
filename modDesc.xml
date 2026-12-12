@@ -238,6 +238,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/controllers/RidgeMarkerController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/PickupController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/CutterController.lua"/>
+		<sourceFile filename="scripts/ai/controllers/PumpsAndHosesController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/SprayerController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/StonePickerController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/CombineController.lua"/>

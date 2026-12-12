@@ -603,6 +603,11 @@ function ImplementUtil.isSprayerRefillingEnabled(implement, settings)
 end
 
 function ImplementUtil.isSprayerEmpty(implement, settings)
+    -- Hose-fed DLC tools wait in their fieldwork controller. They have no local
+    -- stock to refill and must retain the job while the supply is restored.
+    if implement.cpHoseSupplyController ~= nil then
+        return false
+    end
     if not ImplementUtil.isSprayerRefillingEnabled(implement, settings) then
         return false
     end
