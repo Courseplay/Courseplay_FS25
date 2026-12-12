@@ -460,6 +460,7 @@ end
 ---@param targetPipeState number
 ---@param pipeAnimTime number|nil
 ---@param wasTurnedOn boolean|nil
+---@param moveToMiddle boolean|nil original intermediate-position target; do not turn it into a full fold movement
 function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, currentPipeState, targetPipeState, pipeAnimTime, wasTurnedOn, moveToMiddle)
     local function restoreTurnOn()
         if wasTurnedOn ~= nil and self.implement:getIsTurnedOn() ~= wasTurnedOn then
@@ -496,6 +497,12 @@ function PipeController:resetFold(isFolded, currentFoldDirection, foldAnimTime, 
             if timer then
                 timer:delete()
                 timer = nil
+            end
+            -- A vehicle can be sold, returned or removed by an MP event before
+            -- this deferred callback runs. Never restore animations on dead nodes.
+            if not implement.rootNode or not entityExists(implement.rootNode) then
+                implement.cpPipeMeasurementRestore = nil
+                return
             end
             implement:setFoldState(currentFoldDirection, moveToMiddle == true, true)
             if currentFoldDirection == 0 then

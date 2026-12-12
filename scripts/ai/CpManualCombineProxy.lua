@@ -35,13 +35,15 @@ function CpManualCombineProxy:findPipeImplement()
     self.pipeImplement = nil
     self.pipeSpec = nil
     for _, childVehicle in ipairs(self.vehicle:getChildVehicles()) do
-        if childVehicle.spec_pipe then
+        -- Use the same combine/pipe pair that makes the manual call available.
+        -- A tractor or another attachment may have an unrelated transfer pipe.
+        if childVehicle.spec_combine and childVehicle.spec_pipe then
             self.pipeImplement = childVehicle
             self.pipeSpec = childVehicle.spec_pipe
             break
         end
     end
-    if not self.pipeSpec and self.vehicle.spec_pipe then
+    if not self.pipeSpec and self.vehicle.spec_combine and self.vehicle.spec_pipe then
         self.pipeImplement = self.vehicle
         self.pipeSpec = self.vehicle.spec_pipe
     end
@@ -97,7 +99,10 @@ function CpManualCombineProxy:findUnloader()
     local bestScore = -math.huge
     local bestUnloader
     for _, vehicle in pairs(g_currentMission.vehicleSystem.vehicles) do
-        if AIDriveStrategyUnloadCombine.isActiveCpCombineUnloader(vehicle) then
+        -- Keep helpers from unrelated MP farms out of this assignment. GIANTS
+        -- access rules retain access granted through farm cooperation/contracts.
+        if AIDriveStrategyUnloadCombine.isActiveCpCombineUnloader(vehicle) and
+                g_currentMission.accessHandler:canFarmAccess(self.vehicle:getOwnerFarmId(), vehicle) then
             local x, _, z = getWorldTranslation(self.vehicle.rootNode)
             local driveStrategy = vehicle:getCpDriveStrategy()
             if driveStrategy:isServingPosition(x, z, 10) then

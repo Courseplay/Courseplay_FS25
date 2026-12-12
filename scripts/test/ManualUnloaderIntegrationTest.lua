@@ -3,6 +3,7 @@ dofile('scripts/CpObject.lua')
 g_currentModName='FS25_Courseplay'
 CpDebug={DBG_FIELDWORK=1,DBG_UNLOAD=2}
 CpUtil={debugVehicle=function() end}
+g_currentMission={getHasPlayerPermission=function() return true end}
 ImplementUtil={isChopper=function(object) return object.chopper end}
 AIFieldWorker={}
 Utils={overwrittenFunction=function(original) return original end}
@@ -24,6 +25,7 @@ local function vehicle(server)
     object['spec_'..CpAIFieldWorker.SPEC_NAME]={}
     object.getChildVehicles=function(self) return {self} end
     object.getIsCpActive=function(self) return self.cpActive end
+    object.getOwnerFarmId=function() return 1 end
     return setmetatable(object,{__index=CpAIFieldWorker})
 end
 test('server creates one proxy for repeated activation',function()
@@ -86,9 +88,78 @@ test('server broadcasts accepted state after rejecting activation',function()
     assert(result==false and not object:cpIsManualCombineCallingUnloader())
 end)
 
+test('server rejects unpermitted remote activation and corrects only the requester',function()
+    local object=vehicle(true)
+    local before=constructions
+    local corrected,broadcast=false,false
+    local connection={getIsServer=function() return false end,
+        sendEvent=function(self,event) assert(event.vehicle==object and event.active==false);corrected=true end}
+    g_currentMission.getHasPlayerPermission=function(_,permission,requester,farmId)
+        assert(permission=='hireAssistant' and requester==connection and farmId==1)
+        return false
+    end
+    g_server={broadcastEvent=function() broadcast=true end}
+    CpManualUnloaderEvent.new(object,true):run(connection)
+    assert(corrected and not broadcast and constructions==before and not object:cpIsManualCombineCallingUnloader())
+    g_currentMission.getHasPlayerPermission=function() return true end
+end)
+
+test('unauthorized remote deactivation leaves an active assignment intact',function()
+    local object=vehicle(true);object:cpSetManualUnloaderActive(true,true)
+    local proxy=object:cpGetManualCombineProxy()
+    local corrected
+    g_currentMission.getHasPlayerPermission=function() return false end
+    local connection={getIsServer=function() return false end,
+        sendEvent=function(self,event) corrected=event.active end}
+    CpManualUnloaderEvent.new(object,false):run(connection)
+    assert(corrected==true and object:cpGetManualCombineProxy()==proxy)
+    g_currentMission.getHasPlayerPermission=function() return true end
+end)
+
+test('client accepts authoritative state without checking its local farm permission',function()
+    local object=vehicle(false)
+    local before=constructions
+    g_currentMission.getHasPlayerPermission=function() error('client must not decide server permissions') end
+    CpManualUnloaderEvent.new(object,true):run({getIsServer=function() return true end})
+    assert(object:cpIsManualCombineCallingUnloader() and constructions==before)
+    g_currentMission.getHasPlayerPermission=function() return true end
+end)
+
+test('event ignores vehicles deleted or missing the specialization',function()
+    local connection={getIsServer=function() return false end}
+    CpManualUnloaderEvent.new(nil,true):run(connection)
+    CpManualUnloaderEvent.new({},true):run(connection)
+end)
+
+test('network round trip on a dedicated server sends the accepted state',function()
+    local object=vehicle(true)
+    local data={}
+    NetworkUtil={writeNodeObject=function(_,node) data.node=node end,readNodeObject=function() return data.node end}
+    streamWriteBool=function(_,value) data.active=value end
+    streamReadBool=function() return data.active end
+    local accepted
+    g_server={broadcastEvent=function(_,event) accepted=event.active end}
+    local savedClient,savedPlayer=g_client,g_localPlayer
+    g_client,g_localPlayer=nil,nil
+    CpManualUnloaderEvent.new(object,true):writeStream(1,{getIsServer=function() return true end})
+    CpManualUnloaderEvent.emptyNew():readStream(1,{getIsServer=function() return false end})
+    assert(accepted==true and object:cpGetManualCombineProxy())
+    g_client,g_localPlayer=savedClient,savedPlayer
+end)
+
 dofile('scripts/ai/CpManualCombineProxy.lua')
 PipeController={PIPE_STATE_CLOSED=1,PIPE_STATE_OPEN=2}
 Dischargeable={DISCHARGE_STATE_OFF=0}
+
+test('manual proxy selects a harvester pipe instead of an unrelated attachment pipe',function()
+    local unrelated={spec_pipe={}}
+    local harvester={spec_combine={},spec_pipe={}}
+    local root={spec_pipe={},getChildVehicles=function() return {unrelated,harvester} end}
+    local proxy=setmetatable({vehicle=root},{__index=CpManualCombineProxy})
+    proxy:findPipeImplement();assert(proxy.pipeImplement==harvester)
+    root.getChildVehicles=function() return {unrelated} end
+    proxy:findPipeImplement();assert(proxy.pipeImplement==nil and proxy.pipeSpec==nil)
+end)
 test('temporary loss of discharge does not finish a loaded combine',function()
     local active,fill=true,20
     local proxy=setmetatable({pipeSpec={numStates=2,currentState=2},pipeImplement={
@@ -157,4 +228,27 @@ test('CP combine with the manual API remains a CP combine',function()
     strategy.combineToUnload.cpGetManualCombineProxy=function() return {isManualProxy=function() return true end} end
     assert(strategy:isManualCombine())
 end)
+test('manual assignment respects own farms and explicitly shared vehicles',function()
+    local own,shared,foreign={farmId=1,x=30},{farmId=2,x=20,shared=true},{farmId=3,x=1}
+    for _,object in ipairs({own,shared,foreign}) do
+        object.getCpDriveStrategy=function(self) return {
+            isServingPosition=function() return true end,getFillLevelPercentage=function() return 0 end,
+            isAllowedToBeCalled=function() return true end,getDistanceAndEteToVehicle=function() return self.x,1 end} end
+    end
+    g_currentMission.vehicleSystem={vehicles={foreign,shared,own}}
+    g_currentMission.accessHandler={canFarmAccess=function(_,farmId,object)
+        assert(farmId==1);return object.farmId==farmId or object.shared==true end}
+    getWorldTranslation=function() return 0,0,0 end
+    local original=AIDriveStrategyUnloadCombine.isActiveCpCombineUnloader
+    AIDriveStrategyUnloadCombine.isActiveCpCombineUnloader=function() return true end
+    local proxy=setmetatable({vehicle={rootNode=1,getOwnerFarmId=function() return 1 end}},
+        {__index=CpManualCombineProxy})
+    assert(proxy:findUnloader()==shared)
+    shared.shared=false
+    assert(proxy:findUnloader()==own)
+    g_currentMission.vehicleSystem.vehicles={foreign}
+    assert(proxy:findUnloader()==nil)
+    AIDriveStrategyUnloadCombine.isActiveCpCombineUnloader=original
+end)
+
 print('Manual unloader integration tests: '..tests..' passed')

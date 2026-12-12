@@ -261,6 +261,7 @@ end)
 -- Run real resetFold/measurePipeProperties against stateful engine stand-ins.
 local timers
 local function pipe(folded, current, target, anim, foldDirection)
+    entityExists=function(node) return node~=nil and node~=0 end
     timers = {}
     Timer = {createOneshot=function(ms, f)
         local timer={callback=f, delete=function(self) self.deleted=true end}
@@ -270,7 +271,7 @@ local function pipe(folded, current, target, anim, foldDirection)
     Foldable={setAnimTime=function(implement,t) implement.spec_foldable.foldAnimTime=t end}
     AnimatedVehicle={updateAnimations=function() end}
     local spec={currentState=current, targetState=target, animation={name='pipe'}}
-    local impl={spec_pipe=spec, anim=anim, turnedOn=true,
+    local impl={rootNode=1,spec_pipe=spec, anim=anim, turnedOn=true,
         spec_foldable={turnOnFoldDirection=1, foldAnimTime=folded and 0 or 1, foldMoveDirection=foldDirection or 0},
         setAnimationTime=function(self,name,time) self.anim=time end,
         getAnimationTime=function(self,name) assert(name); return self.anim end,
@@ -331,6 +332,17 @@ test('overlapping measurements flush old restoration and ignore stale callbacks'
     timers[2].callback()
     eq(i.cpPipeMeasurementRestore,nil)
     eq(i.anim,0); eq(i.direction,0); eq(i.turnedOn,true)
+end)
+
+test('deferred pipe restoration ignores a vehicle removed before the callback',function()
+    local c,i=pipe(true,1,1,0,0)
+    c:measurePipeProperties()
+    i.rootNode=0
+    i.setFoldState=function() error('deleted fold state accessed') end
+    i.setPipeState=function() error('deleted pipe accessed') end
+    timers[1].callback()
+    eq(i.cpPipeMeasurementRestore,nil)
+    eq(timers[1].deleted,true)
 end)
 
 test('repeated pipe measurements keep stationary fold middle exact',function()

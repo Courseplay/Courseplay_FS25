@@ -345,6 +345,8 @@ function CpAIFieldWorker:cpIsManualCombineCallingUnloader()
 end
 
 function CpAIFieldWorker:onReadStream(streamId, connection)
+    -- Join-in-progress carries the accepted call state, never the server-only
+    -- proxy, trail or assignment. Those continue to be simulated by the server.
     if connection:getIsServer() then
         self:cpSetManualUnloaderActive(streamReadBool(streamId), true)
     end
