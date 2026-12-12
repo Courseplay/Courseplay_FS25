@@ -1820,6 +1820,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 			<Text language="de"><![CDATA[Kein Geld mehr]]></Text>
 			<Text language="en"><![CDATA[Out of money]]></Text>
 		</Translation>
+		<Translation name="CP_infoTexts_waitingForHoseSupply">
+			<Text language="de"><![CDATA[Warte auf Gülle-/Gärrestversorgung]]></Text>
+			<Text language="en"><![CDATA[Waiting for slurry/digestate supply]]></Text>
+		</Translation>
 		<Translation name="CP_infoTexts_waitForRainToFinish">
 			<Text language="de"><![CDATA[Warte auf besseres Wetter]]></Text>
 			<Text language="en"><![CDATA[Waiting for rain to finish]]></Text>

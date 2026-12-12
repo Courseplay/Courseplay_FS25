@@ -3,6 +3,35 @@
 --- Only the server's fieldwork strategy owns this controller and its timers.
 PumpsAndHosesController = CpObject(ImplementController)
 
+PumpsAndHosesController.wrappedDrawListeners = {}
+
+--- The normal draw event suppresses active-input flags for AI vehicles. Give
+--- only PnH's display listeners the AI-aware flags, preserving selection and
+--- all input permissions. Do not change getIsAIActive or enable action events.
+function PumpsAndHosesController.installInfoDisplayCompatibility(vehicle)
+    for _, child in pairs(vehicle:getChildVehicles()) do
+        for _, spec in ipairs(child.eventListeners and child.eventListeners.onDraw or {}) do
+            local className = string.lower(spec.className or '')
+            if string.find(className, 'pumpsandhosespack', 1, true) and
+                not PumpsAndHosesController.wrappedDrawListeners[spec] then
+                local original = spec.onDraw
+                if type(original) == 'function' then
+                    spec.onDraw = function(object, active, activeIgnoreSelection, selected, ...)
+                        local root = object.rootVehicle
+                        if object.isClient and root and root.getIsCpActive and root:getIsCpActive() and
+                            CpUtil.getCurrentVehicle() == root then
+                            active = object:getIsActiveForInput(false, true)
+                            activeIgnoreSelection = object:getIsActiveForInput(true, true)
+                        end
+                        return original(object, active, activeIgnoreSelection, selected, ...)
+                    end
+                    PumpsAndHosesController.wrappedDrawListeners[spec] = true
+                end
+            end
+        end
+    end
+end
+
 function PumpsAndHosesController.getMaterialName(index)
     if index ~= nil and g_fillTypeManager ~= nil then
         return g_fillTypeManager:getFillTypeNameByIndex(index) or 'UNREGISTERED'
@@ -225,3 +254,19 @@ function PumpsAndHosesController:isFuelSaveAllowed()
     -- Keep the pump/PTO running while waiting, otherwise supply cannot recover.
     return next(self.tools) == nil or not self.workRequested
 end
+
+-- Work-area processing callbacks may stop while stationary, but GIANTS still
+-- refreshes workAreaParameters in onStartWorkAreaProcessing every update tick.
+-- Read after the complete tick (including DLC listeners); if an area processed
+-- this tick, its pre-CP-suppression sample already takes precedence.
+local function onWorkAreaUpdateTick(implement, superFunc, ...)
+    superFunc(implement, ...)
+    local controller = implement.cpHoseSupplyController
+    if controller and implement.isServer and implement.spec_sprayer then
+        local params = implement.spec_sprayer.workAreaParameters
+        if params then
+            controller:sample(implement, params)
+        end
+    end
+end
+WorkArea.onUpdateTick = Utils.overwrittenFunction(WorkArea.onUpdateTick, onWorkAreaUpdateTick)
