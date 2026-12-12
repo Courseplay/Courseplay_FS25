@@ -172,6 +172,154 @@ function PumpsAndHosesController.getDeliveryState(tool)
     return delivery.isUnderPerforming and 'underPerforming' or 'ready'
 end
 
+--- Only the declared source end of a hose connected to our rig is eligible.
+--- No proximity lookup or traversal through mission/global object references.
+function PumpsAndHosesController:findSuppliers()
+    local suppliers = {}
+    for _, child in pairs(self.vehicle:getChildVehicles()) do
+        local spec = child['spec_pdlc_pumpsAndHosesPack.umbilicalHoseConnector']
+        for _, connector in pairs(spec and spec.connectors or {}) do
+            local hose = connector.umbilicalHose
+            local info = hose and hose.connectorsInfo
+            local source = info and info[hose.liquidSourceConnectorType]
+            if source and source.object and source.object ~= child and self.isDlcVehicle(source.object) then
+                for _, endpoint in pairs(info) do
+                    if endpoint.object == child and source.object.rootVehicle ~= self.vehicle then
+                        suppliers[source.object] = true
+                    end
+                end
+            end
+        end
+    end
+    return suppliers
+end
+
+function PumpsAndHosesController:logSupplierState(source, state, message)
+    if state.message ~= message then
+        self:debug('PnH supplier start %s: %s', CpUtil.getName(source), message)
+        state.message = message
+    end
+end
+
+function PumpsAndHosesController:updateSuppliers()
+    if not self.vehicle.isServer or not self.suppliersEnabled or next(self.tools) == nil then return end
+    if self.supplierUpdateAt and g_time < self.supplierUpdateAt then return end
+    self.supplierUpdateAt = g_time + 500
+    self.supplierStates = self.supplierStates or {}
+    for source in pairs(self:findSuppliers()) do
+        local state = self.supplierStates[source] or {phase=1,actionCompletions={}}
+        self.supplierStates[source] = state
+        local root = source.rootVehicle or source
+        local access = g_currentMission and g_currentMission.accessHandler
+        if source.isDeleted or root.isDeleted then
+            self:logSupplierState(source,state,'deleted source/root; no commands')
+        elseif not access or not self.vehicle.getOwnerFarmId or
+            not access:canFarmAccess(self.vehicle:getOwnerFarmId(),source) or
+            not access:canFarmAccess(self.vehicle:getOwnerFarmId(),root) then
+            self:logSupplierState(source,state,'farm access denied; no commands')
+        elseif (root.getIsEntered and root:getIsEntered()) or (root.getIsAIActive and root:getIsAIActive()) then
+            self:logSupplierState(source,state,'supplier under player/AI control; no commands')
+        else
+            local motor = source.startMotor and source.getIsMotorStarted and source or root
+            if not motor.startMotor or not motor.getIsMotorStarted then
+                self:logSupplierState(source,state,'no supported motor found; no pump command')
+            elseif not motor:getIsMotorStarted() then
+                local starting = MotorState and motor.getMotorState and motor:getMotorState() == MotorState.STARTING
+                if not starting and (not motor.getCanMotorRun or motor:getCanMotorRun()) then
+                    motor:startMotor()
+                    state.motorStartedByCp = true
+                    state.motor = motor
+                    self:logSupplierState(source,state,'motor start requested: '..CpUtil.getName(motor))
+                else
+                    self:logSupplierState(source,state,starting and 'waiting for motor readiness' or 'motor cannot run')
+                end
+            else
+                -- Reuse the supplier's own registered work actions. Do not send
+                -- full AI start/end events to an independently operated vehicle.
+                local phases = {'onAIImplementPrepareForWork','onAIImplementStartLine'}
+                local allFinished = true
+                if source.getIsTurnedOn and source:getIsTurnedOn() then
+                    state.phase = #phases + 1
+                end
+                while phases[state.phase] do
+                    local complete = true
+                    for _, action in ipairs(root.actionController and root.actionController.actions or {}) do
+                        if action.getSourceVehicle and action:getSourceVehicle() == source then
+                            for _, listener in ipairs(action.aiEventListener or {}) do
+                                if listener.eventName == phases[state.phase] and type(listener.direction)=='number' and listener.direction~=0 then
+                                    local feedback = action.finishedFunc ~= nil and action.getIsFinished ~= nil
+                                    local done
+                                    if feedback then
+                                        done = action:getIsFinished(listener.direction)
+                                    else
+                                        done = state.actionCompletions[action] == state.phase
+                                    end
+                                    if not done then
+                                        local accepted = action:doAction(listener.direction,true)
+                                        state.workActionRequested = true
+                                        self:debug('PnH supplier action %s: action=%s, event=%s, accepted=%s',
+                                            CpUtil.getName(source),tostring(action.name),listener.eventName,tostring(accepted))
+                                        if accepted then state.actionCompletions[action] = state.phase end
+                                        done = accepted and (not feedback or action:getIsFinished(listener.direction))
+                                    end
+                                    complete = complete and done == true
+                                    local name = string.lower(action.name or '')
+                                    if done and (name=='turnon' or string.find(name,'pump',1,true)) then
+                                        state.pumpWorkActionReady = true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if not complete then allFinished=false break end
+                    state.phase=state.phase+1
+                end
+                if allFinished then
+                    if source.getIsTurnedOn and source:getIsTurnedOn() then
+                        self:logSupplierState(source,state,'motor running; device reports switched on')
+                    elseif state.pumpWorkActionReady then
+                        self:logSupplierState(source,state,'motor running; registered pump work action complete (flow checked separately)')
+                    elseif source.getCanBeTurnedOn and source:getCanBeTurnedOn() and source.setIsTurnedOn then
+                        source:setIsTurnedOn(true)
+                        state.pumpStartedByCp = true
+                        self:logSupplierState(source,state,'motor running; device turn-on requested')
+                    else
+                        self:logSupplierState(source,state,'motor running; DLC has not granted generic turn-on; awaiting supported pump action')
+                        if not state.apiLogged then
+                            state.apiLogged=true
+                            local methods={}
+                            for name, value in pairs(source) do
+                                if type(name)=='string' and type(value)=='function' then
+                                    local lower=string.lower(name)
+                                    if string.find(lower,'pump',1,true) or string.find(lower,'turnon',1,true) then
+                                        table.insert(methods,name)
+                                    end
+                                end
+                            end
+                            table.sort(methods)
+                            self:debug('PnH supplier pump API %s: %s',CpUtil.getName(source),table.concat(methods,', '))
+                        end
+                    end
+                else
+                    self:logSupplierState(source,state,'motor running; waiting for registered work action')
+                end
+            end
+        end
+    end
+end
+
+function PumpsAndHosesController:releaseSuppliers()
+    self.suppliersEnabled=false
+    -- Startup-only first iteration: keep supply running across turns and job
+    -- handover. Teardown/shared-pump ownership must be validated separately;
+    -- never stop a player's motor or cut supply to another hose consumer.
+    for source,state in pairs(self.supplierStates or {}) do
+        self:debug('PnH supplier handover %s: motorStartedByCp=%s, pumpStartedByCp=%s; left running',
+            CpUtil.getName(source),tostring(state.motorStartedByCp),tostring(state.pumpStartedByCp))
+    end
+    self.supplierStates={}
+end
+
 local function isOutOfFill(reason)
     return type(reason) == 'table' and type(reason.isa) == 'function' and
         AIMessageErrorOutOfFill ~= nil and reason:isa(AIMessageErrorOutOfFill)
@@ -680,6 +828,7 @@ function PumpsAndHosesController:isWaitingForTool(tool)
 end
 
 function PumpsAndHosesController:getDriveData()
+    self:updateSuppliers()
     if self.workRequested then
         self:logSupplyDiagnostics()
     end
@@ -712,6 +861,8 @@ function PumpsAndHosesController:getDriveData()
 end
 
 function PumpsAndHosesController:onStart()
+    self.suppliersEnabled=true
+    self:updateSuppliers()
     if next(self.tools) ~= nil then
         self:setInfoText(InfoTextManager.WAITING_FOR_HOSE_TOOL)
     end
@@ -761,10 +912,12 @@ end
 function PumpsAndHosesController:onFinished()
     self:debug('PnH lift lifecycle: onFinished, mode=%s', liftMode(self.vehicle))
     self:onRaising()
+    self:releaseSuppliers()
 end
 
 function PumpsAndHosesController:delete()
     self:debug('PnH lift lifecycle: delete, mode=%s', liftMode(self.vehicle))
+    self:releaseSuppliers()
     for tool in pairs(self.tools) do
         if tool.cpHoseSupplyController == self then
             tool.cpHoseSupplyController = nil
