@@ -488,15 +488,11 @@ function AIDriveStrategyCourse:getCanContinueWork()
     for _, controller in pairs(self.controllers) do
         ---@type ImplementController
         if not controller:canContinueWork() then
-            if PumpsAndHosesController then
-                PumpsAndHosesController.traceReadiness(self, false, nil, nil, controller)
-            end
             return false
         end
     end
     local canContinue, stopAI, reason = self.vehicle:getCanAIFieldWorkerContinueWork()
     if PumpsAndHosesController then
-        PumpsAndHosesController.traceReadiness(self, canContinue, stopAI, reason)
         if not canContinue and stopAI and PumpsAndHosesController.canUseHoseSupplyReadiness(self.vehicle, reason) then
             if not self.cpPnhMaterialCheckDelegated then
                 self:debug('PnH zero-capacity tank check delegated to DLC supply controller; physical readiness passed')

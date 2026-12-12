@@ -72,8 +72,7 @@ function WorkEndHandler:shouldRaiseThisImplement(object, turnStartNode)
     local marker = raiseLate and aiBackMarker or aiFrontMarker
     -- turn start node in the back marker node's coordinate system
     local _, _, dz = localToLocal(marker, turnStartNode, 0, 0, 0)
-    self.logger:debugSparse(self.vehicle, '%s: shouldRaiseImplements: dz = %.1f, marker=%s, raiseLate=%s',
-            CpUtil.getName(object), dz, raiseLate and 'back' or 'front', tostring(raiseLate))
+    self.logger:debugSparse(self.vehicle, '%s: shouldRaiseImplements: dz = %.1f', CpUtil.getName(object), dz)
     -- marker is just in front of the turn start node
     return dz > 0
 end

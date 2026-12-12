@@ -4,161 +4,11 @@
 PumpsAndHosesController = CpObject(ImplementController)
 
 
-function PumpsAndHosesController.isDlcSpecialization(spec)
-    if string.find(string.lower(spec.className or ''), 'pumpsandhosespack', 1, true) then
-        return true
-    end
-    -- Class names need not include their environment. Resolve the registered
-    -- object instead of assuming every DLC callback has a namespaced className.
-    if g_specializationManager and g_specializationManager.getSpecializationObjectByName then
-        for name, registered in pairs(g_specializationManager.specializations or {}) do
-            local path = string.lower((registered.filename or '') .. '/' .. name)
-            if string.find(path, 'pumpsandhosespack', 1, true) and
-                g_specializationManager:getSpecializationObjectByName(name) == spec then
-                return true
-            end
-        end
-    end
-    return false
-end
-
 function PumpsAndHosesController.getMaterialName(index)
     if index ~= nil and g_fillTypeManager ~= nil then
         return g_fillTypeManager:getFillTypeNameByIndex(index) or 'UNREGISTERED'
     end
     return 'NONE'
-end
-
-local function liftDebugEnabled(root)
-    return root and root.isServer and CpDebug.isChannelActive and
-        CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, root)
-end
-
-local function liftMode(root)
-    return root.getIsCpActive and root:getIsCpActive() and 'CP' or 'MANUAL/OTHER'
-end
-
-local function isLiftAction(action)
-    local name = string.lower(action.name or '')
-    return name == 'lowertoolcarrier' or name == 'lowerfoldable' or name == 'lowerfoldableaistart' or
-        name == 'lower' or name == 'fold' or name == 'turnon'
-end
-
-function PumpsAndHosesController.describeStopReason(reason)
-    if type(reason) ~= 'table' then return tostring(reason) end
-    local name = 'AIMessage'
-    if ClassUtil and ClassUtil.getClassNameByObject then
-        local ok, value = pcall(ClassUtil.getClassNameByObject, reason)
-        if ok and value then name = tostring(value) end
-    end
-    if type(reason.getI18NText) == 'function' then
-        -- Diagnostics must never turn a missing message field into a Lua error.
-        local ok, value = pcall(reason.getI18NText, reason)
-        if ok then return name .. ': ' .. tostring(value) end
-        return name .. ': text unavailable (' .. tostring(value) .. ')'
-    end
-    return name .. ': no text exposed'
-end
-
---- Wrap the existing action invocation, preserving its arguments and result.
---- In particular, do not add a retry: GIANTS may already retry actions through
---- forceDirectionUntilFinished. The trace must establish what actually happens.
-if VehicleActionControllerAction and VehicleActionControllerAction.doAction then
-    local originalDoAction = VehicleActionControllerAction.doAction
-    VehicleActionControllerAction.doAction = function(action, direction, isAIEvent)
-        local source = action.getSourceVehicle and action:getSourceVehicle()
-        local root = source and source.rootVehicle
-        local trace = source and PumpsAndHosesController.isDlcVehicle(source) and isLiftAction(action) and liftDebugEnabled(root)
-        if trace then
-            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
-                'PnH lift command BEFORE: mode=%s, action=%s, requested=%s, aiEvent=%s, last=%s, valid=%s, forced=%s',
-                liftMode(root), tostring(action.name), tostring(direction), tostring(isAIEvent),
-                tostring(action.lastDirection), tostring(action.lastValidDirection), tostring(action.forceDirectionUntilFinished))
-        end
-        local success = originalDoAction(action, direction, isAIEvent)
-        if trace then
-            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
-                'PnH lift command AFTER: action=%s, accepted=%s, last=%s, valid=%s, forced=%s',
-                tostring(action.name), tostring(success), tostring(action.lastDirection),
-                tostring(action.lastValidDirection), tostring(action.forceDirectionUntilFinished))
-        end
-        return success
-    end
-end
-
---- Record the result of the real readiness check, not an extra invocation of
---- it. No assumption that false means geometrically raised: it can mean power,
---- turn-on state or another DLC condition as well.
-function PumpsAndHosesController.traceReadiness(strategy, canContinue, stopAI, reason, controller)
-    if not liftDebugEnabled(strategy.vehicle) then return end
-    local scoped = false
-    for _, child in pairs(strategy.vehicle:getChildVehicles()) do
-        if child.cpHoseSupplyController then scoped = true break end
-    end
-    if not scoped then return end
-    local reasonText = PumpsAndHosesController.describeStopReason(reason)
-    local previous = strategy.cpPnhReadinessTrace
-    if previous and previous.canContinue == canContinue and previous.controller == controller and
-        previous.stopAI == stopAI and previous.reasonText == reasonText and g_time - previous.time < 1000 then return end
-    strategy.cpPnhReadinessTrace = {time=g_time,canContinue=canContinue,stopAI=stopAI,controller=controller,reasonText=reasonText}
-    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, strategy.vehicle,
-        'PnH lift readiness: canContinue=%s, stopAI=%s, reason=%s, controllerImplement=%s',
-        tostring(canContinue), tostring(stopAI), reasonText,
-        controller and controller.implement and CpUtil.getName(controller.implement) or 'GIANTS vehicle check')
-end
-
-function PumpsAndHosesController.traceLiftState(implement)
-    local root = implement.rootVehicle
-    if not implement['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer'] or not liftDebugEnabled(root) then return end
-    if implement.cpPnhLiftTraceAt and g_time - implement.cpPnhLiftTraceAt < 1000 then return end
-    implement.cpPnhLiftTraceAt = g_time
-    local selected = root.getSelectedVehicle and root:getSelectedVehicle()
-    local actions = root.actionController
-    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
-        'PnH lift rig: mode=%s, selected=%s, sequence=%s, sequenceDirection=%s', liftMode(root),
-        selected and CpUtil.getName(selected) or 'not exposed',
-        tostring(actions and actions.currentSequenceIndex), tostring(actions and actions.lastDirection))
-    for _, child in pairs(root:getChildVehicles()) do
-        if PumpsAndHosesController.isDlcVehicle(child) then
-            local carrier = child['spec_pdlc_pumpsAndHosesPack.toolCarrier']
-            local animation = carrier and carrier.animationName
-            local time = animation and child.getAnimationTime and child:getAnimationTime(animation)
-            local fold = child.spec_foldable
-            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, child,
-                'PnH lift state: mode=%s, lowered=%s, turnedOn=%s, canTurnOn=%s, preparing=%s, animation=%s, animationTime=%s, headlandMode=%s, lastHeadlandMode=%s, unlocked=%s, performReset=%s, resetState=%s',
-                liftMode(root), child.getIsLowered and tostring(child:getIsLowered()) or 'not exposed',
-                child.getIsTurnedOn and tostring(child:getIsTurnedOn()) or 'not exposed',
-                child.getCanBeTurnedOn and tostring(child:getCanBeTurnedOn()) or 'not exposed',
-                child.getIsAIPreparingToDrive and tostring(child:getIsAIPreparingToDrive()) or 'not exposed',
-                tostring(animation), tostring(time), tostring(carrier and carrier.headlandMode),
-                tostring(carrier and carrier.lastHeadlandMode), tostring(carrier and carrier.isUnlocked),
-                tostring(carrier and carrier.performReset), tostring(carrier and carrier.resetState))
-            if fold then
-                CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, child,
-                    'PnH preparation state: mode=%s, foldTime=%s, foldDirection=%s, startMoveDirection=%s',
-                    liftMode(root), tostring(fold.foldAnimTime), tostring(fold.foldMoveDirection), tostring(fold.startMoveDirection))
-            end
-        end
-    end
-    for _, action in ipairs(actions and actions.actions or {}) do
-        local source = action.getSourceVehicle and action:getSourceVehicle()
-        if source and PumpsAndHosesController.isDlcVehicle(source) and isLiftAction(action) then
-            CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
-                'PnH lift action state: action=%s, last=%s, valid=%s, forced=%s, lowerFinished=%s, raiseFinished=%s',
-                tostring(action.name), tostring(action.lastDirection), tostring(action.lastValidDirection),
-                tostring(action.forceDirectionUntilFinished),
-                action.getIsFinished and tostring(action:getIsFinished(1)) or 'not exposed',
-                action.getIsFinished and tostring(action:getIsFinished(-1)) or 'not exposed')
-            if not action.cpPnhListenersDiagnosed then
-                action.cpPnhListenersDiagnosed = true
-                for _, listener in ipairs(action.aiEventListener or {}) do
-                    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
-                        'PnH action listener: action=%s, event=%s, direction=%s, forceUntilFinished=%s',
-                        tostring(action.name), tostring(listener.eventName), tostring(listener.direction), tostring(listener.forceUntilFinished))
-                end
-            end
-        end
-    end
 end
 
 function PumpsAndHosesController.getDeliveryState(tool)
@@ -344,20 +194,7 @@ function PumpsAndHosesController:updateSuppliers()
                         self:logSupplierState(source,state,'motor running; device turn-on requested')
                     else
                         self:logSupplierState(source,state,'motor running; DLC has not granted generic turn-on; awaiting supported pump action')
-                        if not state.apiLogged then
-                            state.apiLogged=true
-                            local methods={}
-                            for name, value in pairs(source) do
-                                if type(name)=='string' and type(value)=='function' then
-                                    local lower=string.lower(name)
-                                    if string.find(lower,'pump',1,true) or string.find(lower,'turnon',1,true) then
-                                        table.insert(methods,name)
-                                    end
-                                end
-                            end
-                            table.sort(methods)
-                            self:debug('PnH supplier pump API %s: %s',CpUtil.getName(source),table.concat(methods,', '))
-                        end
+
                     end
                 else
                     self:logSupplierState(source,state,'motor running; waiting for registered work action')
@@ -441,250 +278,6 @@ function PumpsAndHosesController.canUseHoseSupplyReadiness(vehicle, reason)
     return true
 end
 
---- Discover the actual connector graph before controlling a remote pump.
---- Never select a supplier by distance or call undocumented methods by guess.
-function PumpsAndHosesController:logConnectorGraph(object)
-    local connector = object['spec_pdlc_pumpsAndHosesPack.umbilicalHoseConnector']
-    if not connector then
-        return
-    end
-    -- Breadth-first traversal: the old depth-first dump exhausted its budget
-    -- on physical hose geometry before reaching the other connection end.
-    local queue = {{value=connector,path='connector',depth=0}}
-    local seen, loggedVehicles = {}, {}
-    local index, remaining = 1, 200
-    local skip = {hose=true, nodes=true, components=true, i3dMappings=true,
-        rootVehicle=true, rootNode=true, xmlFile=true, specCache=true, mission=true,
-        networkTimeInterpolator=true}
-    local function logVehicle(vehicle, path)
-        self:debug('Hose endpoint reference %s: %s -> %s (%s)', CpUtil.getName(object),
-            path, CpUtil.getName(vehicle), tostring(vehicle.configFileName))
-        if loggedVehicles[vehicle] then return end
-        loggedVehicles[vehicle] = true
-        local root = vehicle.rootVehicle or vehicle
-        local attacher = vehicle.getAttacherVehicle and vehicle:getAttacherVehicle()
-        self:debug('Hose endpoint power %s: turnedOn=%s, canTurnOn=%s, motorStarted=%s, motorState=%s, hasStartMotor=%s, hasSetTurnedOn=%s',
-            CpUtil.getName(vehicle), vehicle.getIsTurnedOn and tostring(vehicle:getIsTurnedOn()) or 'not exposed',
-            vehicle.getCanBeTurnedOn and tostring(vehicle:getCanBeTurnedOn()) or 'not exposed',
-            vehicle.getIsMotorStarted and tostring(vehicle:getIsMotorStarted()) or 'not exposed',
-            vehicle.getMotorState and tostring(vehicle:getMotorState()) or 'not exposed',
-            tostring(type(vehicle.startMotor)=='function'), tostring(type(vehicle.setIsTurnedOn)=='function'))
-        self:debug('Hose endpoint root %s: root=%s, config=%s, motorStarted=%s, motorState=%s, hasStartMotor=%s, attacher=%s',
-            CpUtil.getName(vehicle), CpUtil.getName(root), tostring(root.configFileName),
-            root.getIsMotorStarted and tostring(root:getIsMotorStarted()) or 'not exposed',
-            root.getMotorState and tostring(root:getMotorState()) or 'not exposed',
-            tostring(type(root.startMotor)=='function'), attacher and CpUtil.getName(attacher) or 'none')
-    end
-    local function logMethods(value, path)
-        local methods = {}
-        local function collect(source)
-            if type(source) ~= 'table' then return end
-            for key, child in pairs(source) do
-                if type(key)=='string' and type(child)=='function' then
-                    local lower=string.lower(key)
-                    if string.find(lower,'connect',1,true) or string.find(lower,'pump',1,true) or
-                        string.find(lower,'umbilical',1,true) then methods[key]=true end
-                end
-            end
-        end
-        collect(value)
-        local mt=getmetatable(value)
-        if type(mt)=='table' then collect(mt.__index) end
-        local names={}
-        for name in pairs(methods) do table.insert(names,name) end
-        table.sort(names)
-        if #names>0 then
-            self:debug('Hose endpoint API %s: %s: %s',CpUtil.getName(object),path,table.concat(names,', '))
-        end
-    end
-    logVehicle(object,'local device')
-    local endpointQueue = {}
-    for connectorIndex, entry in pairs(connector.connectors or {}) do
-        local hose = type(entry)=='table' and entry.umbilicalHose
-        if type(hose)=='table' then
-            local path = 'connector.connectors.' .. tostring(connectorIndex) .. '.umbilicalHose'
-            logMethods(hose,path)
-            if type(hose.connectorsInfo)=='table' then
-                table.insert(endpointQueue,{value=hose.connectorsInfo,path=path..'.connectorsInfo',depth=0})
-                self:debug('Hose endpoint metadata %s: connector=%s, sourceEnd=%s, fillAmount=%s, draining=%s',
-                    CpUtil.getName(object), tostring(connectorIndex), tostring(hose.liquidSourceConnectorType),
-                    tostring(hose.liquidFillAmount), tostring(hose.liquidIsDraining))
-            end
-        end
-    end
-    if #endpointQueue>0 then queue=endpointQueue end
-    while queue[index] and remaining>0 do
-        local item=queue[index]
-        index=index+1
-        local value=item.value
-        if not seen[value] and item.depth<=7 then
-            seen[value]=true
-            logMethods(value,item.path)
-            local keys={}
-            for key in pairs(value) do
-                if type(key)=='string' or type(key)=='number' then table.insert(keys,key) end
-            end
-            table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
-            for _,key in ipairs(keys) do
-                if remaining<=0 then break end
-                local child=value[key]
-                local path=item.path..'.'..tostring(key)
-                if not skip[key] and type(child)~='function' and type(child)~='userdata' then
-                    remaining=remaining-1
-                    if type(child)=='table' then
-                        if child==object or rawget(child,'configFileName') then
-                            logVehicle(child,path)
-                        elseif not seen[child] then
-                            self:debug('Hose connector graph %s: %s=<table>',CpUtil.getName(object),path)
-                            table.insert(queue,{value=child,path=path,depth=item.depth+1})
-                        end
-                    else
-                        self:debug('Hose connector graph %s: %s=%s',CpUtil.getName(object),path,tostring(child))
-                    end
-                end
-            end
-        end
-    end
-    if queue[index] then self:debug('Hose endpoint discovery bounded: remaining tables not visited') end
-
-end
-
---- Runs with and without CP, so a working manual pass provides a reference
---- without disabling the supply guard. Credit is DLC state, not litres or proof
---- of flow. Observe both sides of the work tick to catch transient consumption.
-function PumpsAndHosesController.traceDelivery(implement, phase)
-    local delivery = implement['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer']
-    local root = implement.rootVehicle
-    if not implement.isServer or not delivery or not root or not CpDebug.isChannelActive or
-        not CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, root) then
-        implement.cpPnhDeliveryTrace = nil
-        return
-    end
-    local trace = implement.cpPnhDeliveryTrace
-    local cpActive = root.getIsCpActive and root:getIsCpActive() or false
-    if trace == nil or trace.cpActive ~= cpActive then
-        trace = {cpActive=cpActive, started=g_time, initialCredit=delivery.deliveryCredit}
-        implement.cpPnhDeliveryTrace = trace
-    end
-    local credit = delivery.deliveryCredit
-    if type(credit) == 'number' then
-        trace.minimum = math.min(trace.minimum or credit, credit)
-        trace.maximum = math.max(trace.maximum or credit, credit)
-    end
-    trace.consumed = trace.consumed or delivery.hasConsumedDeliveryCredit == true
-    trace.underPerforming = trace.underPerforming or delivery.isUnderPerforming == true
-    if phase ~= 'after' or (trace.lastLog and g_time - trace.lastLog < 1000) then
-        return
-    end
-    local params = implement.spec_sprayer and implement.spec_sprayer.workAreaParameters or {}
-    local raw = implement.cpHoseSupplyController and implement.cpHoseSupplyController.tools[implement]
-    local fillType, fillLevel = params.sprayFillType, params.sprayFillLevel
-    if raw and raw.lastSample == g_time then
-        fillType, fillLevel = raw.fillType, raw.fillLevel
-    end
-    local source = params.sprayVehicle
-    local sourceIndex = params.sprayVehicleFillUnitIndex
-    local sourceLevel = source and sourceIndex and source.getFillUnitFillLevel and source:getFillUnitFillLevel(sourceIndex)
-    local delta = type(credit) == 'number' and type(trace.initialCredit) == 'number' and credit - trace.initialCredit
-    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
-        'Hose delivery trace: mode=%s, windowMs=%s, credit=%s, delta=%s, min=%s, max=%s, initialized=%s, consumedNow=%s, consumedSeen=%s, underPerformingNow=%s, underPerformingSeen=%s',
-        cpActive and 'CP' or 'MANUAL/OTHER', tostring(g_time - trace.started), tostring(credit), tostring(delta),
-        tostring(trace.minimum), tostring(trace.maximum), tostring(delivery.hasInitializedDeliveryCredit),
-        tostring(delivery.hasConsumedDeliveryCredit), tostring(trace.consumed),
-        tostring(delivery.isUnderPerforming), tostring(trace.underPerforming))
-    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
-        'Hose delivery work: mode=%s, speed=%s, turnedOn=%s, material=%s (%s), level=%s, source=%s, sourceUnit=%s, sourceLevel=%s, areaActive=%s, changedArea=%s, totalArea=%s, requestedUsage=%s',
-        cpActive and 'CP' or 'MANUAL/OTHER', root.getLastSpeed and tostring(root:getLastSpeed()) or 'not exposed',
-        implement.getIsTurnedOn and tostring(implement:getIsTurnedOn()) or 'not exposed',
-        PumpsAndHosesController.getMaterialName(fillType), tostring(fillType), tostring(fillLevel),
-        source and CpUtil.getName(source) or 'not exposed', tostring(sourceIndex), tostring(sourceLevel),
-        tostring(params.isActive), tostring(params.lastChangedArea), tostring(params.lastTotalArea), tostring(params.usage))
-    trace.lastLog = g_time
-    trace.started = g_time
-    trace.initialCredit = credit
-    trace.minimum, trace.maximum = nil, nil
-    trace.consumed, trace.underPerforming = false, false
-end
-
---- Read-only diagnostics: a tank somewhere in the rig is not proof of flow
---- through the hose. Keep native work-area source and possible tanks separate.
-function PumpsAndHosesController:logSupplyDiagnostics()
-    if not self.vehicle.isServer or next(self.tools) == nil or
-        not CpDebug.isChannelActive or not CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, self.vehicle) then
-        return
-    end
-    if self.lastDiagnosticTime and g_time - self.lastDiagnosticTime < 10000 then
-        return
-    end
-    self.lastDiagnosticTime = g_time
-    local logged = {}
-    local function logVehicle(object, role)
-        if object == nil or logged[object] then
-            return
-        end
-        logged[object] = true
-        local turnedOn = object.getIsTurnedOn and tostring(object:getIsTurnedOn()) or 'not exposed'
-        local canTurnOn = object.getCanBeTurnedOn and tostring(object:getCanBeTurnedOn()) or 'not exposed'
-        self:debug('Hose diagnostic %s: %s, config=%s, turnedOn=%s, canTurnOn=%s',
-            role, CpUtil.getName(object), tostring(object.configFileName), turnedOn, canTurnOn)
-        if self.isDlcVehicle(object) and not self.diagnosedDevices then
-            self.diagnosedDevices = {}
-        end
-        if self.isDlcVehicle(object) and not self.diagnosedDevices[object] then
-            self.diagnosedDevices[object] = true
-            for _, event in ipairs({'onDraw', 'onDrawUIInfo'}) do
-                for _, listener in ipairs(object.eventListeners and object.eventListeners[event] or {}) do
-                    self:debug('Hose UI registration %s: event=%s, class=%s, recognizedDlc=%s',
-                        CpUtil.getName(object), event, tostring(listener.className), tostring(self.isDlcSpecialization(listener)))
-                end
-            end
-        end
-        self:logConnectorGraph(object)
-        -- Inspect exposed state only; do not guess DLC methods or operate pumps
-        -- based on proximity. These values identify the real hose/flow API.
-        for key, state in pairs(object) do
-            if type(key) == 'string' and string.find(string.lower(key), 'spec_pdlc_pumpsandhosespack', 1, true) and
-                type(state) == 'table' then
-                local shown = 0
-                for field, value in pairs(state) do
-                    if (type(value) == 'number' or type(value) == 'boolean' or type(value) == 'string') and shown < 30 then
-                        self:debug('Hose DLC state %s: %s.%s=%s', CpUtil.getName(object), key, tostring(field), tostring(value))
-                        shown = shown + 1
-                    end
-                end
-            end
-        end
-        if object.getFillUnits and object.getFillUnitFillType and object.getFillUnitFillLevel then
-            for index in pairs(object:getFillUnits() or {}) do
-                local fillType = object:getFillUnitFillType(index)
-                self:debug('Hose diagnostic tank %s[%s]: material=%s (%s), level=%s, capacity=%s',
-                    CpUtil.getName(object), tostring(index), self.getMaterialName(fillType), tostring(fillType),
-                    tostring(object:getFillUnitFillLevel(index)),
-                    object.getFillUnitCapacity and tostring(object:getFillUnitCapacity(index)) or 'not exposed')
-            end
-        end
-    end
-    for tool, data in pairs(self.tools) do
-        self:debug('Hose diagnostic work area %s: sampleAgeMs=%s, material=%s (%s), level=%s, accepted=%s, source=%s, sourceUnit=%s',
-            CpUtil.getName(tool), data.lastSample and tostring(g_time - data.lastSample) or 'NO SAMPLE',
-            self.getMaterialName(data.fillType), tostring(data.fillType), tostring(data.fillLevel),
-            tostring(data.supplied), data.source and CpUtil.getName(data.source) or 'not exposed', tostring(data.sourceUnit))
-        logVehicle(data.source, 'native work-area source')
-        for fillType, sources in pairs(tool.spec_sprayer.fillTypeSources or {}) do
-            for _, source in pairs(sources) do
-                self:debug('Hose diagnostic registered source for %s (%s): %s, unit=%s',
-                    self.getMaterialName(fillType), tostring(fillType), CpUtil.getName(source.vehicle), tostring(source.fillUnitIndex))
-                logVehicle(source.vehicle, 'registered source (not proof of hose flow)')
-            end
-        end
-    end
-    for _, child in pairs(self.vehicle:getChildVehicles()) do
-        if self.isDlcVehicle(child) then
-            logVehicle(child, 'attached DLC device')
-        end
-    end
-end
-
 function PumpsAndHosesController.isDlcVehicle(vehicle)
     local environment = vehicle.customEnvironment or ''
     local filename = vehicle.configFileName or ''
@@ -749,11 +342,6 @@ function PumpsAndHosesController:sample(tool, params)
         end
     else
         data.shortfallSince = nil
-    end
-    if data.deliveryState ~= deliveryState then
-        self:debug('Hose delivery readiness %s: %s -> %s', CpUtil.getName(tool),
-            tostring(data.deliveryState), tostring(deliveryState))
-        data.deliveryState = deliveryState
     end
     if data.supplied ~= supplied or data.fillType ~= params.sprayFillType or data.source ~= params.sprayVehicle then
         self:debug('Hose supply %s: available=%s, level=%s, material=%s (%s), source=%s, sourceUnit=%s',
@@ -888,9 +476,6 @@ end
 
 function PumpsAndHosesController:getDriveData()
     self:updateSuppliers()
-    if self.workRequested then
-        self:logSupplyDiagnostics()
-    end
     local waiting = false
     for tool in pairs(self.tools) do
         local reserve = self:updateBrakeReserve(tool)
@@ -935,7 +520,6 @@ function PumpsAndHosesController:setCarrierLowered(lowered)
         return
     end
     self.carrierLowered = lowered
-    self:debug('PnH lift lifecycle: requestedLowered=%s, mode=%s', tostring(lowered), liftMode(self.vehicle))
     local eventName = lowered and 'onAIImplementEndTurn' or 'onAIImplementStartTurn'
     for _, action in ipairs(actionController.actions or {}) do
         if action.name == 'lowerToolCarrier' and action.getSourceVehicle then
@@ -969,13 +553,11 @@ function PumpsAndHosesController:onRaising()
 end
 
 function PumpsAndHosesController:onFinished()
-    self:debug('PnH lift lifecycle: onFinished, mode=%s', liftMode(self.vehicle))
     self:onRaising()
     self:releaseSuppliers()
 end
 
 function PumpsAndHosesController:delete()
-    self:debug('PnH lift lifecycle: delete, mode=%s', liftMode(self.vehicle))
     self:releaseSuppliers()
     for tool in pairs(self.tools) do
         if tool.cpHoseSupplyController == self then
@@ -995,7 +577,6 @@ end
 -- this tick, its pre-CP-suppression sample already takes precedence.
 local function onWorkAreaUpdateTick(implement, superFunc, dt, ...)
     if implement.cpHoseSupplyController then implement.cpPnhWorkTickDt = dt end
-    PumpsAndHosesController.traceDelivery(implement, 'before')
     superFunc(implement, dt, ...)
     local controller = implement.cpHoseSupplyController
     if controller and implement.isServer and implement.spec_sprayer then
@@ -1006,7 +587,5 @@ local function onWorkAreaUpdateTick(implement, superFunc, dt, ...)
             if data then data.processedLastTick = params.isActive == true end
         end
     end
-    PumpsAndHosesController.traceDelivery(implement, 'after')
-    PumpsAndHosesController.traceLiftState(implement)
 end
 WorkArea.onUpdateTick = Utils.overwrittenFunction(WorkArea.onUpdateTick, onWorkAreaUpdateTick)
