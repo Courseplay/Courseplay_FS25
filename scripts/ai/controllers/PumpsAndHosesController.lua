@@ -40,7 +40,24 @@ end
 
 local function isLiftAction(action)
     local name = string.lower(action.name or '')
-    return name == 'lowertoolcarrier' or name == 'lowerfoldable' or name == 'lowerfoldableaistart' or name == 'lower'
+    return name == 'lowertoolcarrier' or name == 'lowerfoldable' or name == 'lowerfoldableaistart' or
+        name == 'lower' or name == 'fold' or name == 'turnon'
+end
+
+function PumpsAndHosesController.describeStopReason(reason)
+    if type(reason) ~= 'table' then return tostring(reason) end
+    local name = 'AIMessage'
+    if ClassUtil and ClassUtil.getClassNameByObject then
+        local ok, value = pcall(ClassUtil.getClassNameByObject, reason)
+        if ok and value then name = tostring(value) end
+    end
+    if type(reason.getI18NText) == 'function' then
+        -- Diagnostics must never turn a missing message field into a Lua error.
+        local ok, value = pcall(reason.getI18NText, reason)
+        if ok then return name .. ': ' .. tostring(value) end
+        return name .. ': text unavailable (' .. tostring(value) .. ')'
+    end
+    return name .. ': no text exposed'
 end
 
 --- Wrap the existing action invocation, preserving its arguments and result.
@@ -79,13 +96,14 @@ function PumpsAndHosesController.traceReadiness(strategy, canContinue, stopAI, r
         if child.cpHoseSupplyController then scoped = true break end
     end
     if not scoped then return end
+    local reasonText = PumpsAndHosesController.describeStopReason(reason)
     local previous = strategy.cpPnhReadinessTrace
     if previous and previous.canContinue == canContinue and previous.controller == controller and
-        previous.stopAI == stopAI and g_time - previous.time < 1000 then return end
-    strategy.cpPnhReadinessTrace = {time=g_time,canContinue=canContinue,stopAI=stopAI,controller=controller}
+        previous.stopAI == stopAI and previous.reasonText == reasonText and g_time - previous.time < 1000 then return end
+    strategy.cpPnhReadinessTrace = {time=g_time,canContinue=canContinue,stopAI=stopAI,controller=controller,reasonText=reasonText}
     CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, strategy.vehicle,
         'PnH lift readiness: canContinue=%s, stopAI=%s, reason=%s, controllerImplement=%s',
-        tostring(canContinue), tostring(stopAI), tostring(reason),
+        tostring(canContinue), tostring(stopAI), reasonText,
         controller and controller.implement and CpUtil.getName(controller.implement) or 'GIANTS vehicle check')
 end
 
@@ -105,6 +123,7 @@ function PumpsAndHosesController.traceLiftState(implement)
             local carrier = child['spec_pdlc_pumpsAndHosesPack.toolCarrier']
             local animation = carrier and carrier.animationName
             local time = animation and child.getAnimationTime and child:getAnimationTime(animation)
+            local fold = child.spec_foldable
             CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, child,
                 'PnH lift state: mode=%s, lowered=%s, turnedOn=%s, canTurnOn=%s, preparing=%s, animation=%s, animationTime=%s, headlandMode=%s, lastHeadlandMode=%s, unlocked=%s, performReset=%s, resetState=%s',
                 liftMode(root), child.getIsLowered and tostring(child:getIsLowered()) or 'not exposed',
@@ -114,6 +133,11 @@ function PumpsAndHosesController.traceLiftState(implement)
                 tostring(animation), tostring(time), tostring(carrier and carrier.headlandMode),
                 tostring(carrier and carrier.lastHeadlandMode), tostring(carrier and carrier.isUnlocked),
                 tostring(carrier and carrier.performReset), tostring(carrier and carrier.resetState))
+            if fold then
+                CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, child,
+                    'PnH preparation state: mode=%s, foldTime=%s, foldDirection=%s, startMoveDirection=%s',
+                    liftMode(root), tostring(fold.foldAnimTime), tostring(fold.foldMoveDirection), tostring(fold.startMoveDirection))
+            end
         end
     end
     for _, action in ipairs(actions and actions.actions or {}) do
@@ -125,6 +149,14 @@ function PumpsAndHosesController.traceLiftState(implement)
                 tostring(action.forceDirectionUntilFinished),
                 action.getIsFinished and tostring(action:getIsFinished(1)) or 'not exposed',
                 action.getIsFinished and tostring(action:getIsFinished(-1)) or 'not exposed')
+            if not action.cpPnhListenersDiagnosed then
+                action.cpPnhListenersDiagnosed = true
+                for _, listener in ipairs(action.aiEventListener or {}) do
+                    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, source,
+                        'PnH action listener: action=%s, event=%s, direction=%s, forceUntilFinished=%s',
+                        tostring(action.name), tostring(listener.eventName), tostring(listener.direction), tostring(listener.forceUntilFinished))
+                end
+            end
         end
     end
 end
