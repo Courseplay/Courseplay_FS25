@@ -558,6 +558,14 @@ function PumpsAndHosesController:sample(tool, params)
     data.fillLevel = params.sprayFillLevel
     data.source = params.sprayVehicle
     data.sourceUnit = params.sprayVehicleFillUnitIndex
+    local tickDt = tool.cpPnhWorkTickDt
+    if not data.reserveWaiting and (self.vehicle:getLastSpeed() > 0.1 or data.usagePerSecond == nil) then
+        if type(params.usage) == 'number' and type(tickDt) == 'number' and tickDt > 0 then
+            data.usagePerSecond = math.max(0, params.usage * 1000 / tickDt)
+        elseif type(params.usagePerMin) == 'number' then
+            data.usagePerSecond = math.max(0, params.usagePerMin / 60)
+        end
+    end
     if supplied then
         -- A gap in callbacks must not count as stable supply.
         if data.lastSample == nil or g_time - data.lastSample > 500 then
@@ -598,8 +606,70 @@ end
 function PumpsAndHosesController:canProcessWorkArea(tool, params)
     if not self.workRequested then return false end
     if not ImplementUtil.isFertilizingEnabled(tool, self.settings) then return true end
-    return self:hasStableSupply(tool) and (params.sprayFillLevel or 0) > 0 and
+    local data = self.tools[tool]
+    local brakingWithReserve = data and data.reserveWaiting and self.vehicle:getLastSpeed() > 0.1 and
+        data.lastSample and g_time - data.lastSample <= 500
+    return (self:hasStableSupply(tool) or brakingWithReserve) and (params.sprayFillLevel or 0) > 0 and
         params.sprayFillType ~= nil and params.sprayFillType ~= FillType.UNKNOWN
+end
+
+--- This is the real local fill source, not dimensionless deliveryCredit. Begin
+--- braking before depletion, keeping the tool working while the vehicle slows.
+--- One percent is a floor; two seconds of reported demand is the initial brake
+--- allowance, bounded below a full tank so a replenished buffer can release it.
+function PumpsAndHosesController:updateBrakeReserve(tool)
+    local data = self.tools[tool]
+    if not self.workRequested or not ImplementUtil.isFertilizingEnabled(tool, self.settings) then return false end
+    local source, index = data.source, data.sourceUnit
+    if not source or not index or not source.getFillUnitCapacity or not data.lastSample or
+        g_time - data.lastSample > 500 then return false end
+    local capacity = source:getFillUnitCapacity(index)
+    if type(capacity) ~= 'number' or capacity <= 0 or type(data.fillLevel) ~= 'number' then return false end
+    if not self:isSupplyRequired() and not data.processedLastTick and not data.reserveWaiting then return false end
+    local reserve = math.min(capacity * 0.95, math.max(capacity * 0.01, (data.usagePerSecond or 0) * 2))
+    local restart = math.min(capacity * 0.99, reserve + math.max(capacity * 0.01, (data.usagePerSecond or 0) * 0.5))
+    local before = data.reserveWaiting == true
+    if before then
+        if data.fillLevel >= restart and self:hasStableSupply(tool) then data.reserveWaiting = false end
+    elseif data.fillLevel <= reserve then
+        data.reserveWaiting = true
+    end
+    if before ~= (data.reserveWaiting == true) then
+        self:debug('PnH brake reserve %s: hold=%s, level=%.2f, capacity=%.2f, brakeAt=%.2f, resumeAt=%.2f, demandPerSecond=%.2f, speed=%.2f',
+            CpUtil.getName(tool), tostring(data.reserveWaiting == true), data.fillLevel, capacity, reserve, restart,
+            data.usagePerSecond or 0, self.vehicle:getLastSpeed())
+    end
+    return data.reserveWaiting == true
+end
+
+function PumpsAndHosesController:canContinueWork()
+    if not self.workRequested or next(self.tools) == nil then return true end
+    -- Check action completion plus a stable interval, rather than adding a
+    -- guessed animation duration. Repeated lowering notifications do not restart it.
+    for _, action in ipairs(self.vehicle.actionController and self.vehicle.actionController.actions or {}) do
+        local source = action.getSourceVehicle and action:getSourceVehicle()
+        if source and self.isDlcVehicle(source) and
+            (action.name == 'lowerToolCarrier' or action.name == 'lowerFoldable') and action.getIsFinished and
+            not action:getIsFinished(1) then
+            self.lowerReadySince = nil
+            return false
+        end
+    end
+    for _, child in pairs(self.vehicle:getChildVehicles()) do
+        if self.isDlcVehicle(child) and child.getIsAIPreparingToDrive and child:getIsAIPreparingToDrive() then
+            self.lowerReadySince = nil
+            return false
+        end
+    end
+    for tool in pairs(self.tools) do
+        if tool.getAIRequiresTurnOn and tool:getAIRequiresTurnOn() and tool.getIsTurnedOn and
+            not tool:getIsTurnedOn() then
+            self.lowerReadySince = nil
+            return false
+        end
+    end
+    self.lowerReadySince = self.lowerReadySince or g_time
+    return g_time - self.lowerReadySince >= 250
 end
 
 function PumpsAndHosesController:isWaitingForTool(tool)
@@ -615,7 +685,8 @@ function PumpsAndHosesController:getDriveData()
     end
     local waiting = false
     for tool in pairs(self.tools) do
-        waiting = waiting or self:isWaitingForTool(tool)
+        local reserve = self:updateBrakeReserve(tool)
+        waiting = waiting or self:isWaitingForTool(tool) or reserve
     end
     if waiting then
         self:setInfoText(InfoTextManager.WAITING_FOR_HOSE_SUPPLY)
@@ -667,16 +738,20 @@ function PumpsAndHosesController:setCarrierLowered(lowered)
 end
 
 function PumpsAndHosesController:onLowering()
+    if not self.workRequested then self.lowerReadySince = nil end
     self.workRequested = true
     self:setCarrierLowered(true)
 end
 
 function PumpsAndHosesController:onRaising()
     self.workRequested = false
+    self.lowerReadySince = nil
     for _, data in pairs(self.tools) do
         data.availableSince = nil
         data.lastSample = nil
         data.shortfallSince = nil
+        data.reserveWaiting = nil
+        data.processedLastTick = nil
     end
     self:setCarrierLowered(false)
     self:clearInfoText(InfoTextManager.WAITING_FOR_HOSE_SUPPLY)
@@ -706,14 +781,17 @@ end
 -- refreshes workAreaParameters in onStartWorkAreaProcessing every update tick.
 -- Read after the complete tick (including DLC listeners); if an area processed
 -- this tick, its pre-CP-suppression sample already takes precedence.
-local function onWorkAreaUpdateTick(implement, superFunc, ...)
+local function onWorkAreaUpdateTick(implement, superFunc, dt, ...)
+    if implement.cpHoseSupplyController then implement.cpPnhWorkTickDt = dt end
     PumpsAndHosesController.traceDelivery(implement, 'before')
-    superFunc(implement, ...)
+    superFunc(implement, dt, ...)
     local controller = implement.cpHoseSupplyController
     if controller and implement.isServer and implement.spec_sprayer then
         local params = implement.spec_sprayer.workAreaParameters
         if params then
             controller:sample(implement, params)
+            local data = controller.tools[implement]
+            if data then data.processedLastTick = params.isActive == true end
         end
     end
     PumpsAndHosesController.traceDelivery(implement, 'after')
