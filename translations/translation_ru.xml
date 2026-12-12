@@ -512,6 +512,7 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="Двигается к прицепу"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Обнаружение поля"/>
     <text name="CP_infoTexts_outOfMoney" text="Закончились деньги"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Ожидает пока закончится дождь"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Ожидает, пока сойдёт снег"/>
     <text name="CP_infoTexts_waitForUnloader" text="В ожидании разгружающего"/>

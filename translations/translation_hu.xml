@@ -512,6 +512,7 @@ Az útvonal automatikusan mentésre kerül a szerkesztő bezárásakor és felü
     <text name="CP_infoTexts_drivingToSelfUnload" text="Pótkocsihoz vezetés"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Field detection"/>
     <text name="CP_infoTexts_outOfMoney" text="elfogyott a pénz"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Várja hogy elálljon az eső"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Várja hogy elolvadjon a hó"/>
     <text name="CP_infoTexts_waitForUnloader" text="Várakozás a kirakodóra"/>

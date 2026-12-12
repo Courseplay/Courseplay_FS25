@@ -512,6 +512,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_drivingToSelfUnload" text="ÜLW entladen"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Felderkennung"/>
     <text name="CP_infoTexts_outOfMoney" text="Kein Geld mehr"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Warte auf Gülle-/Gärrestversorgung"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Warte auf besseres Wetter"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Warte solange Schnee liegt"/>
     <text name="CP_infoTexts_waitForUnloader" text="Warte auf Abfahrer"/>
