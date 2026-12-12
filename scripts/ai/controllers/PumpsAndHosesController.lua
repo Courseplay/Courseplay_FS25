@@ -241,52 +241,89 @@ function PumpsAndHosesController:logConnectorGraph(object)
     if not connector then
         return
     end
-    local seen, remaining = {}, 80
-    local function walk(value, path, depth)
-        if remaining <= 0 then return end
-        remaining = remaining - 1
-        if type(value) ~= 'table' then
-            if type(value) ~= 'function' and type(value) ~= 'userdata' then
-                self:debug('Hose connector graph %s: %s=%s', CpUtil.getName(object), path, tostring(value))
+    -- Breadth-first traversal: the old depth-first dump exhausted its budget
+    -- on physical hose geometry before reaching the other connection end.
+    local queue = {{value=connector,path='connector',depth=0}}
+    local seen, loggedVehicles = {}, {}
+    local index, remaining = 1, 200
+    local skip = {hose=true, nodes=true, components=true, i3dMappings=true,
+        rootVehicle=true, rootNode=true, xmlFile=true, specCache=true}
+    local function logVehicle(vehicle, path)
+        self:debug('Hose endpoint reference %s: %s -> %s (%s)', CpUtil.getName(object),
+            path, CpUtil.getName(vehicle), tostring(vehicle.configFileName))
+        if loggedVehicles[vehicle] then return end
+        loggedVehicles[vehicle] = true
+        local root = vehicle.rootVehicle or vehicle
+        local attacher = vehicle.getAttacherVehicle and vehicle:getAttacherVehicle()
+        self:debug('Hose endpoint power %s: turnedOn=%s, canTurnOn=%s, motorStarted=%s, motorState=%s, hasStartMotor=%s, hasSetTurnedOn=%s',
+            CpUtil.getName(vehicle), vehicle.getIsTurnedOn and tostring(vehicle:getIsTurnedOn()) or 'not exposed',
+            vehicle.getCanBeTurnedOn and tostring(vehicle:getCanBeTurnedOn()) or 'not exposed',
+            vehicle.getIsMotorStarted and tostring(vehicle:getIsMotorStarted()) or 'not exposed',
+            vehicle.getMotorState and tostring(vehicle:getMotorState()) or 'not exposed',
+            tostring(type(vehicle.startMotor)=='function'), tostring(type(vehicle.setIsTurnedOn)=='function'))
+        self:debug('Hose endpoint root %s: root=%s, config=%s, motorStarted=%s, motorState=%s, hasStartMotor=%s, attacher=%s',
+            CpUtil.getName(vehicle), CpUtil.getName(root), tostring(root.configFileName),
+            root.getIsMotorStarted and tostring(root:getIsMotorStarted()) or 'not exposed',
+            root.getMotorState and tostring(root:getMotorState()) or 'not exposed',
+            tostring(type(root.startMotor)=='function'), attacher and CpUtil.getName(attacher) or 'none')
+    end
+    local function logMethods(value, path)
+        local methods = {}
+        local function collect(source)
+            if type(source) ~= 'table' then return end
+            for key, child in pairs(source) do
+                if type(key)=='string' and type(child)=='function' then
+                    local lower=string.lower(key)
+                    if string.find(lower,'connect',1,true) or string.find(lower,'pump',1,true) or
+                        string.find(lower,'umbilical',1,true) then methods[key]=true end
+                end
             end
-            return
         end
-        -- DLC state tables can inherit vehicle fields. The root must always
-        -- be inspected; only an explicit nested vehicle reference ends a branch.
-        if depth > 0 and value ~= object and rawget(value, 'configFileName') then
-            self:debug('Hose connector graph %s: %s -> vehicle %s (%s)', CpUtil.getName(object),
-                path, CpUtil.getName(value), tostring(value.configFileName))
-            return
-        end
-        if seen[value] or depth > 4 then return end
-        seen[value] = true
-        local keys = {}
-        for key in pairs(value) do
-            if type(key) == 'string' or type(key) == 'number' then
-                table.insert(keys, key)
-            end
-        end
-        local function priority(key)
-            local name = string.lower(tostring(key))
-            return (string.find(name, 'connect', 1, true) or string.find(name, 'hose', 1, true)) and 0 or 1
-        end
-        table.sort(keys, function(a, b)
-            if priority(a) ~= priority(b) then return priority(a) < priority(b) end
-            return tostring(a) < tostring(b)
-        end)
-        for _, key in ipairs(keys) do
-            walk(value[key], path .. '.' .. tostring(key), depth + 1)
+        collect(value)
+        local mt=getmetatable(value)
+        if type(mt)=='table' then collect(mt.__index) end
+        local names={}
+        for name in pairs(methods) do table.insert(names,name) end
+        table.sort(names)
+        if #names>0 then
+            self:debug('Hose endpoint API %s: %s: %s',CpUtil.getName(object),path,table.concat(names,', '))
         end
     end
-    walk(connector, 'connector', 0)
-    for name, value in pairs(object) do
-        if type(name) == 'string' and type(value) == 'function' then
-            local lower = string.lower(name)
-            if string.find(lower, 'umbilical', 1, true) or string.find(lower, 'pump', 1, true) then
-                self:debug('Hose connector API %s: %s', CpUtil.getName(object), name)
+    logVehicle(object,'local device')
+    while queue[index] and remaining>0 do
+        local item=queue[index]
+        index=index+1
+        local value=item.value
+        if not seen[value] and item.depth<=7 then
+            seen[value]=true
+            logMethods(value,item.path)
+            local keys={}
+            for key in pairs(value) do
+                if type(key)=='string' or type(key)=='number' then table.insert(keys,key) end
+            end
+            table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+            for _,key in ipairs(keys) do
+                if remaining<=0 then break end
+                local child=value[key]
+                local path=item.path..'.'..tostring(key)
+                if not skip[key] and type(child)~='function' and type(child)~='userdata' then
+                    remaining=remaining-1
+                    if type(child)=='table' then
+                        if child~=object and rawget(child,'configFileName') then
+                            logVehicle(child,path)
+                        elseif not seen[child] then
+                            self:debug('Hose connector graph %s: %s=<table>',CpUtil.getName(object),path)
+                            table.insert(queue,{value=child,path=path,depth=item.depth+1})
+                        end
+                    else
+                        self:debug('Hose connector graph %s: %s=%s',CpUtil.getName(object),path,tostring(child))
+                    end
+                end
             end
         end
     end
+    if queue[index] then self:debug('Hose endpoint discovery bounded: remaining tables not visited') end
+
 end
 
 --- Runs with and without CP, so a working manual pass provides a reference
