@@ -586,13 +586,27 @@ function PumpsAndHosesController:isSupplyRequired()
     return true
 end
 
+function PumpsAndHosesController:hasStableSupply(tool)
+    local data = self.tools[tool]
+    return data ~= nil and data.lastSample ~= nil and g_time - data.lastSample <= 500 and
+        data.supplied == true and data.availableSince ~= nil and g_time - data.availableSince >= 1000
+end
+
+--- Permission to apply is distinct from permission to stop a turn manoeuvre.
+--- TURNING starts before the work-end marker: keep applying until onRaising,
+--- and let GIANTS work-area activation decide whether the tool touches ground.
+function PumpsAndHosesController:canProcessWorkArea(tool, params)
+    if not self.workRequested then return false end
+    if not ImplementUtil.isFertilizingEnabled(tool, self.settings) then return true end
+    return self:hasStableSupply(tool) and (params.sprayFillLevel or 0) > 0 and
+        params.sprayFillType ~= nil and params.sprayFillType ~= FillType.UNKNOWN
+end
+
 function PumpsAndHosesController:isWaitingForTool(tool)
     if not self:isSupplyRequired() or not ImplementUtil.isFertilizingEnabled(tool, self.settings) then
         return false
     end
-    local data = self.tools[tool]
-    return data ~= nil and (data.lastSample == nil or g_time - data.lastSample > 500 or
-        not data.supplied or data.availableSince == nil or g_time - data.availableSince < 1000)
+    return not self:hasStableSupply(tool)
 end
 
 function PumpsAndHosesController:getDriveData()

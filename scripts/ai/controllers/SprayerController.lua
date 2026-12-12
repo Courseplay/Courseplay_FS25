@@ -43,7 +43,7 @@ local function processSprayerArea(sprayer, superFunc, ...)
         local supply = sprayer.cpHoseSupplyController
         if supply then
             supply:sample(sprayer, sprayerParams)
-            if not supply:isSupplyRequired() or supply:isWaitingForTool(sprayer) then
+            if not supply:canProcessWorkArea(sprayer, sprayerParams) then
                 -- Avoid the native UNKNOWN-fill-type job abort while supply is
                 -- absent. Do not invent a fill type or apply material for free.
                 return 0, 0

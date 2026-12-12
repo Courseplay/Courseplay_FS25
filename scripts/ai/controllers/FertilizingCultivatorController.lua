@@ -18,7 +18,7 @@ local function processCultivatorArea(cultivator,superFunc,...)
     local supply = cultivator.cpHoseSupplyController
     if supply then
         supply:sample(cultivator, sprayerParams)
-        if not supply:isSupplyRequired() or supply:isWaitingForTool(cultivator) then
+        if not supply:canProcessWorkArea(cultivator, sprayerParams) then
             -- Also prevent cultivating without slurry during the braking frame.
             return 0, 0
         end
