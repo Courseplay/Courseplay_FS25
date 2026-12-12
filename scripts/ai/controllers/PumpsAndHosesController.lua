@@ -201,12 +201,68 @@ function PumpsAndHosesController:logSupplierState(source, state, message)
     end
 end
 
+function PumpsAndHosesController:canControlSupplier(source)
+    local root = source.rootVehicle or source
+    local access = g_currentMission and g_currentMission.accessHandler
+    return not source.isDeleted and not root.isDeleted and access and self.vehicle.getOwnerFarmId and
+        access:canFarmAccess(self.vehicle:getOwnerFarmId(),source) and
+        access:canFarmAccess(self.vehicle:getOwnerFarmId(),root) and
+        not (root.getIsEntered and root:getIsEntered()) and
+        not (root.getIsAIActive and root:getIsAIActive())
+end
+
+function PumpsAndHosesController:update(dt)
+    self:updateSuppliers()
+end
+
+--- The DLC pump has its own switch, independent of TurnOnVehicle's state.
+--- Guard and setter are isolated: an unsupported signature is logged rather
+--- than replaced with a forced generic turn-on.
+function PumpsAndHosesController:startDlcPump(source, state)
+    local ok, active = pcall(source.isPumpActive,source)
+    if not ok or type(active)~='boolean' then
+        self:logSupplierState(source,state,'DLC isPumpActive unavailable: '..tostring(active))
+        return
+    end
+    if active then
+        self:logSupplierState(source,state,'motor running; DLC pump reports active')
+        return
+    end
+    if state.pumpStartError then return end
+    local allowed, permitted, warning = pcall(source.isPumpAllowed,source)
+    if not allowed or permitted~=true then
+        self:logSupplierState(source,state,'motor running; DLC pump permission denied: '..tostring(warning or permitted))
+        return
+    end
+    local accepted, failure = pcall(source.setIsPumpActive,source,true)
+    if not accepted then
+        state.pumpStartError=true
+        self:logSupplierState(source,state,'DLC setIsPumpActive failed: '..tostring(failure))
+        return
+    end
+    state.pumpStartedByCp=true
+    local readOk, nowActive=pcall(source.isPumpActive,source)
+    self:logSupplierState(source,state,'DLC setIsPumpActive(true) requested; active='..tostring(readOk and nowActive))
+end
+
 function PumpsAndHosesController:updateSuppliers()
     if not self.vehicle.isServer or not self.suppliersEnabled or next(self.tools) == nil then return end
+    local suppliers=self:findSuppliers()
+    -- Keep connected suppliers awake every update, including motor STARTING;
+    -- waiting for a distant sleeping tractor must not require player entry.
+    for source in pairs(suppliers) do
+        if self:canControlSupplier(source) then
+            local root=source.rootVehicle or source
+            local motor=source.startMotor and source.getIsMotorStarted and source or root
+            if motor.raiseActive then motor:raiseActive() end
+            if source~=motor and source.raiseActive then source:raiseActive() end
+            if root~=motor and root~=source and root.raiseActive then root:raiseActive() end
+        end
+    end
     if self.supplierUpdateAt and g_time < self.supplierUpdateAt then return end
     self.supplierUpdateAt = g_time + 500
     self.supplierStates = self.supplierStates or {}
-    for source in pairs(self:findSuppliers()) do
+    for source in pairs(suppliers) do
         local state = self.supplierStates[source] or {phase=1,actionCompletions={}}
         self.supplierStates[source] = state
         local root = source.rootVehicle or source
@@ -233,6 +289,9 @@ function PumpsAndHosesController:updateSuppliers()
                 else
                     self:logSupplierState(source,state,starting and 'waiting for motor readiness' or 'motor cannot run')
                 end
+            elseif type(source.isPumpActive)=='function' and type(source.isPumpAllowed)=='function' and
+                type(source.setIsPumpActive)=='function' then
+                self:startDlcPump(source,state)
             else
                 -- Reuse the supplier's own registered work actions. Do not send
                 -- full AI start/end events to an independently operated vehicle.
