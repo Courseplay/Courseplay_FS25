@@ -62,6 +62,63 @@ function PumpsAndHosesController.getMaterialName(index)
     return 'NONE'
 end
 
+--- Runs with and without CP, so a working manual pass provides a reference
+--- without disabling the supply guard. Credit is DLC state, not litres or proof
+--- of flow. Observe both sides of the work tick to catch transient consumption.
+function PumpsAndHosesController.traceDelivery(implement, phase)
+    local delivery = implement['spec_pdlc_pumpsAndHosesPack.umbilicalSprayer']
+    local root = implement.rootVehicle
+    if not implement.isServer or not delivery or not root or not CpDebug.isChannelActive or
+        not CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, root) then
+        implement.cpPnhDeliveryTrace = nil
+        return
+    end
+    local trace = implement.cpPnhDeliveryTrace
+    local cpActive = root.getIsCpActive and root:getIsCpActive() or false
+    if trace == nil or trace.cpActive ~= cpActive then
+        trace = {cpActive=cpActive, started=g_time, initialCredit=delivery.deliveryCredit}
+        implement.cpPnhDeliveryTrace = trace
+    end
+    local credit = delivery.deliveryCredit
+    if type(credit) == 'number' then
+        trace.minimum = math.min(trace.minimum or credit, credit)
+        trace.maximum = math.max(trace.maximum or credit, credit)
+    end
+    trace.consumed = trace.consumed or delivery.hasConsumedDeliveryCredit == true
+    trace.underPerforming = trace.underPerforming or delivery.isUnderPerforming == true
+    if phase ~= 'after' or (trace.lastLog and g_time - trace.lastLog < 1000) then
+        return
+    end
+    local params = implement.spec_sprayer and implement.spec_sprayer.workAreaParameters or {}
+    local raw = implement.cpHoseSupplyController and implement.cpHoseSupplyController.tools[implement]
+    local fillType, fillLevel = params.sprayFillType, params.sprayFillLevel
+    if raw and raw.lastSample == g_time then
+        fillType, fillLevel = raw.fillType, raw.fillLevel
+    end
+    local source = params.sprayVehicle
+    local sourceIndex = params.sprayVehicleFillUnitIndex
+    local sourceLevel = source and sourceIndex and source.getFillUnitFillLevel and source:getFillUnitFillLevel(sourceIndex)
+    local delta = type(credit) == 'number' and type(trace.initialCredit) == 'number' and credit - trace.initialCredit
+    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
+        'Hose delivery trace: mode=%s, windowMs=%s, credit=%s, delta=%s, min=%s, max=%s, initialized=%s, consumedNow=%s, consumedSeen=%s, underPerformingNow=%s, underPerformingSeen=%s',
+        cpActive and 'CP' or 'MANUAL/OTHER', tostring(g_time - trace.started), tostring(credit), tostring(delta),
+        tostring(trace.minimum), tostring(trace.maximum), tostring(delivery.hasInitializedDeliveryCredit),
+        tostring(delivery.hasConsumedDeliveryCredit), tostring(trace.consumed),
+        tostring(delivery.isUnderPerforming), tostring(trace.underPerforming))
+    CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, implement,
+        'Hose delivery work: mode=%s, speed=%s, turnedOn=%s, material=%s (%s), level=%s, source=%s, sourceUnit=%s, sourceLevel=%s, areaActive=%s, changedArea=%s, totalArea=%s, requestedUsage=%s',
+        cpActive and 'CP' or 'MANUAL/OTHER', root.getLastSpeed and tostring(root:getLastSpeed()) or 'not exposed',
+        implement.getIsTurnedOn and tostring(implement:getIsTurnedOn()) or 'not exposed',
+        PumpsAndHosesController.getMaterialName(fillType), tostring(fillType), tostring(fillLevel),
+        source and CpUtil.getName(source) or 'not exposed', tostring(sourceIndex), tostring(sourceLevel),
+        tostring(params.isActive), tostring(params.lastChangedArea), tostring(params.lastTotalArea), tostring(params.usage))
+    trace.lastLog = g_time
+    trace.started = g_time
+    trace.initialCredit = credit
+    trace.minimum, trace.maximum = nil, nil
+    trace.consumed, trace.underPerforming = false, false
+end
+
 --- Read-only diagnostics: a tank somewhere in the rig is not proof of flow
 --- through the hose. Keep native work-area source and possible tanks separate.
 function PumpsAndHosesController:logSupplyDiagnostics()
@@ -309,6 +366,7 @@ end
 -- Read after the complete tick (including DLC listeners); if an area processed
 -- this tick, its pre-CP-suppression sample already takes precedence.
 local function onWorkAreaUpdateTick(implement, superFunc, ...)
+    PumpsAndHosesController.traceDelivery(implement, 'before')
     superFunc(implement, ...)
     local controller = implement.cpHoseSupplyController
     if controller and implement.isServer and implement.spec_sprayer then
@@ -317,5 +375,6 @@ local function onWorkAreaUpdateTick(implement, superFunc, ...)
             controller:sample(implement, params)
         end
     end
+    PumpsAndHosesController.traceDelivery(implement, 'after')
 end
 WorkArea.onUpdateTick = Utils.overwrittenFunction(WorkArea.onUpdateTick, onWorkAreaUpdateTick)
