@@ -3,6 +3,65 @@
 --- Only the server's fieldwork strategy owns this controller and its timers.
 PumpsAndHosesController = CpObject(ImplementController)
 
+function PumpsAndHosesController.getMaterialName(index)
+    if index ~= nil and g_fillTypeManager ~= nil then
+        return g_fillTypeManager:getFillTypeNameByIndex(index) or 'UNREGISTERED'
+    end
+    return 'NONE'
+end
+
+--- Read-only diagnostics: a tank somewhere in the rig is not proof of flow
+--- through the hose. Keep native work-area source and possible tanks separate.
+function PumpsAndHosesController:logSupplyDiagnostics()
+    if not self.vehicle.isServer or next(self.tools) == nil or
+        not CpDebug.isChannelActive or not CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS, self.vehicle) then
+        return
+    end
+    if self.lastDiagnosticTime and g_time - self.lastDiagnosticTime < 10000 then
+        return
+    end
+    self.lastDiagnosticTime = g_time
+    local logged = {}
+    local function logVehicle(object, role)
+        if object == nil or logged[object] then
+            return
+        end
+        logged[object] = true
+        local turnedOn = object.getIsTurnedOn and tostring(object:getIsTurnedOn()) or 'not exposed'
+        local canTurnOn = object.getCanBeTurnedOn and tostring(object:getCanBeTurnedOn()) or 'not exposed'
+        self:debug('Hose diagnostic %s: %s, config=%s, turnedOn=%s, canTurnOn=%s',
+            role, CpUtil.getName(object), tostring(object.configFileName), turnedOn, canTurnOn)
+        if object.getFillUnits and object.getFillUnitFillType and object.getFillUnitFillLevel then
+            for index in pairs(object:getFillUnits() or {}) do
+                local fillType = object:getFillUnitFillType(index)
+                self:debug('Hose diagnostic tank %s[%s]: material=%s (%s), level=%s, capacity=%s',
+                    CpUtil.getName(object), tostring(index), self.getMaterialName(fillType), tostring(fillType),
+                    tostring(object:getFillUnitFillLevel(index)),
+                    object.getFillUnitCapacity and tostring(object:getFillUnitCapacity(index)) or 'not exposed')
+            end
+        end
+    end
+    for tool, data in pairs(self.tools) do
+        self:debug('Hose diagnostic work area %s: sampleAgeMs=%s, material=%s (%s), level=%s, accepted=%s, source=%s, sourceUnit=%s',
+            CpUtil.getName(tool), data.lastSample and tostring(g_time - data.lastSample) or 'NO SAMPLE',
+            self.getMaterialName(data.fillType), tostring(data.fillType), tostring(data.fillLevel),
+            tostring(data.supplied), data.source and CpUtil.getName(data.source) or 'not exposed', tostring(data.sourceUnit))
+        logVehicle(data.source, 'native work-area source')
+        for fillType, sources in pairs(tool.spec_sprayer.fillTypeSources or {}) do
+            for _, source in pairs(sources) do
+                self:debug('Hose diagnostic registered source for %s (%s): %s, unit=%s',
+                    self.getMaterialName(fillType), tostring(fillType), CpUtil.getName(source.vehicle), tostring(source.fillUnitIndex))
+                logVehicle(source.vehicle, 'registered source (not proof of hose flow)')
+            end
+        end
+    end
+    for _, child in pairs(self.vehicle:getChildVehicles()) do
+        if self.isDlcVehicle(child) then
+            logVehicle(child, 'attached DLC device')
+        end
+    end
+end
+
 function PumpsAndHosesController.isDlcVehicle(vehicle)
     local environment = vehicle.customEnvironment or ''
     local filename = vehicle.configFileName or ''
@@ -46,10 +105,16 @@ function PumpsAndHosesController:sample(tool, params)
     end
     local supplied = (params.sprayFillLevel or 0) > 0 and
         (params.sprayFillType == FillType.LIQUIDMANURE or params.sprayFillType == FillType.DIGESTATE)
-    if data.supplied ~= supplied then
-        self:debug('Hose supply %s: available=%s, level=%s, fillType=%s',
-            CpUtil.getName(tool), tostring(supplied), tostring(params.sprayFillLevel), tostring(params.sprayFillType))
+    if data.supplied ~= supplied or data.fillType ~= params.sprayFillType or data.source ~= params.sprayVehicle then
+        self:debug('Hose supply %s: available=%s, level=%s, material=%s (%s), source=%s, sourceUnit=%s',
+            CpUtil.getName(tool), tostring(supplied), tostring(params.sprayFillLevel),
+            self.getMaterialName(params.sprayFillType), tostring(params.sprayFillType),
+            params.sprayVehicle and CpUtil.getName(params.sprayVehicle) or 'not exposed', tostring(params.sprayVehicleFillUnitIndex))
     end
+    data.fillType = params.sprayFillType
+    data.fillLevel = params.sprayFillLevel
+    data.source = params.sprayVehicle
+    data.sourceUnit = params.sprayVehicleFillUnitIndex
     if supplied then
         -- A gap in callbacks must not count as stable supply.
         if data.lastSample == nil or g_time - data.lastSample > 500 then
@@ -88,6 +153,9 @@ function PumpsAndHosesController:isWaitingForTool(tool)
 end
 
 function PumpsAndHosesController:getDriveData()
+    if self.workRequested then
+        self:logSupplyDiagnostics()
+    end
     local waiting = false
     for tool in pairs(self.tools) do
         waiting = waiting or self:isWaitingForTool(tool)
