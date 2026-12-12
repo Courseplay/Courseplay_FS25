@@ -57,17 +57,31 @@ function PumpsAndHosesController:logConnectorGraph(object)
             end
             return
         end
-        if value.configFileName then
+        -- DLC state tables can inherit vehicle fields. The root must always
+        -- be inspected; only an explicit nested vehicle reference ends a branch.
+        if depth > 0 and value ~= object and rawget(value, 'configFileName') then
             self:debug('Hose connector graph %s: %s -> vehicle %s (%s)', CpUtil.getName(object),
                 path, CpUtil.getName(value), tostring(value.configFileName))
             return
         end
-        if seen[value] or depth > 3 then return end
+        if seen[value] or depth > 4 then return end
         seen[value] = true
-        for key, child in pairs(value) do
+        local keys = {}
+        for key in pairs(value) do
             if type(key) == 'string' or type(key) == 'number' then
-                walk(child, path .. '.' .. tostring(key), depth + 1)
+                table.insert(keys, key)
             end
+        end
+        local function priority(key)
+            local name = string.lower(tostring(key))
+            return (string.find(name, 'connect', 1, true) or string.find(name, 'hose', 1, true)) and 0 or 1
+        end
+        table.sort(keys, function(a, b)
+            if priority(a) ~= priority(b) then return priority(a) < priority(b) end
+            return tostring(a) < tostring(b)
+        end)
+        for _, key in ipairs(keys) do
+            walk(value[key], path .. '.' .. tostring(key), depth + 1)
         end
     end
     walk(connector, 'connector', 0)
@@ -270,6 +284,18 @@ function PumpsAndHosesController:sample(tool, params)
         supplied = (params.sprayFillLevel or 0) > 0 and
             (params.sprayFillType == FillType.LIQUIDMANURE or params.sprayFillType == FillType.DIGESTATE)
     end
+    -- Ignore isolated DLC shortfalls only after a stable working supply. A
+    -- startup/missing/stale sample never gets this grace period. Recovery after
+    -- a confirmed outage still requires the existing 1-second stable interval.
+    if deliveryState == 'underPerforming' then
+        data.shortfallSince = data.shortfallSince or g_time
+        if data.supplied and data.availableSince and g_time - data.availableSince >= 1000 and
+            data.lastSample and g_time - data.lastSample <= 500 and g_time - data.shortfallSince < 250 then
+            supplied = true
+        end
+    else
+        data.shortfallSince = nil
+    end
     if data.deliveryState ~= deliveryState then
         self:debug('Hose delivery readiness %s: %s -> %s', CpUtil.getName(tool),
             tostring(data.deliveryState), tostring(deliveryState))
@@ -374,6 +400,7 @@ function PumpsAndHosesController:onRaising()
     for _, data in pairs(self.tools) do
         data.availableSince = nil
         data.lastSample = nil
+        data.shortfallSince = nil
     end
     self:setCarrierLowered(false)
     self:clearInfoText(InfoTextManager.WAITING_FOR_HOSE_SUPPLY)
