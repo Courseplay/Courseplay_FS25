@@ -5,14 +5,31 @@ PumpsAndHosesController = CpObject(ImplementController)
 
 PumpsAndHosesController.wrappedDrawListeners = {}
 
+function PumpsAndHosesController.isDlcSpecialization(spec)
+    if string.find(string.lower(spec.className or ''), 'pumpsandhosespack', 1, true) then
+        return true
+    end
+    -- Class names need not include their environment. Resolve the registered
+    -- object instead of assuming every DLC callback has a namespaced className.
+    if g_specializationManager and g_specializationManager.getSpecializationObjectByName then
+        for name, registered in pairs(g_specializationManager.specializations or {}) do
+            local path = string.lower((registered.filename or '') .. '/' .. name)
+            if string.find(path, 'pumpsandhosespack', 1, true) and
+                g_specializationManager:getSpecializationObjectByName(name) == spec then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 --- The normal draw event suppresses active-input flags for AI vehicles. Give
 --- only PnH's display listeners the AI-aware flags, preserving selection and
 --- all input permissions. Do not change getIsAIActive or enable action events.
 function PumpsAndHosesController.installInfoDisplayCompatibility(vehicle)
     for _, child in pairs(vehicle:getChildVehicles()) do
         for _, spec in ipairs(child.eventListeners and child.eventListeners.onDraw or {}) do
-            local className = string.lower(spec.className or '')
-            if string.find(className, 'pumpsandhosespack', 1, true) and
+            if PumpsAndHosesController.isDlcSpecialization(spec) and
                 not PumpsAndHosesController.wrappedDrawListeners[spec] then
                 local original = spec.onDraw
                 if type(original) == 'function' then
@@ -22,6 +39,12 @@ function PumpsAndHosesController.installInfoDisplayCompatibility(vehicle)
                             CpUtil.getCurrentVehicle() == root then
                             active = object:getIsActiveForInput(false, true)
                             activeIgnoreSelection = object:getIsActiveForInput(true, true)
+                            if not object.cpPnhDrawDiagnosed then
+                                object.cpPnhDrawDiagnosed = true
+                                CpUtil.debugImplement(CpDebug.DBG_IMPLEMENTS, object,
+                                    'Hose UI callback %s: active=%s, activeIgnoreSelection=%s, selected=%s',
+                                    tostring(spec.className), tostring(active), tostring(activeIgnoreSelection), tostring(selected))
+                            end
                         end
                         return original(object, active, activeIgnoreSelection, selected, ...)
                     end
@@ -60,6 +83,32 @@ function PumpsAndHosesController:logSupplyDiagnostics()
         local canTurnOn = object.getCanBeTurnedOn and tostring(object:getCanBeTurnedOn()) or 'not exposed'
         self:debug('Hose diagnostic %s: %s, config=%s, turnedOn=%s, canTurnOn=%s',
             role, CpUtil.getName(object), tostring(object.configFileName), turnedOn, canTurnOn)
+        if self.isDlcVehicle(object) and not self.diagnosedDevices then
+            self.diagnosedDevices = {}
+        end
+        if self.isDlcVehicle(object) and not self.diagnosedDevices[object] then
+            self.diagnosedDevices[object] = true
+            for _, event in ipairs({'onDraw', 'onDrawUIInfo'}) do
+                for _, listener in ipairs(object.eventListeners and object.eventListeners[event] or {}) do
+                    self:debug('Hose UI registration %s: event=%s, class=%s, recognizedDlc=%s',
+                        CpUtil.getName(object), event, tostring(listener.className), tostring(self.isDlcSpecialization(listener)))
+                end
+            end
+        end
+        -- Inspect exposed state only; do not guess DLC methods or operate pumps
+        -- based on proximity. These values identify the real hose/flow API.
+        for key, state in pairs(object) do
+            if type(key) == 'string' and string.find(string.lower(key), 'spec_pdlc_pumpsandhosespack', 1, true) and
+                type(state) == 'table' then
+                local shown = 0
+                for field, value in pairs(state) do
+                    if (type(value) == 'number' or type(value) == 'boolean' or type(value) == 'string') and shown < 30 then
+                        self:debug('Hose DLC state %s: %s.%s=%s', CpUtil.getName(object), key, tostring(field), tostring(value))
+                        shown = shown + 1
+                    end
+                end
+            end
+        end
         if object.getFillUnits and object.getFillUnitFillType and object.getFillUnitFillLevel then
             for index in pairs(object:getFillUnits() or {}) do
                 local fillType = object:getFillUnitFillType(index)
