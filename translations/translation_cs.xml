@@ -512,10 +512,6 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="前往拖车"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="正在检测田地边界"/>
     <text name="CP_infoTexts_outOfMoney" text="资金不足"/>
-    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
-    <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
-    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
-    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="等待雨停"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="等待雪停"/>
     <text name="CP_infoTexts_waitForUnloader" text="等待卸载"/>
@@ -1060,5 +1056,5 @@ hud还显示助手工作时堆或思洛存储器的剩余填充水平。
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-  </texts>
+</texts>
 </l10n>

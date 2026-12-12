@@ -512,10 +512,6 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="Рухається до причепу"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Виявлення поля"/>
     <text name="CP_infoTexts_outOfMoney" text="Закінчились гроші"/>
-    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
-    <text name="CP_pnhStatus_initializing" text="Initializing supply status"/>
-    <text name="CP_pnhStatus_underPerforming" text="DLC reports insufficient supply"/>
-    <text name="CP_pnhStatus_ready" text="DLC reports no supply shortfall"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Очікує, поки закінчиться дощ"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Очікує, поки розтане сніг"/>
     <text name="CP_infoTexts_waitForUnloader" text="Очікує розвантажуючого"/>
@@ -1094,5 +1090,5 @@ CoursePlay здатен розподіляти та пресувати січк�
     <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
     <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
-  </texts>
+</texts>
 </l10n>

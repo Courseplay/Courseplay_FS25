@@ -40,26 +40,43 @@ function PumpsAndHosesController.getDeliveryState(tool)
     return delivery.isUnderPerforming and 'underPerforming' or 'ready'
 end
 
---- A local read-only display, independent of the F1 input-help visibility and
---- server-only CP controller. Only show state actually exposed by the DLC.
-function PumpsAndHosesController.drawStatus(vehicle)
-    if not vehicle.isClient then
+--- Discover the actual connector graph before controlling a remote pump.
+--- Never select a supplier by distance or call undocumented methods by guess.
+function PumpsAndHosesController:logConnectorGraph(object)
+    local connector = object['spec_pdlc_pumpsAndHosesPack.umbilicalHoseConnector']
+    if not connector then
         return
     end
-    local y = 0.90
-    for _, tool in pairs(vehicle:getChildVehicles()) do
-        local state = PumpsAndHosesController.getDeliveryState(tool)
-        if state then
-            local label = g_i18n:getText('CP_pnhStatus_' .. state)
-            local text = 'PnH · ' .. CpUtil.getName(tool) .. ': ' .. label
-            setTextAlignment(RenderText.ALIGN_CENTER)
-            setTextBold(false)
-            setTextColor(0, 0, 0, 0.9)
-            renderText(0.5008, y - 0.001, 0.014, text)
-            setTextColor(1, 1, 1, 1)
-            renderText(0.5, y, 0.014, text)
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            y = y - 0.022
+    local seen, remaining = {}, 80
+    local function walk(value, path, depth)
+        if remaining <= 0 then return end
+        remaining = remaining - 1
+        if type(value) ~= 'table' then
+            if type(value) ~= 'function' and type(value) ~= 'userdata' then
+                self:debug('Hose connector graph %s: %s=%s', CpUtil.getName(object), path, tostring(value))
+            end
+            return
+        end
+        if value.configFileName then
+            self:debug('Hose connector graph %s: %s -> vehicle %s (%s)', CpUtil.getName(object),
+                path, CpUtil.getName(value), tostring(value.configFileName))
+            return
+        end
+        if seen[value] or depth > 3 then return end
+        seen[value] = true
+        for key, child in pairs(value) do
+            if type(key) == 'string' or type(key) == 'number' then
+                walk(child, path .. '.' .. tostring(key), depth + 1)
+            end
+        end
+    end
+    walk(connector, 'connector', 0)
+    for name, value in pairs(object) do
+        if type(name) == 'string' and type(value) == 'function' then
+            local lower = string.lower(name)
+            if string.find(lower, 'umbilical', 1, true) or string.find(lower, 'pump', 1, true) then
+                self:debug('Hose connector API %s: %s', CpUtil.getName(object), name)
+            end
         end
     end
 end
@@ -154,6 +171,7 @@ function PumpsAndHosesController:logSupplyDiagnostics()
                 end
             end
         end
+        self:logConnectorGraph(object)
         -- Inspect exposed state only; do not guess DLC methods or operate pumps
         -- based on proximity. These values identify the real hose/flow API.
         for key, state in pairs(object) do

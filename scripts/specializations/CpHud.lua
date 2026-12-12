@@ -369,10 +369,6 @@ function CpHud:onDrawUIInfo()
     end
     local spec = self.spec_cpHud
 
-    if PumpsAndHosesController then
-        PumpsAndHosesController.drawStatus(self)
-    end
-
     spec.hud:draw(spec.status)
     if spec.hud:getIsOpen() then 
         if spec.lastShownWorkWidthTimeStamp + CpHud.workWidthDisplayDelayMs > g_time then 
