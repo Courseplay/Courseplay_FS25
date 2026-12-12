@@ -63,6 +63,36 @@ CpBaseHud.copyPasteCache = {
     hasVehicle = false
 }
 
+function CpBaseHud.clearCopyPasteCache()
+    local cache = CpBaseHud.copyPasteCache
+    cache.hasVehicle = false
+    cache.siloLoaderVehicle = nil
+    cache.combineUnloaderVehicle = nil
+end
+
+--- The cache holds live job data through a vehicle reference. Selling/resetting
+--- the source can invalidate it between drawing the HUD and clicking Paste.
+--- Validate at every use, keeping both HUD pages and callbacks consistent.
+function CpBaseHud.getCopyPasteVehicle()
+    local cache = CpBaseHud.copyPasteCache
+    local vehicle = cache.siloLoaderVehicle or cache.combineUnloaderVehicle
+    local unambiguous = not (cache.siloLoaderVehicle and cache.combineUnloaderVehicle)
+    if cache.hasVehicle and unambiguous and vehicle and not vehicle.isDeleted and
+        type(vehicle.rootNode) == 'number' and vehicle.rootNode ~= 0 and entityExists(vehicle.rootNode) then
+        local getJob, getParameters
+        if cache.siloLoaderVehicle then
+            getJob, getParameters = vehicle.getCpSiloLoaderWorkerJob, vehicle.getCpSiloLoaderWorkerJobParameters
+        else
+            getJob, getParameters = vehicle.getCpCombineUnloaderJob, vehicle.getCpCombineUnloaderJobParameters
+        end
+        if type(getJob) == 'function' and type(getParameters) == 'function' then
+            return vehicle
+        end
+    end
+    CpBaseHud.clearCopyPasteCache()
+    return nil
+end
+
 function CpBaseHud.registerXmlSchema(xmlSchema, baseKey)
     xmlSchema:register(XMLValueType.FLOAT, baseKey..CpBaseHud.xmlKey.."#posX", "Hud position x.")
     xmlSchema:register(XMLValueType.FLOAT, baseKey..CpBaseHud.xmlKey.."#posY", "Hud position y.")

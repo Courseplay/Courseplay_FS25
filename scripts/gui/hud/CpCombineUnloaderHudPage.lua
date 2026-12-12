@@ -55,7 +55,7 @@ function CpCombineUnloaderHudPageElement:setupElements(baseHud, vehicle, lines, 
         vehicle, lines, wMargin, hMargin, 1)
 
     self.copyButton:setCallback("onClickPrimary", vehicle, function (vehicle)
-        if not CpBaseHud.copyPasteCache.hasVehicle and vehicle.getCpCombineUnloaderJob then 
+        if not CpBaseHud.getCopyPasteVehicle() and vehicle.getCpCombineUnloaderJob then 
             CpBaseHud.copyPasteCache.combineUnloaderVehicle = vehicle
             CpBaseHud.copyPasteCache.hasVehicle = true
         end
@@ -63,20 +63,19 @@ function CpCombineUnloaderHudPageElement:setupElements(baseHud, vehicle, lines, 
 
 
     self.pasteButton:setCallback("onClickPrimary", vehicle, function (vehicle)
-        if CpBaseHud.copyPasteCache.hasVehicle and not vehicle:getIsCpActive() then 
+        local copyCacheVehicle = CpBaseHud.getCopyPasteVehicle()
+        if copyCacheVehicle and not vehicle:getIsCpActive() then 
             if CpBaseHud.copyPasteCache.combineUnloaderVehicle then 
-                vehicle:applyCpCombineUnloaderJobParameters(CpBaseHud.copyPasteCache.combineUnloaderVehicle:getCpCombineUnloaderJob())
+                vehicle:applyCpCombineUnloaderJobParameters(copyCacheVehicle:getCpCombineUnloaderJob())
             else 
-                local parameters = CpBaseHud.copyPasteCache.siloLoaderVehicle:getCpSiloLoaderWorkerJobParameters()
+                local parameters = copyCacheVehicle:getCpSiloLoaderWorkerJobParameters()
                 vehicle:getCpCombineUnloaderJobParameters().fieldUnloadPosition:copy(parameters.loadPosition)
             end
         end
     end)
 
     self.clearCacheBtn:setCallback("onClickPrimary", vehicle, function (vehicle)
-        CpBaseHud.copyPasteCache.hasVehicle = false
-        CpBaseHud.copyPasteCache.siloLoaderVehicle = nil 
-        CpBaseHud.copyPasteCache.combineUnloaderVehicle = nil
+        CpBaseHud.clearCopyPasteCache()
     end)
 end
 
@@ -118,11 +117,11 @@ end
 
 --- Updates the copy, paste and clear buttons.
 function CpCombineUnloaderHudPageElement:updateCopyButtons(vehicle)
-    if CpBaseHud.copyPasteCache.hasVehicle then 
+    local copyCacheVehicle = CpBaseHud.getCopyPasteVehicle()
+    if copyCacheVehicle then 
         self.clearCacheBtn:setVisible(true)
         self.pasteButton:setVisible(true)
         self.copyButton:setVisible(false)
-        local copyCacheVehicle = CpBaseHud.copyPasteCache.siloLoaderVehicle or CpBaseHud.copyPasteCache.combineUnloaderVehicle
         local fieldNum = CpFieldUtil.getFieldNumUnderVehicle(copyCacheVehicle)
         local text = CpUtil.getName(copyCacheVehicle)
         if fieldNum then 
