@@ -77,10 +77,10 @@
                 <Value name="MANUAL_CHOPPER_SIDE_BEHIND">2</Value>
             </Values>
             <Texts>
-                <Text>manualChopperSide_auto</Text>
-                <Text>manualChopperSide_left</Text>
-                <Text>manualChopperSide_right</Text>
-                <Text>manualChopperSide_behind</Text>
+                <Text>auto</Text>
+                <Text>left</Text>
+                <Text>right</Text>
+                <Text>behind</Text>
             </Texts>
         </Setting>
 		<!--Combine Offset X-->

@@ -759,6 +759,30 @@
 			<Text language="de"><![CDATA[Aktiv]]></Text>
 			<Text language="en"><![CDATA[Active]]></Text>
 		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_title">
+			<Text language="de"><![CDATA[Manueller Häcksler: Abfahrerseite]]></Text>
+			<Text language="en"><![CDATA[Manual forage harvester: unloader position]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_tooltip">
+			<Text language="de"><![CDATA[Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter.]]></Text>
+			<Text language="en"><![CDATA[Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind.]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_auto">
+			<Text language="de"><![CDATA[Automatisch]]></Text>
+			<Text language="en"><![CDATA[Automatic]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_left">
+			<Text language="de"><![CDATA[Links]]></Text>
+			<Text language="en"><![CDATA[Left]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_right">
+			<Text language="de"><![CDATA[Rechts]]></Text>
+			<Text language="en"><![CDATA[Right]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_behind">
+			<Text language="de"><![CDATA[Dahinter]]></Text>
+			<Text language="en"><![CDATA[Behind]]></Text>
+		</Translation>
 	</Category>
 	<Category name="Vehicle bunker silo settings">
 		<Translation name="CP_vehicle_setting_subTitle_bunkerSilo">
@@ -1883,6 +1907,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 		<Translation name="CP_infoTexts_errorTooFarFromField">
 			<Text language="de"><![CDATA[Fahrzeug ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Vehicle is too far away from the field.]]></Text>
+		</Translation>
+		<Translation name="CP_infoTexts_manualChopperWaiting">
+			<Text language="de"><![CDATA[Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung]]></Text>
+			<Text language="en"><![CDATA[Manual unloader: waiting for clear ground or alignment]]></Text>
 		</Translation>
 	</Category>
 	<Category name="Custom field manager">	
@@ -3304,13 +3332,4 @@ TPS extension
 		</Translation>
 		-->
 	</Category>
-    <Category name="manualChopper">
-        <Translation name="CP_vehicle_setting_manualChopperSide_title"><Text language="de">Manueller Häcksler: Abfahrerseite</Text><Text language="en">Manual forage harvester: unloader position</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_tooltip"><Text language="de">Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter.</Text><Text language="en">Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind.</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_auto"><Text language="de">Automatisch</Text><Text language="en">Automatic</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_left"><Text language="de">Links</Text><Text language="en">Left</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_right"><Text language="de">Rechts</Text><Text language="en">Right</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_behind"><Text language="de">Dahinter</Text><Text language="en">Behind</Text></Translation>
-        <Translation name="CP_infoTexts_manualChopperWaiting"><Text language="de">Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung</Text><Text language="en">Manual unloader: waiting for clear ground or alignment</Text></Translation>
-    </Category>
 </Translations>
