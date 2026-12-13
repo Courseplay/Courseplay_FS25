@@ -234,6 +234,16 @@ function AIDriveStrategyCombineCourse:hold(periodMs)
     self.temporaryHold:set(true, math.min(math.max(0, periodMs), 30000))
 end
 
+--- The normal pipe handler runs only after startup readiness. A folded forage
+--- spout can itself keep preparation pending, so request opening in that phase.
+--- Finite-bunker harvesters and pipes without auto aim retain their normal flow.
+function AIDriveStrategyCombineCourse:prepareAIWorkStart()
+    if self.vehicle.isServer and self:isChopper() and self.pipeController and
+        self.pipeController:isAutoAimPipe() then
+        self.pipeController:openPipe()
+    end
+end
+
 function AIDriveStrategyCombineCourse:getDriveData(dt, vX, vY, vZ)
     if not self:updateAIWorkStart() then
         return self:getAIWorkStartDriveData()

@@ -217,6 +217,11 @@ function AIDriveStrategyCourse:updateAIWorkStart()
         startup.phase = "WAIT"
         startup.retryAt = g_time + 500
     else
+        -- Some workers need a work-specific action before preparation can finish.
+        -- Run only after PrepareForWork and the pipe-measurement guards above.
+        if self.prepareAIWorkStart then
+            self:prepareAIWorkStart()
+        end
         local preparingImplement
         for _, implement in pairs(self.vehicle:getChildVehicles()) do
             if implement.getIsAIPreparingToDrive and implement:getIsAIPreparingToDrive() then
