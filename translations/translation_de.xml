@@ -230,6 +230,12 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Gerät wartet auf dem Feld, um aufgefüllt zu werden."/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Warten"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Aktiv"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manueller Häcksler: Abfahrerseite"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatisch"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Links"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
@@ -528,6 +534,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_errorPalletsAreFull" text="Paletten sind voll"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Keine Paletten"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Fahrzeug ist zu weit vom Feld entfernt."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1093,15 +1100,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Kursmanager öffnen"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Abfahrer für manuell gefahrenen Ernter umschalten"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Menu öffnen"/>
-    <!---->
-    <!--manualChopper-->
-    <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manueller Häcksler: Abfahrerseite"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatisch"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Links"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
   </texts>
 </l10n>

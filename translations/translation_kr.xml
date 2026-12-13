@@ -230,6 +230,12 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="현장에서 장비를 보충합니다."/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="대기 중"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="활성화"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
@@ -527,6 +533,7 @@
     <text name="CP_infoTexts_errorPalletsAreFull" text="팔레트가 가득 찼습니다."/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="사용할 팔레트가 없습니다."/>
     <text name="CP_infoTexts_errorTooFarFromField" text="차량이 필드에서 너무 멀리 떨어져 있습니다."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1166,15 +1173,5 @@ HUD의 '목표 아이콘'을 사용하여 AI 지도에서 적재 및 하역 위�
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: 경로 관리자 열기"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: 메뉴 열기"/>
-    <!---->
-    <!--manualChopper-->
-    <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
   </texts>
 </l10n>

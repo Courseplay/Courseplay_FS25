@@ -230,6 +230,12 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Relleno de herramienta en el campo"/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Esperando"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Activo"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
@@ -528,6 +534,7 @@ El curso se guarda automáticamente al cerrar el editor y anula el curso selecci
     <text name="CP_infoTexts_errorPalletsAreFull" text="Los palets están llenos"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Sin palets"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="El vehículo está demasiado lejos del campo."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1103,15 +1110,5 @@ Ahora su selección debería verse similar a la imagen.
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Abre Administrador de Curso"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Abrir menú"/>
-    <!---->
-    <!--manualChopper-->
-    <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
   </texts>
 </l10n>

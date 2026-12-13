@@ -230,6 +230,12 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="在田地重新填充工具"/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="等待"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="激活"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
@@ -528,6 +534,7 @@
     <text name="CP_infoTexts_errorPalletsAreFull" text="托盘满"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="托盘空"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="车辆离田地过远."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1048,15 +1055,5 @@ hud还显示助手工作时堆或思洛存储器的剩余填充水平。
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: 打开任务管理"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: 打开游戏内菜单"/>
-    <!---->
-    <!--manualChopper-->
-    <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
   </texts>
 </l10n>
