@@ -57,6 +57,9 @@ function PumpsAndHosesController:canControlSupplier(source)
     return not source.isDeleted and not root.isDeleted and access and self.vehicle.getOwnerFarmId and
         access:canFarmAccess(self.vehicle:getOwnerFarmId(),source) and
         access:canFarmAccess(self.vehicle:getOwnerFarmId(),root) and
+        -- isEntered is local to the controlling player; isControlled also
+        -- protects vehicles occupied by remote players on a dedicated server.
+        not (root.getIsControlled and root:getIsControlled()) and
         not (root.getIsEntered and root:getIsEntered()) and
         not (root.getIsAIActive and root:getIsAIActive())
 end
@@ -123,7 +126,8 @@ function PumpsAndHosesController:updateSuppliers()
             not access:canFarmAccess(self.vehicle:getOwnerFarmId(),source) or
             not access:canFarmAccess(self.vehicle:getOwnerFarmId(),root) then
             self:logSupplierState(source,state,'farm access denied; no commands')
-        elseif (root.getIsEntered and root:getIsEntered()) or (root.getIsAIActive and root:getIsAIActive()) then
+        elseif (root.getIsControlled and root:getIsControlled()) or
+            (root.getIsEntered and root:getIsEntered()) or (root.getIsAIActive and root:getIsAIActive()) then
             self:logSupplierState(source,state,'supplier under player/AI control; no commands')
         else
             local motor = source.startMotor and source.getIsMotorStarted and source or root
