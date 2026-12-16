@@ -26,6 +26,7 @@ GraphPathfinder.GraphEdge.BIDIRECTIONAL = 2
 function GraphPathfinder.GraphEdge:init(direction, vertices)
     Polyline.init(self, vertices)
     self.direction = direction
+    for i,v in ipairs(vertices or {}) do self[i].streetNodeId=v.streetNodeId end
 end
 
 -- allow to inherit clone
@@ -36,6 +37,12 @@ end
 function GraphPathfinder.GraphEdge:clone()
     local clone = Polyline.clone(self)
     clone.direction = self.direction
+    -- Optional street topology metadata. Ordinary graph users remain purely
+    -- geometric; the street adapter must preserve IDs across graph copies.
+    clone.streetSegmentId = self.streetSegmentId
+    if self.streetSegmentId then
+        for i,v in ipairs(self) do clone[i].streetNodeId=v.streetNodeId end
+    end
     return clone
 end
 
@@ -204,6 +211,10 @@ function GraphPathfinder:start(start, goal, turnRadius, ...)
         end
     end
     local graphEntry, graphExit = self:createGraphEntryAndExit(start, goal)
+    if not graphEntry or not graphExit then
+        self.goalNodeInvalid = true
+        return self:finishRun(true, nil)
+    end
     local distance = (graphExit - graphEntry):length()
     if distance <= self.range then
         -- if the distance between the entry and exit is less than the range, we can just return the entry as the exit
@@ -246,8 +257,10 @@ function GraphPathfinder:createGraphEntryAndExit(start, goal)
             self.logger:debug('Graph entry/exit found and split at vertex %d, x: %.1f y: %.1f',
                     closestVertex.ix, closestVertex.x, closestVertex.y)
             local newEdge = GraphPathfinder.GraphEdge(edge:getDirection())
+            newEdge.streetSegmentId = edge.streetSegmentId
             for j = closestVertex.ix, #edge do
                 newEdge:append(edge[j])
+                newEdge[#newEdge].streetNodeId=edge[j].streetNodeId
             end
             newEdge:calculateProperties()
             table.insert(self.graph, newEdge)
@@ -262,6 +275,7 @@ function GraphPathfinder:createGraphEntryAndExit(start, goal)
         local closestEdges = {}
 
         local function addToClosestEdge(edge, vertex, d)
+            if self.entryExitFilter and not self.entryExitFilter(vertex,isEntry) then return end
             -- only add the edge if the vertex can be used as an entry/exit point
             if edge:isBidirectional() or
                     (isEntry and vertex.ix == 1) or
@@ -288,6 +302,8 @@ function GraphPathfinder:createGraphEntryAndExit(start, goal)
     end
 
     local entryEdges, exitEdges = findClosestEdges(start, true), findClosestEdges(goal, false)
+    -- A filtered/empty street graph may have no allowed entry or exit.
+    if #entryEdges==0 or #exitEdges==0 then return nil,nil end
     -- only use the edge if it is close enough to the closest
     local maxDistance = entryEdges[1].d + self.range
     for i = 1, math.min(#entryEdges, 2) do
