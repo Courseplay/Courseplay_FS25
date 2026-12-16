@@ -3418,4 +3418,116 @@ TPS extension
             <Text language="en"><![CDATA[Default area]]></Text>
         </Translation>
     </Category>
+    <Category name="Street driving prototype">
+        <Translation name="CP_street_job">
+            <Text language="de"><![CDATA[CP: Straßenfahrt (Test)]]></Text>
+            <Text language="en"><![CDATA[CP: Street driving (test)]]></Text>
+        </Translation>
+        <Translation name="CP_street_editor">
+            <Text language="de"><![CDATA[Wegenetz bearbeiten]]></Text>
+            <Text language="en"><![CDATA[Edit road network]]></Text>
+        </Translation>
+        <Translation name="CP_street_subTitle_route">
+            <Text language="de"><![CDATA[Straßenfahrt]]></Text>
+            <Text language="en"><![CDATA[Street driving]]></Text>
+        </Translation>
+        <Translation name="CP_street_noTarget">
+            <Text language="de"><![CDATA[Kein Zielpunkt ausgewählt]]></Text>
+            <Text language="en"><![CDATA[No destination selected]]></Text>
+        </Translation>
+        <Translation name="CP_street_nearStart">
+            <Text language="de"><![CDATA[Zum Start höchstens 6 m neben einen Netzpunkt fahren.]]></Text>
+            <Text language="en"><![CDATA[Start within 6 m of a network point.]]></Text>
+        </Translation>
+        <Translation name="CP_street_alignment">
+            <Text language="de"><![CDATA[Fahrzeug in Richtung des ersten Streckenabschnitts ausrichten.]]></Text>
+            <Text language="en"><![CDATA[Align the vehicle with the first route section.]]></Text>
+        </Translation>
+        <Translation name="CP_street_noRoute">
+            <Text language="de"><![CDATA[Keine befahrbare Verbindung zum Ziel gefunden.]]></Text>
+            <Text language="en"><![CDATA[No connected route to the destination found.]]></Text>
+        </Translation>
+        <Translation name="CP_street_singleplayer">
+            <Text language="de"><![CDATA[Dieser Straßen-Prototyp ist nur im Singleplayer verfügbar.]]></Text>
+            <Text language="en"><![CDATA[This street prototype is available in singleplayer only.]]></Text>
+        </Translation>
+        <Translation name="CP_street_click">
+            <Text language="de"><![CDATA[Punkt setzen / auswählen / ziehen]]></Text>
+            <Text language="en"><![CDATA[Place / select / drag point]]></Text>
+        </Translation>
+        <Translation name="CP_street_break">
+            <Text language="de"><![CDATA[Auswahl / Strecke beenden]]></Text>
+            <Text language="en"><![CDATA[Clear selection / end section]]></Text>
+        </Translation>
+        <Translation name="CP_street_nodes">
+            <Text language="de"><![CDATA[Punkte]]></Text>
+            <Text language="en"><![CDATA[points]]></Text>
+        </Translation>
+        <Translation name="CP_street_apply">
+            <Text language="de"><![CDATA[Wegenetz übernehmen]]></Text>
+            <Text language="en"><![CDATA[Apply road network]]></Text>
+        </Translation>
+        <Translation name="CP_street_invalid">
+            <Text language="de"><![CDATA[Netz ungültig, geändert oder Straßenfahrer aktiv.]]></Text>
+            <Text language="en"><![CDATA[Network invalid, changed or a street driver is active.]]></Text>
+        </Translation>
+        <Translation name="CP_street_editorHint">
+            <Text language="de"><![CDATA[E: Werkzeug wechseln · Q/Rechtsklick: neue Strecke · Änderungen erst mit Übernehmen anwenden]]></Text>
+            <Text language="en"><![CDATA[E: change tool · Q/right click: new section · Apply to confirm changes]]></Text>
+        </Translation>
+        <Translation name="CP_street_tool_points">
+            <Text language="de"><![CDATA[Punkte setzen / bewegen]]></Text>
+            <Text language="en"><![CDATA[Place / move points]]></Text>
+        </Translation>
+        <Translation name="CP_street_tool_connect">
+            <Text language="de"><![CDATA[Punkte verbinden]]></Text>
+            <Text language="en"><![CDATA[Connect points]]></Text>
+        </Translation>
+        <Translation name="CP_street_tool_target">
+            <Text language="de"><![CDATA[Zielpunkt benennen]]></Text>
+            <Text language="en"><![CDATA[Name destination]]></Text>
+        </Translation>
+        <Translation name="CP_street_tool_delete">
+            <Text language="de"><![CDATA[Punkt löschen]]></Text>
+            <Text language="en"><![CDATA[Delete point]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_points">
+            <Text language="de"><![CDATA[Neue Punkte werden mit der Auswahl verbunden.]]></Text>
+            <Text language="en"><![CDATA[New points connect to the selected point.]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_connect">
+            <Text language="de"><![CDATA[Zwei vorhandene Punkte nacheinander anklicken.]]></Text>
+            <Text language="en"><![CDATA[Click two existing points in sequence.]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_target">
+            <Text language="de"><![CDATA[Punkt anklicken; leerer Name entfernt das Ziel.]]></Text>
+            <Text language="en"><![CDATA[Click a point; an empty name removes its destination.]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_delete">
+            <Text language="de"><![CDATA[Punkt mit Verbindungen und Ziel entfernen.]]></Text>
+            <Text language="en"><![CDATA[Remove a point, its connections and destination.]]></Text>
+        </Translation>
+        <Translation name="CP_street_targetName">
+            <Text language="de"><![CDATA[Name des Zielpunkts]]></Text>
+            <Text language="en"><![CDATA[Destination name]]></Text>
+        </Translation>
+        <Translation name="CP_street_testHint">
+            <Text language="de"><![CDATA[SP-Prototyp · maximal 15 km/h]]></Text>
+            <Text language="en"><![CDATA[SP prototype · maximum 15 km/h]]></Text>
+        </Translation>
+        <Translation name="CP_street_target_title">
+            <Text language="de"><![CDATA[Zielpunkt]]></Text>
+            <Text language="en"><![CDATA[Destination]]></Text>
+        </Translation>
+        <Translation name="CP_street_target_tooltip">
+            <Text language="de"><![CDATA[Benannten Zielpunkt auswählen. Start nahe am Wegenetz und in Fahrtrichtung.]]></Text>
+            <Text language="en"><![CDATA[Choose a named destination. Start near the network and aligned with the route.]]></Text>
+        </Translation>
+    </Category>
+    <Category name="Street driving startup">
+        <Translation name="CP_street_startFailed">
+            <Text language="de"><![CDATA[Straßenfahrt nicht startbar. Singleplayer, Ziel, Verbindung, Abstand und Ausrichtung prüfen.]]></Text>
+            <Text language="en"><![CDATA[Cannot start street driving. Check singleplayer mode, destination, connection, distance and alignment.]]></Text>
+        </Translation>
+    </Category>
 </Translations>

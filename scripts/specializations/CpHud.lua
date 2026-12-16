@@ -472,7 +472,7 @@ function CpHud:isUnloaderModeDisabled()
 end
 
 function CpHud:isStreetModeDisabled()
-    return false
+    return not self.getCanStartCpStreetWorker or not self:getCanStartCpStreetWorker()
 end
 
 function CpHud:cpIsHudFieldWorkJobSelected()

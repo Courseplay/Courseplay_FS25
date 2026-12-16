@@ -527,5 +527,6 @@ function CpAIJob.registerJob(aiJobTypeManager)
 	register(CpAIJobCombineUnloader)
 	register(CpAIJobSiloLoader)
 	register(CpAIJobBunkerSilo)
+    register(CpAIJobStreet)
 end
 

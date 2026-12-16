@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GUI onOpen="onOpen" onClose="onClose">
+    <Text profile="fs25_menuHeaderTitle" position="40px -30px" anchor="0 1" text="$l10n_CP_street_editor"/>
+    <Text profile="fs25_menuHeaderTitle" position="40px -75px" anchor="0 1" textSize="18px" id="statusText"/>
+    <Text profile="fs25_menuHeaderTitle" position="40px -110px" anchor="0 1" textSize="18px" text="$l10n_CP_street_editorHint"/>
+    <Button profile="buttonOK" position="40px 30px" text="$l10n_CP_street_apply" onClick="onConfirm"/>
+    <Button profile="buttonBack" position="300px 30px" text="$l10n_button_cancel" onClick="onClickBack"/>
+    <Button profile="buttonActivate" position="560px 30px" id="modeButton" onClick="onMode"/>
+    <Button profile="buttonActivate" position="900px 30px" id="breakButton" text="$l10n_CP_street_break" onClick="onBreak"/>
+</GUI>

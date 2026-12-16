@@ -99,6 +99,8 @@ end
 --- This function is called on loading a savegame.
 ---@param filename string
 function Courseplay:loadMap(filename)
+    g_cpStreetNetwork=CpStreetNetwork()
+    g_cpStreetNetwork:load(g_currentMission.missionInfo.savegameDirectory,g_currentMission.missionInfo.mapId)
 	CpAIJob.registerJob(g_currentMission.aiJobTypeManager)
 	self.globalSettings = CpGlobalSettings()
 	self:registerXmlSchema()
@@ -125,6 +127,8 @@ function Courseplay:loadMap(filename)
 end
 
 function Courseplay:deleteMap()
+    if CpStreetNetworkEditor.screen then CpStreetNetworkEditor.screen:delete() end
+    g_cpStreetNetwork=nil
 	if g_server == nil then
 		self:saveUserSettings()
 	end
@@ -177,6 +181,7 @@ function Courseplay.saveToXMLFile(missionInfo)
 		end
 		g_Courseplay:saveUserSettings()
 		g_assignedCoursesManager:saveAssignedCourses(saveGamePath)
+        if g_cpStreetNetwork then g_cpStreetNetwork:save(missionInfo.savegameDirectory,g_currentMission.missionInfo.mapId) end
 	end
 end
 FSCareerMissionInfo.saveToXMLFile = Utils.prependedFunction(FSCareerMissionInfo.saveToXMLFile, Courseplay.saveToXMLFile)
@@ -281,6 +286,7 @@ function Courseplay.register(typeManager)
 			CpAICombineUnloader.register(typeManager, typeName, typeEntry.specializations)
 			CpAISiloLoaderWorker.register(typeManager, typeName, typeEntry.specializations)
 			CpAIBunkerSiloWorker.register(typeManager, typeName, typeEntry.specializations)
+            CpAIStreetWorker.register(typeManager,typeName,typeEntry.specializations)
 			-- TODO 25 CpGamePadHud.register(typeManager, typeName,typeEntry.specializations)
 			CpHud.register(typeManager, typeName, typeEntry.specializations)
 			CpInfoTexts.register(typeManager, typeName, typeEntry.specializations)

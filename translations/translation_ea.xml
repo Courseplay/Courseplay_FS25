@@ -703,5 +703,38 @@
     <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
+    <!---->
+    <!--Street driving prototype-->
+    <!---->
+    <text name="CP_street_job" text="CP: Street driving (test)"/>
+    <text name="CP_street_editor" text="Edit road network"/>
+    <text name="CP_street_subTitle_route" text="Street driving"/>
+    <text name="CP_street_noTarget" text="No destination selected"/>
+    <text name="CP_street_nearStart" text="Start within 6 m of a network point."/>
+    <text name="CP_street_alignment" text="Align the vehicle with the first route section."/>
+    <text name="CP_street_noRoute" text="No connected route to the destination found."/>
+    <text name="CP_street_singleplayer" text="This street prototype is available in singleplayer only."/>
+    <text name="CP_street_click" text="Place / select / drag point"/>
+    <text name="CP_street_break" text="Clear selection / end section"/>
+    <text name="CP_street_nodes" text="points"/>
+    <text name="CP_street_apply" text="Apply road network"/>
+    <text name="CP_street_invalid" text="Network invalid, changed or a street driver is active."/>
+    <text name="CP_street_editorHint" text="E: change tool · Q/right click: new section · Apply to confirm changes"/>
+    <text name="CP_street_tool_points" text="Place / move points"/>
+    <text name="CP_street_tool_connect" text="Connect points"/>
+    <text name="CP_street_tool_target" text="Name destination"/>
+    <text name="CP_street_tool_delete" text="Delete point"/>
+    <text name="CP_street_hint_points" text="New points connect to the selected point."/>
+    <text name="CP_street_hint_connect" text="Click two existing points in sequence."/>
+    <text name="CP_street_hint_target" text="Click a point; an empty name removes its destination."/>
+    <text name="CP_street_hint_delete" text="Remove a point, its connections and destination."/>
+    <text name="CP_street_targetName" text="Destination name"/>
+    <text name="CP_street_testHint" text="SP prototype · maximum 15 km/h"/>
+    <text name="CP_street_target_title" text="Destination"/>
+    <text name="CP_street_target_tooltip" text="Choose a named destination. Start near the network and aligned with the route."/>
+    <!---->
+    <!--Street driving startup-->
+    <!---->
+    <text name="CP_street_startFailed" text="Cannot start street driving. Check singleplayer mode, destination, connection, distance and alignment."/>
   </texts>
 </l10n>

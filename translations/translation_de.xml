@@ -1124,5 +1124,38 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
+    <!---->
+    <!--Street driving prototype-->
+    <!---->
+    <text name="CP_street_job" text="CP: Straßenfahrt (Test)"/>
+    <text name="CP_street_editor" text="Wegenetz bearbeiten"/>
+    <text name="CP_street_subTitle_route" text="Straßenfahrt"/>
+    <text name="CP_street_noTarget" text="Kein Zielpunkt ausgewählt"/>
+    <text name="CP_street_nearStart" text="Zum Start höchstens 6 m neben einen Netzpunkt fahren."/>
+    <text name="CP_street_alignment" text="Fahrzeug in Richtung des ersten Streckenabschnitts ausrichten."/>
+    <text name="CP_street_noRoute" text="Keine befahrbare Verbindung zum Ziel gefunden."/>
+    <text name="CP_street_singleplayer" text="Dieser Straßen-Prototyp ist nur im Singleplayer verfügbar."/>
+    <text name="CP_street_click" text="Punkt setzen / auswählen / ziehen"/>
+    <text name="CP_street_break" text="Auswahl / Strecke beenden"/>
+    <text name="CP_street_nodes" text="Punkte"/>
+    <text name="CP_street_apply" text="Wegenetz übernehmen"/>
+    <text name="CP_street_invalid" text="Netz ungültig, geändert oder Straßenfahrer aktiv."/>
+    <text name="CP_street_editorHint" text="E: Werkzeug wechseln · Q/Rechtsklick: neue Strecke · Änderungen erst mit Übernehmen anwenden"/>
+    <text name="CP_street_tool_points" text="Punkte setzen / bewegen"/>
+    <text name="CP_street_tool_connect" text="Punkte verbinden"/>
+    <text name="CP_street_tool_target" text="Zielpunkt benennen"/>
+    <text name="CP_street_tool_delete" text="Punkt löschen"/>
+    <text name="CP_street_hint_points" text="Neue Punkte werden mit der Auswahl verbunden."/>
+    <text name="CP_street_hint_connect" text="Zwei vorhandene Punkte nacheinander anklicken."/>
+    <text name="CP_street_hint_target" text="Punkt anklicken; leerer Name entfernt das Ziel."/>
+    <text name="CP_street_hint_delete" text="Punkt mit Verbindungen und Ziel entfernen."/>
+    <text name="CP_street_targetName" text="Name des Zielpunkts"/>
+    <text name="CP_street_testHint" text="SP-Prototyp · maximal 15 km/h"/>
+    <text name="CP_street_target_title" text="Zielpunkt"/>
+    <text name="CP_street_target_tooltip" text="Benannten Zielpunkt auswählen. Start nahe am Wegenetz und in Fahrtrichtung."/>
+    <!---->
+    <!--Street driving startup-->
+    <!---->
+    <text name="CP_street_startFailed" text="Straßenfahrt nicht startbar. Singleplayer, Ziel, Verbindung, Abstand und Ausrichtung prüfen."/>
   </texts>
 </l10n>
