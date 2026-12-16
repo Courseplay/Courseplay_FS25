@@ -58,7 +58,7 @@ end
 ---@param vehicle table
 ---@param status CpStatus
 function CpBunkerSiloWorkerHudPageElement:updateContent(vehicle, status)
-    self.areaEditorBtn:setDisabled(CpSiloAreaEditor.getSilo(vehicle)==nil)
+    self.areaEditorBtn:setDisabled(vehicle:getIsCpActive())
    
 	local driveDirection = vehicle:getCpBunkerSiloWorkerJobParameters().drivingForwardsIntoSilo
     self.driveDirectionBtn:setTextDetails(driveDirection:getTitle(), driveDirection:getString())

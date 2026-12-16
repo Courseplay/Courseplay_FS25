@@ -1087,6 +1087,7 @@ Now your selection should look similar to the image.
     <!---->
     <!--Silo area editor-->
     <!---->
+    <text name="CP_siloAreaEditor_pickSilo" text="Click inside the desired silo to select it."/>
     <text name="CP_siloAreaEditor_title" text="Edit silo detection area"/>
     <text name="CP_siloAreaEditor_primary" text="Place / drag point"/>
     <text name="CP_siloAreaEditor_remove" text="Remove point"/>

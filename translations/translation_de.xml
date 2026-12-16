@@ -1108,6 +1108,7 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <!---->
     <!--Silo area editor-->
     <!---->
+    <text name="CP_siloAreaEditor_pickSilo" text="Zum Auswählen in die Fläche des gewünschten Silos klicken."/>
     <text name="CP_siloAreaEditor_title" text="Silo-Erkennungsbereich bearbeiten"/>
     <text name="CP_siloAreaEditor_primary" text="Punkt setzen / ziehen"/>
     <text name="CP_siloAreaEditor_remove" text="Punkt entfernen"/>

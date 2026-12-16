@@ -3353,6 +3353,10 @@ TPS extension
 		-->
 	</Category>
     <Category name="Silo area editor">
+        <Translation name="CP_siloAreaEditor_pickSilo">
+            <Text language="de"><![CDATA[Zum Auswählen in die Fläche des gewünschten Silos klicken.]]></Text>
+            <Text language="en"><![CDATA[Click inside the desired silo to select it.]]></Text>
+        </Translation>
         <Translation name="CP_siloAreaEditor_title">
             <Text language="de"><![CDATA[Silo-Erkennungsbereich bearbeiten]]></Text>
             <Text language="en"><![CDATA[Edit silo detection area]]></Text>

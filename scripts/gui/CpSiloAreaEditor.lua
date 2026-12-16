@@ -25,13 +25,15 @@ function CpSiloAreaEditor.getSilo(vehicle)
 end
 
 function CpSiloAreaEditor.openForVehicle(vehicle)
+    if not vehicle or vehicle.isDeleted or vehicle:getIsCpActive() or g_gui:getIsGuiVisible() then return end
     local silo=CpSiloAreaEditor.getSilo(vehicle)
-    if not silo or g_gui:getIsGuiVisible() then return end
     if not CpSiloAreaEditor.screen then
         CpSiloAreaEditor.screen=CpSiloAreaEditor.new()
         g_gui:loadGui(Courseplay.BASE_DIRECTORY..'config/gui/SiloAreaEditor.xml','CpSiloAreaEditor',CpSiloAreaEditor.screen)
     end
-    CpSiloAreaEditor.screen.model=SiloAreaEditorModel(silo)
+    CpSiloAreaEditor.screen.model=silo and SiloAreaEditorModel(silo) or nil
+    local x,_,z=getWorldTranslation(vehicle.rootNode)
+    CpSiloAreaEditor.screen.startPosition={x=x,z=z}
     g_gui:showGui('CpSiloAreaEditor')
 end
 
@@ -41,7 +43,9 @@ function CpSiloAreaEditor:onOpen()
     self.camera:setTerrainRootNode(g_currentMission.terrainRootNode)
     self.camera:setEdgeScrollingOffset(0,0.12,1,0.9)
     self.camera:activate()
-    local x,z=self.model.silo:getCenter()
+    local x,z
+    if self.model then x,z=self.model.silo:getCenter()
+    else x,z=self.startPosition.x,self.startPosition.z end
     self.camera:setCameraPosition(x,z)
     self.cursor:activate()
     self.cursor:setShape(GuiTopDownCursor.SHAPES.CIRCLE)
@@ -77,6 +81,10 @@ function CpSiloAreaEditor:delete()
 end
 
 function CpSiloAreaEditor:updateStatus()
+    if not self.model then
+        self.statusText:setText(g_i18n:getText('CP_siloAreaEditor_pickSilo'))
+        return
+    end
     local side=g_i18n:getText(self.model.side=='front' and 'CP_siloAreaEditor_front' or 'CP_siloAreaEditor_back')
     local status=g_i18n:getText(self.model:isValid() and 'CP_siloAreaEditor_draft' or 'CP_siloAreaEditor_invalid')
     self.statusText:setText(string.format('%s (%d/32) — %s',side,#self.model:getPoints(),status))
@@ -84,9 +92,17 @@ end
 
 function CpSiloAreaEditor:onPrimary(_,value)
     if value==0 then self.dragIndex=nil;self.primaryValue=0;return end
-    if self.inMenu or not self.model then self.primaryValue=value;return end
+    if self.inMenu then self.primaryValue=value;return end
     local x,_,z=self.cursor:getPosition()
     if x==nil or z==nil then return end
+    if not self.model then
+        if self.primaryValue~=1 then
+            local _,silo=g_bunkerSiloManager:getBunkerSiloAtPosition(x,z)
+            if silo then self.model=SiloAreaEditorModel(silo);self:updateStatus() end
+        end
+        self.primaryValue=1
+        return
+    end
     if self.primaryValue~=1 then
         self.dragIndex=self.model:nearest(x,z)
         if not self.dragIndex then self.model:add(x,z) end
@@ -104,12 +120,20 @@ function CpSiloAreaEditor:onRemove()
 end
 
 function CpSiloAreaEditor:onSide()
+    if not self.model then return end
     self.model.side=self.model.side=='front' and 'back' or 'front'
     self.dragIndex=nil;self:updateStatus()
 end
-function CpSiloAreaEditor:onClear() self.model.areas[self.model.side]={};self.dragIndex=nil;self:updateStatus() end
-function CpSiloAreaEditor:onReset() self.model:reset();self.dragIndex=nil;self:updateStatus() end
+function CpSiloAreaEditor:onClear()
+    if not self.model then return end
+    self.model.areas[self.model.side]={};self.dragIndex=nil;self:updateStatus()
+end
+function CpSiloAreaEditor:onReset()
+    if not self.model then return end
+    self.model:reset();self.dragIndex=nil;self:updateStatus()
+end
 function CpSiloAreaEditor:onConfirm()
+    if not self.model then return end
     if self.model:confirm() then g_gui:showGui('') else self:updateStatus() end
 end
 function CpSiloAreaEditor:onClickBack() g_gui:showGui('');return true end
@@ -142,6 +166,7 @@ function CpSiloAreaEditor:draw()
     CpSiloAreaEditor:superClass().draw(self)
     g_currentMission.hud:drawInputHelp(0.02,0.14)
     self.cursor:draw()
+    if not self.model then return end
     for side,points in pairs(self.model.areas) do
         local selected=side==self.model.side
         local r,g,b=0.4,0.4,0.4
