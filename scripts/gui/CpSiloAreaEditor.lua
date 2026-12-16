@@ -1,5 +1,5 @@
 --- First-stage local 3D editor. Drafts belong to the silo wrapper, never a vehicle.
-CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText'}}
+CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText', TOGGLE='toggleAreaButton', RESET='resetAreaButton'}}
 local CpSiloAreaEditor_mt=Class(CpSiloAreaEditor,ScreenElement)
 
 function CpSiloAreaEditor.new()
@@ -40,6 +40,9 @@ end
 function CpSiloAreaEditor:onOpen()
     CpSiloAreaEditor:superClass().onOpen(self)
     self:toggleCustomInputContext(true,self.CONTEXT)
+    -- MENU_EXTRA_2 shares C with the native construction camera. Override the
+    -- profile after loading so both the shortcut and its glyph use menu Q.
+    self.resetAreaButton:setInputAction('MENU_PAGE_PREV')
     self.camera:setTerrainRootNode(g_currentMission.terrainRootNode)
     self.camera:setEdgeScrollingOffset(0,0.12,1,0.9)
     self.camera:activate()
@@ -81,12 +84,16 @@ function CpSiloAreaEditor:delete()
 end
 
 function CpSiloAreaEditor:updateStatus()
+    local enabled=self.model and self.model.enabled[self.model.side]
+    self.toggleAreaButton:setText(g_i18n:getText(enabled and 'CP_siloAreaEditor_disable' or 'CP_siloAreaEditor_enable'))
+    self.toggleAreaButton:setDisabled(self.model==nil)
     if not self.model then
         self.statusText:setText(g_i18n:getText('CP_siloAreaEditor_pickSilo'))
         return
     end
     local side=g_i18n:getText(self.model.side=='front' and 'CP_siloAreaEditor_front' or 'CP_siloAreaEditor_back')
     local status=g_i18n:getText(self.model:isValid() and 'CP_siloAreaEditor_draft' or 'CP_siloAreaEditor_invalid')
+    if not enabled then status=g_i18n:getText('CP_siloAreaEditor_disabled') end
     self.statusText:setText(string.format('%s (%d/32) — %s',side,#self.model:getPoints(),status))
 end
 
@@ -124,9 +131,10 @@ function CpSiloAreaEditor:onSide()
     self.model.side=self.model.side=='front' and 'back' or 'front'
     self.dragIndex=nil;self:updateStatus()
 end
-function CpSiloAreaEditor:onClear()
+function CpSiloAreaEditor:onToggleArea()
     if not self.model then return end
-    self.model.areas[self.model.side]={};self.dragIndex=nil;self:updateStatus()
+    self.model.enabled[self.model.side]=not self.model.enabled[self.model.side]
+    self.dragIndex=nil;self:updateStatus()
 end
 function CpSiloAreaEditor:onReset()
     if not self.model then return end
@@ -173,10 +181,16 @@ function CpSiloAreaEditor:draw()
     g_currentMission.hud:drawInputHelp(0.02,0.14)
     self.cursor:draw()
     if not self.model then return end
+    local hover
+    if not self.inMenu then
+        local x,_,z=self.cursor:getPosition()
+        if x and z then hover=self.model:nearest(x,z) end
+    end
     for side,points in pairs(self.model.areas) do
         local selected=side==self.model.side
         local r,g,b=0.4,0.4,0.4
-        if selected then
+        local enabled=self.model.enabled[side]
+        if selected and enabled then
             if SiloAreaEditorModel.valid(points) then r,g,b=1,0.8,0 else r,g,b=1,0.1,0.1 end
         end
         for i,p in ipairs(points) do
@@ -184,7 +198,21 @@ function CpSiloAreaEditor:draw()
             local py=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+0.15
             local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.15
             DebugUtil.drawDebugLine(p.x,py,p.z,q.x,qy,q.z,r,g,b)
-            if selected then DebugUtil.drawDebugLine(p.x,py,p.z,p.x,py+1,p.z,r,g,b) end
+            if selected and enabled then
+                local highlighted=i==self.dragIndex or i==hover
+                local hr,hg,hb=r,g,b
+                local size=0.5
+                if highlighted then hr,hg,hb=0,1,1;size=0.8 end
+                -- Ground diamond plus a raised cross make each drag handle
+                -- visible from above and from a low camera angle.
+                DebugUtil.drawDebugLine(p.x-size,py,p.z,p.x,py,p.z+size,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x,py,p.z+size,p.x+size,py,p.z,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x+size,py,p.z,p.x,py,p.z-size,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x,py,p.z-size,p.x-size,py,p.z,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x,py,p.z,p.x,py+1.5,p.z,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x-size,py+1.5,p.z,p.x+size,py+1.5,p.z,hr,hg,hb)
+                DebugUtil.drawDebugLine(p.x,py+1.5,p.z-size,p.x,py+1.5,p.z+size,hr,hg,hb)
+            end
         end
     end
 end

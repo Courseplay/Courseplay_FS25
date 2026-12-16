@@ -17,12 +17,18 @@ function SiloAreaEditorModel:init(silo)
         front=self.copy(draft.front or silo:getFrontArea()),
         back=self.copy(draft.back or silo:getBackArea())
     }
+    -- Old drafts used an empty polygon to disable a side. Keep that meaning.
+    self.enabled = {}
+    for side,points in pairs(self.areas) do
+        self.enabled[side] = #points > 0 and not (draft.enabled and draft.enabled[side] == false)
+    end
     self.side = 'front'
 end
 
 function SiloAreaEditorModel:getPoints() return self.areas[self.side] end
 
 function SiloAreaEditorModel:nearest(x,z)
+    if not self.enabled[self.side] then return nil end
     local index, distance = nil, 1
     for i,p in ipairs(self:getPoints()) do
         local d = (p.x-x)^2+(p.z-z)^2
@@ -32,6 +38,7 @@ function SiloAreaEditorModel:nearest(x,z)
 end
 
 function SiloAreaEditorModel:add(x,z)
+    if not self.enabled[self.side] then return false end
     local points=self:getPoints()
     if #points >= 32 then return false end
     -- Clicking near an edge inserts a point there; otherwise append a point
@@ -52,6 +59,7 @@ function SiloAreaEditorModel:add(x,z)
 end
 
 function SiloAreaEditorModel:reset()
+    self.enabled[self.side]=true
     self.areas[self.side]=self.copy(self.side=='front' and self.silo:getFrontArea() or self.silo:getBackArea())
 end
 
@@ -87,12 +95,20 @@ function SiloAreaEditorModel.valid(points)
 end
 
 function SiloAreaEditorModel:isValid()
-    return (#self.areas.front>0 or #self.areas.back>0) and self.valid(self.areas.front) and self.valid(self.areas.back)
+    local hasArea=false
+    for side,points in pairs(self.areas) do
+        if self.enabled[side] then
+            if #points==0 or not self.valid(points) then return false end
+            hasArea=true
+        end
+    end
+    return hasArea
 end
 
 function SiloAreaEditorModel:confirm()
     if not self:isValid() then return false end
     -- Deliberately separate from getFrontArea/getBackArea and nearbyUnloaders.
-    self.silo.cpUnloaderAreaEditorDraft={front=self.copy(self.areas.front),back=self.copy(self.areas.back)}
+    self.silo.cpUnloaderAreaEditorDraft={front=self.copy(self.areas.front),back=self.copy(self.areas.back),
+        enabled={front=self.enabled.front,back=self.enabled.back}}
     return true
 end

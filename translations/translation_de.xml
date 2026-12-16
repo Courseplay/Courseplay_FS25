@@ -1118,7 +1118,9 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_invalid" text="Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen"/>
     <text name="CP_siloAreaEditor_confirm" text="Entwurf übernehmen"/>
     <text name="CP_siloAreaEditor_side" text="Vorder-/Rückseite"/>
-    <text name="CP_siloAreaEditor_clear" text="Fläche leeren"/>
+    <text name="CP_siloAreaEditor_disable" text="Fläche leeren"/>
+    <text name="CP_siloAreaEditor_enable" text="Fläche aktivieren"/>
+    <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
   </texts>
 </l10n>

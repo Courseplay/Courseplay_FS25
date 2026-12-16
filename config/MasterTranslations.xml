@@ -3393,9 +3393,17 @@ TPS extension
             <Text language="de"><![CDATA[Vorder-/Rückseite]]></Text>
             <Text language="en"><![CDATA[Front / back]]></Text>
         </Translation>
-        <Translation name="CP_siloAreaEditor_clear">
+        <Translation name="CP_siloAreaEditor_disable">
             <Text language="de"><![CDATA[Fläche leeren]]></Text>
-            <Text language="en"><![CDATA[Clear area]]></Text>
+            <Text language="en"><![CDATA[Disable area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_enable">
+            <Text language="de"><![CDATA[Fläche aktivieren]]></Text>
+            <Text language="en"><![CDATA[Enable area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_disabled">
+            <Text language="de"><![CDATA[Fläche deaktiviert – Punkte bleiben erhalten]]></Text>
+            <Text language="en"><![CDATA[Area disabled – points retained]]></Text>
         </Translation>
         <Translation name="CP_siloAreaEditor_reset">
             <Text language="de"><![CDATA[Standardfläche]]></Text>
