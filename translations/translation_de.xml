@@ -1145,8 +1145,8 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_street_tool_connect" text="Punkte verbinden"/>
     <text name="CP_street_tool_target" text="Zielpunkt benennen"/>
     <text name="CP_street_tool_delete" text="Punkt löschen"/>
-    <text name="CP_street_hint_points" text="Neue Punkte werden mit der Auswahl verbunden."/>
-    <text name="CP_street_hint_connect" text="Zwei vorhandene Punkte nacheinander anklicken."/>
+    <text name="CP_street_hint_points" text="Neue Punkte werden in Klickreihenfolge verbunden."/>
+    <text name="CP_street_hint_connect" text="Zwei Punkte anklicken: erster → zweiter."/>
     <text name="CP_street_hint_target" text="Punkt anklicken; leerer Name entfernt das Ziel."/>
     <text name="CP_street_hint_delete" text="Punkt mit Verbindungen und Ziel entfernen."/>
     <text name="CP_street_targetName" text="Name des Zielpunkts"/>
@@ -1157,5 +1157,16 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <!--Street driving startup-->
     <!---->
     <text name="CP_street_startFailed" text="Straßenfahrt nicht startbar. Singleplayer, Ziel, Verbindung, Abstand und Ausrichtung prüfen."/>
+    <!---->
+    <!--Street spline import and directions-->
+    <!---->
+    <text name="CP_street_tool_direction" text="Richtung ändern"/>
+    <text name="CP_street_hint_direction" text="Verbindung anklicken: Hinrichtung → Rückrichtung → beide. Grün: Einbahn, Blau: beide."/>
+    <text name="CP_street_tool_import" text="Map-Straßensplines importieren"/>
+    <text name="CP_street_hint_import" text="Linksklick importiert getrennte Einbahnstrecken. Kreuzungen anschließend manuell verbinden."/>
+    <text name="CP_street_importRepeated" text="Map-Splines wurden bereits importiert."/>
+    <text name="CP_street_importTooLarge" text="Import zu groß. Der bisherige Entwurf bleibt unverändert."/>
+    <text name="CP_street_importNone" text="Keine nutzbaren KI-Straßensplines gefunden."/>
+    <text name="CP_street_importResult" text="%d Splines / %d Punkte importiert, %d übersprungen. Erst Übernehmen bestätigt das Netz."/>
   </texts>
 </l10n>

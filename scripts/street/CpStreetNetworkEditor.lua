@@ -59,13 +59,13 @@ function CpStreetNetworkEditor:inputEvent(action,value,eventUsed)
     return CpStreetNetworkEditor:superClass().inputEvent(self,action,value,eventUsed)
 end
 function CpStreetNetworkEditor:updateStatus()
-    local modes={'points','connect','target','delete'}
+    local modes={'points','connect','target','delete','direction','import'}
     self.modeButton:setText(g_i18n:getText('CP_street_tool_'..modes[self.mode]))
     self.statusText:setText(string.format('%s | %d %s | %s',g_i18n:getText('CP_street_tool_'..modes[self.mode]),
         #self.draft:getIds(),g_i18n:getText('CP_street_nodes'),g_i18n:getText('CP_street_hint_'..modes[self.mode])))
 end
 function CpStreetNetworkEditor:onMode()
-    self.mode=self.mode%4+1;self:onBreak()
+    self.mode=self.mode%6+1;self:onBreak()
 end
 function CpStreetNetworkEditor:onBreak()
     self.selected=nil;self.dragIndex=nil;self.primaryValue=0
@@ -82,11 +82,11 @@ function CpStreetNetworkEditor:onPrimary(_,value)
         if id then self.dragIndex=id;self.selected=id
         else
             id=self.draft:add(x,z)
-            if id and self.selected then self.draft:connect(self.selected,id,true) end
+            if id and self.selected then self.draft:connect(self.selected,id,false) end
             self.selected=id
         end
     elseif self.mode==2 and id then
-        if self.selected then self.draft:connect(self.selected,id,true) end
+        if self.selected then self.draft:connect(self.selected,id,false) end
         self.selected=id
     elseif self.mode==3 and id then
         self.selected=id
@@ -94,7 +94,20 @@ function CpStreetNetworkEditor:onPrimary(_,value)
         TextInputDialog.show(function(_,name,confirmed)
             if confirmed and self.draft and self.draft.nodes[id] then self.draft:setTarget(id,name);self:updateStatus() end
         end,self,node.name or '',g_i18n:getText('CP_street_targetName'),g_i18n:getText('CP_street_targetName'),40,g_i18n:getText('button_ok'))
-    elseif self.mode==4 and id then self.draft:remove(id);self.selected=nil end
+    elseif self.mode==4 and id then self.draft:remove(id);self.selected=nil
+    elseif self.mode==5 then
+        local from,to=self.draft:nearestEdge(x,z,2)
+        if from then self.draft:cycleDirection(from,to) end
+    elseif self.mode==6 then
+        local aiSystem=g_currentMission.aiSystem
+        local splines=aiSystem and aiSystem.getRoadSplines and aiSystem:getRoadSplines()
+        local success,errorKey,stats=CpStreetSplineImporter.import(self.draft,splines)
+        self:updateStatus()
+        if success then
+            self.statusText:setText(string.format(g_i18n:getText('CP_street_importResult'),stats.splines,stats.points,stats.skipped))
+        else self.statusText:setText(g_i18n:getText(errorKey)) end
+        return
+    end
     self:updateStatus()
 end
 function CpStreetNetworkEditor:onConfirm()
@@ -120,22 +133,53 @@ function CpStreetNetworkEditor:mouseEvent(x,y,isDown,isUp,button,eventUsed)
     self.camera:mouseEvent(x,y,isDown,isUp,button);self.cursor:mouseEvent(x,y,isDown,isUp,button)
     return CpStreetNetworkEditor:superClass().mouseEvent(self,x,y,isDown,isUp,button,eventUsed)
 end
+--- Arrowheads follow exactly the same directed edges that routing uses.
+function CpStreetNetworkEditor:drawArrow(a,b,t,r,g,blue)
+    local dx,dz=b.x-a.x,b.z-a.z;local length=math.sqrt(dx*dx+dz*dz)
+    if length<0.5 then return end
+    dx,dz=dx/length,dz/length
+    local x,z=a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t
+    local y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,x,0,z)+0.25
+    local size=math.min(1,length*0.25)
+    DebugUtil.drawDebugLine(x,y,z,x-dx*size+dz*size*0.5,y,z-dz*size-dx*size*0.5,r,g,blue)
+    DebugUtil.drawDebugLine(x,y,z,x-dx*size-dz*size*0.5,y,z-dz*size+dx*size*0.5,r,g,blue)
+end
 function CpStreetNetworkEditor:draw()
     CpStreetNetworkEditor:superClass().draw(self)
     g_currentMission.hud:drawInputHelp(0.02,0.14);self.cursor:draw()
     if not self.draft then return end
+    local cx,cz=self.camera.cameraX,self.camera.cameraZ
+    if not cx then cx,_,cz=self.cursor:getPosition() end
+    cx,cz=cx or 0,cz or 0
     for id,n in pairs(self.draft.nodes) do
-        local y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,n.x,0,n.z)+0.2
+        -- A map import contains thousands of points. Keep handles/text local to
+        -- the camera; long connections are still drawn when either end is near.
+        local visible=(n.x-cx)^2+(n.z-cz)^2<250*250
+        local y
+        if visible then y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,n.x,0,n.z)+0.2 end
         for to in pairs(self.draft.edges[id]) do
             if to>id or not self.draft.edges[to][id] then
-                local q=self.draft.nodes[to];local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.2
-                DebugUtil.drawDebugLine(n.x,y,n.z,q.x,qy,q.z,0,0.8,1)
+                local q=self.draft.nodes[to]
+                if visible or (q.x-cx)^2+(q.z-cz)^2<250*250 then
+                    local py=y or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,n.x,0,n.z)+0.2
+                    local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.2
+                    local both=self.draft.edges[to][id]
+                    local r,g,b=0.1,1,0.2
+                    if both then r,g,b=0,0.8,1 end
+                    DebugUtil.drawDebugLine(n.x,py,n.z,q.x,qy,q.z,r,g,b)
+                    self:drawArrow(n,q,both and 0.7 or 0.6,r,g,b)
+                    if both then self:drawArrow(q,n,0.7,r,g,b) end
+                end
             end
         end
-        local r,g,b=1,0.8,0;if id==self.selected then r,g,b=0,1,1 end
-        DebugUtil.drawDebugLine(n.x-0.7,y,n.z,n.x+0.7,y,n.z,r,g,b)
-        DebugUtil.drawDebugLine(n.x,y,n.z-0.7,n.x,y,n.z+0.7,r,g,b)
-        DebugUtil.drawDebugLine(n.x,y,n.z,n.x,y+1.5,n.z,r,g,b)
-        Utils.renderTextAtWorldPosition(n.x,y+1.7,n.z,n.name or tostring(id),getCorrectTextSize(0.012),0)
+        if visible then
+            local r,g,b=1,0.8,0;if id==self.selected then r,g,b=0,1,1 end
+            DebugUtil.drawDebugLine(n.x-0.7,y,n.z,n.x+0.7,y,n.z,r,g,b)
+            DebugUtil.drawDebugLine(n.x,y,n.z-0.7,n.x,y,n.z+0.7,r,g,b)
+            if n.name or id==self.selected then
+                DebugUtil.drawDebugLine(n.x,y,n.z,n.x,y+1.5,n.z,r,g,b)
+                Utils.renderTextAtWorldPosition(n.x,y+1.7,n.z,n.name or tostring(id),getCorrectTextSize(0.012),0)
+            end
+        end
     end
 end

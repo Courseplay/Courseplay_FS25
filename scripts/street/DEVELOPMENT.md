@@ -8,18 +8,28 @@ This implementation is developed separately from the legacy StreetJob experiment
 - Singleplayer-only, explicitly selected street mode in the CP HUD.
 - 3D editor: place/move points, connect existing points, name destinations, delete points.
 - New points connect to the previous selection; Q/right click starts a disconnected section.
-- Editor-created connections are bidirectional. The data model supports directed edges.
+- New connections follow click order. Direction tool cycles forward, reverse and bidirectional edges; arrows display actual routing direction.
 - Stable point IDs, explicit graph routing and a separate temporary driving course.
 - Server-side route rebuilding, transport preparation, proximity braking and stopping at the destination.
 - Confirmed network saved in CourseplayStreetNetwork.xml in the savegame directory.
 - Version/map validation; incompatible files are not silently replaced during normal saves.
+
+## Spline import and direction extension
+
+Use E to select the import tool, then left-click the map. This appends to the
+local draft without deleting existing work. Apply confirms; Cancel discards.
+Import is remembered in the savegame to prevent duplicate imports. The model
+now allows 20,000 nodes, caches IDs, uses heap-based shortest paths and draws
+handles locally to the camera. Junction filtering is a heuristic, not a
+complete or guaranteed classification of every map intersection.
 
 ## Deliberate first-milestone limits
 
 - No multiplayer network editing/driving yet. Existing CP modes remain available in MP.
 - Begin within 6 m of a graph point, aligned with the first route section.
 - Maximum 15 km/h. Place several points around wide bends; no automatic junction smoothing yet.
-- No automatic road-spline import, recording, traffic priority/reservations or overtaking.
+- GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No cross-spline joining or opposing-lane merging.
+- No recording, traffic priority/reservations or overtaking.
 - No loading, unloading, transport loops, refill jobs or automatic connection to fieldwork.
 - Do not use the legacy experiment's graph files as this new format.
 - Network changes are blocked while a street driver is active.

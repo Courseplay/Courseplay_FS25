@@ -1,9 +1,9 @@
 --- First street milestone: explicit directed connections and stable node IDs.
 --- No changes to fieldwork courses; routes are detached temporary courses.
 CpStreetNetwork=CpObject()
-CpStreetNetwork.MAX_NODES=1024
+CpStreetNetwork.MAX_NODES=20000
 function CpStreetNetwork:init()
-    self.nodes={};self.edges={};self.nextId=1;self.revision=0
+    self.nodes={};self.edges={};self.nextId=1;self.revision=0;self.nodeCount=0;self.splineImportDone=false
 end
 function CpStreetNetwork.isAvailable()
     return g_server~=nil and g_currentMission~=nil and
@@ -14,16 +14,19 @@ function CpStreetNetwork:copy()
     local copy=CpStreetNetwork()
     for id,n in pairs(self.nodes) do copy.nodes[id]={id=id,x=n.x,z=n.z,name=n.name} end
     for id,edges in pairs(self.edges) do copy.edges[id]={};for to in pairs(edges) do copy.edges[id][to]=true end end
-    copy.nextId=self.nextId;copy.revision=self.revision
+    copy.nextId=self.nextId;copy.revision=self.revision;copy.nodeCount=self.nodeCount;copy.splineImportDone=self.splineImportDone
     return copy
 end
 function CpStreetNetwork:getIds()
-    local ids={};for id in pairs(self.nodes) do ids[#ids+1]=id end;table.sort(ids);return ids
+    if not self.sortedIds then
+        self.sortedIds={};for id in pairs(self.nodes) do self.sortedIds[#self.sortedIds+1]=id end;table.sort(self.sortedIds)
+    end
+    return self.sortedIds
 end
 function CpStreetNetwork:add(x,z)
-    if not finite(x) or not finite(z) or #self:getIds()>=self.MAX_NODES then return nil end
+    if not finite(x) or not finite(z) or self.nodeCount>=self.MAX_NODES then return nil end
     local id=self.nextId;self.nextId=id+1
-    self.nodes[id]={id=id,x=x,z=z};self.edges[id]={}
+    self.nodes[id]={id=id,x=x,z=z};self.edges[id]={};self.nodeCount=self.nodeCount+1;self.sortedIds=nil
     return id
 end
 function CpStreetNetwork:nearest(x,z,range)
@@ -42,7 +45,8 @@ function CpStreetNetwork:connect(from,to,both)
     return true
 end
 function CpStreetNetwork:remove(id)
-    self.nodes[id]=nil;self.edges[id]=nil
+    if self.nodes[id] then self.nodeCount=self.nodeCount-1 end
+    self.nodes[id]=nil;self.edges[id]=nil;self.sortedIds=nil
     for _,edges in pairs(self.edges) do edges[id]=nil end
 end
 function CpStreetNetwork:setTarget(id,name)
@@ -71,22 +75,51 @@ end
 function CpStreetNetwork:path(start,goal)
     if not self.nodes[start] or not self.nodes[goal] then return nil end
     local dist,previous,closed={[start]=0},{},{}
-    local ids=self:getIds()
-    while true do
-        local current,best=nil,math.huge
-        for _,id in ipairs(ids) do if not closed[id] and (dist[id] or math.huge)<best then current,best=id,dist[id] end end
-        if not current then return nil end
-        if current==goal then break end
-        closed[current]=true
-        for to in pairs(self.edges[current]) do
-            local a,b=self.nodes[current],self.nodes[to]
-            local d=best+math.sqrt((a.x-b.x)^2+(a.z-b.z)^2)
-            if d<(dist[to] or math.huge) then dist[to],previous[to]=d,current end
+    -- Heap rather than scanning all map nodes for every visited node.
+    local heap={}
+    local function less(a,b) return a.d<b.d or (a.d==b.d and a.id<b.id) end
+    local function push(id,d)
+        local item={id=id,d=d};local i=#heap+1
+        while i>1 do
+            local parent=math.floor(i/2)
+            if not less(item,heap[parent]) then break end
+            heap[i]=heap[parent];i=parent
+        end
+        heap[i]=item
+    end
+    local function pop()
+        local first,last=heap[1],table.remove(heap)
+        if #heap>0 then
+            local i=1
+            while i*2<=#heap do
+                local child=i*2
+                if child<#heap and less(heap[child+1],heap[child]) then child=child+1 end
+                if not less(heap[child],last) then break end
+                heap[i]=heap[child];i=child
+            end
+            heap[i]=last
+        end
+        return first.id
+    end
+    push(start,0)
+    while #heap>0 do
+        local current=pop()
+        if not closed[current] then
+            if current==goal then
+                local backwards={goal}
+                while backwards[#backwards]~=start do backwards[#backwards+1]=previous[backwards[#backwards]] end
+                local path={};for i=#backwards,1,-1 do path[#path+1]=backwards[i] end
+                return path
+            end
+            closed[current]=true
+            for to in pairs(self.edges[current]) do
+                local a,b=self.nodes[current],self.nodes[to]
+                local d=dist[current]+math.sqrt((a.x-b.x)^2+(a.z-b.z)^2)
+                if d<(dist[to] or math.huge) then dist[to],previous[to]=d,current;push(to,d) end
+            end
         end
     end
-    local path={goal}
-    while path[1]~=start do table.insert(path,1,previous[path[1]]) end
-    return path
+    return nil
 end
 function CpStreetNetwork:route(x,z,dx,dz,goal)
     if not self.nodes[goal] or not self.nodes[goal].name then return nil,'CP_street_noTarget' end
@@ -118,6 +151,7 @@ function CpStreetNetwork:apply(draft)
     if not self.isAvailable() or self:hasActiveDriver() or not draft:validate() then return false end
     local copy=draft:copy()
     self.nodes,self.edges,self.nextId=copy.nodes,copy.edges,copy.nextId
+    self.nodeCount=copy.nodeCount;self.sortedIds=nil;self.splineImportDone=copy.splineImportDone
     self.revision=self.revision+1;self.loadFailed=false
     return true
 end
@@ -125,6 +159,7 @@ function CpStreetNetwork.schema()
     local schema=XMLSchema.new('CourseplayStreetNetwork')
     schema:register(XMLValueType.INT,'streetNetwork#version','Format version')
     schema:register(XMLValueType.STRING,'streetNetwork#mapId','Map ID')
+    schema:register(XMLValueType.BOOL,'streetNetwork#splineImportDone','Map spline import completed')
     schema:register(XMLValueType.INT,'streetNetwork#nextId','Next stable node ID')
     schema:register(XMLValueType.INT,'streetNetwork.node(?)#id','Node ID')
     schema:register(XMLValueType.FLOAT,'streetNetwork.node(?)#x','World X')
@@ -139,6 +174,7 @@ function CpStreetNetwork:save(directory,mapId)
     if not xml then return end
     xml:setValue('streetNetwork#version',1);xml:setValue('streetNetwork#mapId',mapId)
     xml:setValue('streetNetwork#nextId',self.nextId)
+    xml:setValue('streetNetwork#splineImportDone',self.splineImportDone)
     for i,id in ipairs(self:getIds()) do
         local key=string.format('streetNetwork.node(%d)',i-1);local n=self.nodes[id]
         xml:setValue(key..'#id',id);xml:setValue(key..'#x',n.x);xml:setValue(key..'#z',n.z)
@@ -155,11 +191,12 @@ function CpStreetNetwork:load(directory,mapId)
     local draft=CpStreetNetwork()
     local valid=xml:getValue('streetNetwork#version')==1 and xml:getValue('streetNetwork#mapId')==mapId
     draft.nextId=xml:getValue('streetNetwork#nextId',1)
+    draft.splineImportDone=xml:getValue('streetNetwork#splineImportDone',false)
     xml:iterate('streetNetwork.node',function(_,key)
         local id=xml:getValue(key..'#id')
-        if not id or draft.nodes[id] or #draft:getIds()>=self.MAX_NODES then valid=false;return end
+        if not id or draft.nodes[id] or draft.nodeCount>=self.MAX_NODES then valid=false;return end
         draft.nodes[id]={id=id,x=xml:getValue(key..'#x'),z=xml:getValue(key..'#z'),name=xml:getValue(key..'#name')}
-        draft.edges[id]={}
+        draft.edges[id]={};draft.nodeCount=draft.nodeCount+1;draft.sortedIds=nil
         xml:iterate(key..'.edge',function(_,edgeKey)
             local to=xml:getValue(edgeKey..'#to');if to then draft.edges[id][to]=true else valid=false end
         end)
@@ -167,4 +204,31 @@ function CpStreetNetwork:load(directory,mapId)
     xml:delete()
     if valid and draft:validate() then self:apply(draft)
     else self.loadFailed=true;Logging.warning('[Courseplay] Invalid or incompatible street network; file was not loaded and will not be overwritten.') end
+end
+
+--- Find an actual drawn connection, not a nearby unrelated point.
+function CpStreetNetwork:nearestEdge(x,z,range)
+    local from,to,best=nil,nil,(range or 1.5)^2
+    for a,edges in pairs(self.edges) do
+        local p=self.nodes[a]
+        for b in pairs(edges) do
+            if a<b or not self.edges[b][a] then
+                local q=self.nodes[b];local dx,dz=q.x-p.x,q.z-p.z
+                local length=dx*dx+dz*dz
+                if length>0 then
+                    local t=math.max(0,math.min(1,((x-p.x)*dx+(z-p.z)*dz)/length))
+                    local d=(x-p.x-t*dx)^2+(z-p.z-t*dz)^2
+                    if d<best then from,to,best=math.min(a,b),math.max(a,b),d end
+                end
+            end
+        end
+    end
+    return from,to
+end
+function CpStreetNetwork:cycleDirection(a,b)
+    if not self.nodes[a] or not self.nodes[b] or (not self.edges[a][b] and not self.edges[b][a]) then return false end
+    if self.edges[a][b] and self.edges[b][a] then self.edges[b][a]=nil
+    elseif self.edges[a][b] then self.edges[a][b]=nil;self.edges[b][a]=true
+    else self.edges[a][b]=true end
+    return true
 end

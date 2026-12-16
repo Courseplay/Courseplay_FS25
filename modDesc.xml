@@ -361,6 +361,7 @@ Changelog 8.1.0.3
 
         <!-- Isolated street milestone; no legacy transport/loading code. -->
         <sourceFile filename="scripts/street/CpStreetNetwork.lua"/>
+        <sourceFile filename="scripts/street/CpStreetSplineImporter.lua"/>
         <sourceFile filename="scripts/street/CpStreetNetworkEditor.lua"/>
         <sourceFile filename="scripts/street/CpAITaskStreetDrive.lua"/>
         <sourceFile filename="scripts/street/CpStreetTargetParameter.lua"/>

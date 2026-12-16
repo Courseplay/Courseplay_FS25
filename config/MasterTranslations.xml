@@ -3492,12 +3492,12 @@ TPS extension
             <Text language="en"><![CDATA[Delete point]]></Text>
         </Translation>
         <Translation name="CP_street_hint_points">
-            <Text language="de"><![CDATA[Neue Punkte werden mit der Auswahl verbunden.]]></Text>
-            <Text language="en"><![CDATA[New points connect to the selected point.]]></Text>
+            <Text language="de"><![CDATA[Neue Punkte werden in Klickreihenfolge verbunden.]]></Text>
+            <Text language="en"><![CDATA[New points connect in click order.]]></Text>
         </Translation>
         <Translation name="CP_street_hint_connect">
-            <Text language="de"><![CDATA[Zwei vorhandene Punkte nacheinander anklicken.]]></Text>
-            <Text language="en"><![CDATA[Click two existing points in sequence.]]></Text>
+            <Text language="de"><![CDATA[Zwei Punkte anklicken: erster → zweiter.]]></Text>
+            <Text language="en"><![CDATA[Click two points: first → second.]]></Text>
         </Translation>
         <Translation name="CP_street_hint_target">
             <Text language="de"><![CDATA[Punkt anklicken; leerer Name entfernt das Ziel.]]></Text>
@@ -3528,6 +3528,40 @@ TPS extension
         <Translation name="CP_street_startFailed">
             <Text language="de"><![CDATA[Straßenfahrt nicht startbar. Singleplayer, Ziel, Verbindung, Abstand und Ausrichtung prüfen.]]></Text>
             <Text language="en"><![CDATA[Cannot start street driving. Check singleplayer mode, destination, connection, distance and alignment.]]></Text>
+        </Translation>
+    </Category>
+    <Category name="Street spline import and directions">
+        <Translation name="CP_street_tool_direction">
+            <Text language="de"><![CDATA[Richtung ändern]]></Text>
+            <Text language="en"><![CDATA[Change direction]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_direction">
+            <Text language="de"><![CDATA[Verbindung anklicken: Hinrichtung → Rückrichtung → beide. Grün: Einbahn, Blau: beide.]]></Text>
+            <Text language="en"><![CDATA[Click a connection: forward → reverse → both. Green: one way, blue: both.]]></Text>
+        </Translation>
+        <Translation name="CP_street_tool_import">
+            <Text language="de"><![CDATA[Map-Straßensplines importieren]]></Text>
+            <Text language="en"><![CDATA[Import map road splines]]></Text>
+        </Translation>
+        <Translation name="CP_street_hint_import">
+            <Text language="de"><![CDATA[Linksklick importiert getrennte Einbahnstrecken. Kreuzungen anschließend manuell verbinden.]]></Text>
+            <Text language="en"><![CDATA[Left click imports separate one-way roads. Connect junctions manually afterwards.]]></Text>
+        </Translation>
+        <Translation name="CP_street_importRepeated">
+            <Text language="de"><![CDATA[Map-Splines wurden bereits importiert.]]></Text>
+            <Text language="en"><![CDATA[Map splines have already been imported.]]></Text>
+        </Translation>
+        <Translation name="CP_street_importTooLarge">
+            <Text language="de"><![CDATA[Import zu groß. Der bisherige Entwurf bleibt unverändert.]]></Text>
+            <Text language="en"><![CDATA[Import too large. The existing draft is unchanged.]]></Text>
+        </Translation>
+        <Translation name="CP_street_importNone">
+            <Text language="de"><![CDATA[Keine nutzbaren KI-Straßensplines gefunden.]]></Text>
+            <Text language="en"><![CDATA[No usable AI road splines found.]]></Text>
+        </Translation>
+        <Translation name="CP_street_importResult">
+            <Text language="de"><![CDATA[%d Splines / %d Punkte importiert, %d übersprungen. Erst Übernehmen bestätigt das Netz.]]></Text>
+            <Text language="en"><![CDATA[Imported %d splines / %d points; skipped %d. Apply to confirm the network.]]></Text>
         </Translation>
     </Category>
 </Translations>

@@ -724,8 +724,8 @@
     <text name="CP_street_tool_connect" text="Connect points"/>
     <text name="CP_street_tool_target" text="Name destination"/>
     <text name="CP_street_tool_delete" text="Delete point"/>
-    <text name="CP_street_hint_points" text="New points connect to the selected point."/>
-    <text name="CP_street_hint_connect" text="Click two existing points in sequence."/>
+    <text name="CP_street_hint_points" text="New points connect in click order."/>
+    <text name="CP_street_hint_connect" text="Click two points: first → second."/>
     <text name="CP_street_hint_target" text="Click a point; an empty name removes its destination."/>
     <text name="CP_street_hint_delete" text="Remove a point, its connections and destination."/>
     <text name="CP_street_targetName" text="Destination name"/>
@@ -736,5 +736,16 @@
     <!--Street driving startup-->
     <!---->
     <text name="CP_street_startFailed" text="Cannot start street driving. Check singleplayer mode, destination, connection, distance and alignment."/>
+    <!---->
+    <!--Street spline import and directions-->
+    <!---->
+    <text name="CP_street_tool_direction" text="Change direction"/>
+    <text name="CP_street_hint_direction" text="Click a connection: forward → reverse → both. Green: one way, blue: both."/>
+    <text name="CP_street_tool_import" text="Import map road splines"/>
+    <text name="CP_street_hint_import" text="Left click imports separate one-way roads. Connect junctions manually afterwards."/>
+    <text name="CP_street_importRepeated" text="Map splines have already been imported."/>
+    <text name="CP_street_importTooLarge" text="Import too large. The existing draft is unchanged."/>
+    <text name="CP_street_importNone" text="No usable AI road splines found."/>
+    <text name="CP_street_importResult" text="Imported %d splines / %d points; skipped %d. Apply to confirm the network."/>
   </texts>
 </l10n>
