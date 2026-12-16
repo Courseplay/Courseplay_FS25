@@ -1,5 +1,6 @@
 --- Transport-only strategy: no fieldwork startup, lowering or turn-on events.
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
+AIDriveStrategyStreet.MAX_SPEED=15
 function AIDriveStrategyStreet:init(task,job)
     AIDriveStrategyCourse.init(self,task,job)
     -- Base setup/startCourse can log before the first update or waypoint.
@@ -17,7 +18,7 @@ function AIDriveStrategyStreet:getDriveData(dt)
     local gx,_,gz=self.ppc:getGoalPointPosition()
     -- Initial testing is deliberately slow. Tight curves need densely placed
     -- network points; junction smoothing is a later milestone.
-    self:setMaxSpeed(math.min(15,self.settings.streetSpeed:getValue()))
+    self:setMaxSpeed(self.MAX_SPEED)
     if self.preparing then
         self:setMaxSpeed(0)
         if self.vehicle:getIsAIReadyToDrive() then self.preparing=false
@@ -28,7 +29,7 @@ function AIDriveStrategyStreet:getDriveData(dt)
     end
     local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
-    self:setMaxSpeed(math.max(2,math.min(15,distance*2)))
+    self:setMaxSpeed(math.max(2,math.min(self.MAX_SPEED,distance*2)))
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5)
         if distance<1.5 then self.arrived=true end
