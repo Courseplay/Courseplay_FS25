@@ -43,10 +43,6 @@ function AIDriveStrategyStreet:startWithoutCourse()
     end
     local model=network.segmentModel
     if not model then self:failStreetRoute('invalid segment model');return end
-    local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
-    local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
-        {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true,flexibleTransitions=true})
-    if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
     local context=PathfinderContext(self.vehicle):offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
     local constraints=CpStreetPathfinderConstraints(context)
     local _,startHeight=getWorldTranslation(self.vehicle:getAIDirectionNode())
@@ -55,9 +51,9 @@ function AIDriveStrategyStreet:startWithoutCourse()
     -- the actual local curves and final course, not hypothetical topology nodes.
     constraints.streetTopologyOnly=true
     constraints.collisionDetector.ignoreStreetTraffic=true
-    self.streetSearch={pathfinder=pathfinder,constraints=constraints}
-    CpStreetDiagnostics.log(self.vehicle,'graph ready: %d segments; planning transitions with %.1fm radius',#model:getSegmentIds(),radius)
-    self.streetSearch.result=pathfinder:start(start,goal,radius,false,constraints,0)
+    self.streetSearch={constraints=constraints}
+    self.streetPreparation=CpStreetVirtualJunctions(model,constraints.streetSurface,request.junctionRange)
+    CpStreetDiagnostics.log(self.vehicle,'checking virtual junctions on %d segments',#model:getSegmentIds())
 end
 function AIDriveStrategyStreet:failStreetRoute(reason)
     self.planning=false;self.failedReason=reason
@@ -95,6 +91,21 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     if g_time-self.searchAt>30000 then self:failStreetRoute('search/geometry validation timed out after 30 seconds');return end
     local search=self.streetSearch
     if not search then return end
+    if not search.pathfinder then
+        local done,model,pairs,sources,stats=self.streetPreparation:update()
+        if not done then return end
+        self.streetPreparation=nil
+        local request=self.routeRequest
+        local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
+        local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
+            {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true,flexibleTransitions=true,
+            virtualPairs=pairs,segmentSources=sources})
+        if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
+        search.pathfinder=pathfinder
+        CpStreetDiagnostics.log(self.vehicle,'virtual junctions: %d connections, %d cuts, %d height rejections; graph ready: %d sections, radius %.1fm',
+            stats.connections,stats.cuts,stats.heightRejected,#model:getSegmentIds(),radius)
+        search.result=pathfinder:start(start,goal,radius,false,search.constraints,0)
+    end
     if not search.result.done then search.result=search.pathfinder:resume() end
     if not search.result.done then return end
     if not search.result.path then
@@ -192,8 +203,8 @@ function AIDriveStrategyStreet:onWaypointPassed(ix,course)
     if not self.planning and ix>=course:getNumberOfWaypoints() then self.arrived=true end
 end
 function AIDriveStrategyStreet:delete()
-    if self.streetSearch and self.streetSearch.pathfinder.initialized then self.streetSearch.pathfinder:finishRun(true,nil) end
-    if self.streetSearch then self.streetSearch.pathfinder.coroutine=nil end
-    self.streetSearch=nil
+    if self.streetSearch and self.streetSearch.pathfinder and self.streetSearch.pathfinder.initialized then self.streetSearch.pathfinder:finishRun(true,nil) end
+    if self.streetSearch and self.streetSearch.pathfinder then self.streetSearch.pathfinder.coroutine=nil end
+    self.streetSearch=nil;self.streetPreparation=nil
     AIDriveStrategyCourse.delete(self)
 end

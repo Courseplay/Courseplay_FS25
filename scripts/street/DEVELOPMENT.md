@@ -62,7 +62,26 @@ adjacent transitions from consuming the same road section. Search updates allow
 at most 12 candidate solves / 40 candidate collision checks. Failure remains a
 safe stop; there is no global alternate-road search after a failed local junction.
 
-There are no new mid-segment connections, graph/save edits, traffic priorities,
-trailer swept paths or length-aware swing-out maneuvers in this step. The previous
+Step 1 itself makes no new mid-segment connections, graph/save edits or traffic priorities;
+trailer swept paths and length-aware swing-out maneuvers remain later work. The previous
 road-height resolver and map-traffic filter remain in use. Debug logs identify the
 selected exit/entry waypoint IDs and the distance trimmed at each side.
+
+## Virtual junctions, step 2
+
+CpStreetVirtualJunctions creates detached graph fragments when a physical road end
+projects onto the interior of a different, transverse road within 30 m. It uses
+spatial indexing, batches 16 physical ends per update, and caches height hints.
+Only the nearest waypoint to each plausible projected crossing is considered.
+The other road must be beyond the physical end (at most 2 m behind), the projected
+crossing within 8 m of the candidate waypoint, and the tangents sufficiently
+transverse (absolute dot product below 0.85). Different road decks are rejected
+using optional saved heights or the street surface resolver.
+
+Virtual endpoint/interior pairs are explicitly whitelisted; splitting a road does
+not turn every new fragment boundary into a generally connectable road end.
+Permissions and heights stay intact, same-road U-turns at artificial cuts are
+rejected, and contiguous fragments are merged back to their source road before
+local radius-aware transition planning. Neither editor data nor savegame graph
+points, names, directions or IDs are modified. Unknown map junctions still need
+in-game review; this is geometric inference, not authoritative map metadata.

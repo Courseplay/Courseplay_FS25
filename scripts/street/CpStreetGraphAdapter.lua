@@ -35,8 +35,10 @@ end
 function CpStreetGraphMotionPrimitives:isJunctionAllowed(node,edge,entry,distance)
     if not self.options.junctionRange or not node.edge.streetSegmentId or not edge.streetSegmentId or node.edge==edge then return false end
     local exit=node.edge:getExit(node.entry)
-    if not node.edge.streetEndpointIds or not node.edge.streetEndpointIds[exit.streetNodeId] or
-        not edge.streetEndpointIds or not edge.streetEndpointIds[entry.streetNodeId] then return false end
+    local pairs=self.options.virtualPairs
+    local virtual=pairs and pairs[exit.streetNodeId] and pairs[exit.streetNodeId][entry.streetNodeId]
+    if not virtual and (not node.edge.streetEndpointIds or not node.edge.streetEndpointIds[exit.streetNodeId] or
+        not edge.streetEndpointIds or not edge.streetEndpointIds[entry.streetNodeId]) then return false end
     local ix,iy=travelVector(node.edge,node.entry,true)
     local ox,oy=travelVector(edge,entry,false)
     if not ix or not ox then return false end
@@ -44,7 +46,10 @@ function CpStreetGraphMotionPrimitives:isJunctionAllowed(node,edge,entry,distanc
     if dot< -0.866 then self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false end
     if distance>0.5 then
         local dx,dy=(entry.x-exit.x)/distance,(entry.y-exit.y)/distance
-        if ix*dx+iy*dy< -0.35 or ox*dx+oy*dy< -0.35 then
+        local physicalExit=node.edge.streetEndpointIds and node.edge.streetEndpointIds[exit.streetNodeId]
+        local physicalEntry=edge.streetEndpointIds and edge.streetEndpointIds[entry.streetNodeId]
+        if ((not virtual or physicalExit) and ix*dx+iy*dy< -0.35) or
+            ((not virtual or physicalEntry) and ox*dx+oy*dy< -0.35) then
             self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false
         end
         -- Do not jump sideways to a nearby parallel lane just because two
@@ -73,6 +78,15 @@ function CpStreetGraphMotionPrimitives:getPrimitives(node)
                         local ox,oy=travelVector(edge,entry,false)
                         valid=ox and ox*math.cos(self.options.startHeading)+oy*math.sin(self.options.startHeading)>=0.7
                         if not valid then self.stats.rejectedDirection=self.stats.rejectedDirection+1 end
+                    end
+                    local sources=self.options.segmentSources
+                    if valid and sources and not node.edge:is_a(GraphPathfinder.HelperGraphEdge) and
+                        sources[node.edge.streetSegmentId] and sources[node.edge.streetSegmentId]==sources[edge.streetSegmentId] then
+                        local ix,iy=travelVector(node.edge,node.entry,true)
+                        local ox,oy=travelVector(edge,entry,false)
+                        if ix and ox and ix*ox+iy*oy< -0.866 then
+                            valid=false;self.stats.rejectedDirection=self.stats.rejectedDirection+1
+                        end
                     end
                     if not valid then valid=self:isJunctionAllowed(node,edge,entry,distance);gap=valid end
                 end
@@ -137,7 +151,7 @@ function CpStreetGraphPathfinder:rollUpPath(node,goal)
                 for _,p in current.edge:rollUpIterator(current.entry) do
                     local v=Vertex(p.x,p.y);v.streetNodeId=p.streetNodeId;table.insert(points,1,v)
                 end
-                if #points>1 then table.insert(self.streetEdges,1,{points=points,id=current.edge.streetSegmentId}) end
+                if #points>1 then table.insert(self.streetEdges,1,{points=points,id=self.options.segmentSources and self.options.segmentSources[current.edge.streetSegmentId] or current.edge.streetSegmentId}) end
             end
             current=current.pred
         end
