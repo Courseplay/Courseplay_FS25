@@ -1,9 +1,14 @@
 --- Transport-only strategy: no fieldwork startup, lowering or turn-on events.
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
+function AIDriveStrategyStreet:init(task,job)
+    AIDriveStrategyCourse.init(self,task,job)
+    -- Base setup/startCourse can log before the first update or waypoint.
+    self.state=self.states.INITIAL
+end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
 function AIDriveStrategyStreet:startWithoutCourse()
-    self:startCourse(Course(self.vehicle,self.routePoints,true),1)
     self.state=self.states.INITIAL
+    self:startCourse(Course(self.vehicle,self.routePoints,true),1)
     self.vehicle:prepareForAIDriving()
     self.preparing=true;self.preparingAt=g_time
     self.destination=self.routePoints[#self.routePoints]

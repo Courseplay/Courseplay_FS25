@@ -187,6 +187,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/pathfinder/ReedsShepp.lua"/>
 		<sourceFile filename="scripts/pathfinder/ReedsSheppSolver.lua"/>
 		<sourceFile filename="scripts/pathfinder/HybridAStar.lua"/>
+        <sourceFile filename="scripts/pathfinder/GraphPathfinder.lua"/>
 		<sourceFile filename="scripts/pathfinder/AStar.lua"/>
 		<sourceFile filename="scripts/pathfinder/HybridAStarWithAStarInTheMiddle.lua"/>
 		<sourceFile filename="scripts/pathfinder/JumpPointSearch.lua"/>
