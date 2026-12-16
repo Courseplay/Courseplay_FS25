@@ -26,14 +26,17 @@ function CpBunkerSiloWorkerHudPageElement:setupElements(baseHud, vehicle, lines,
     --- Work width
     local ex,ey=unpack(lines[5].left)
     local er=lines[5].right[1]
-    self.areaEditorBtn=CpHudTextSettingElement.new(self,ex,ey,er,CpBaseHud.defaultFontSize)
-    self.areaEditorBtn:setTextDetails(g_i18n:getText('CP_siloAreaEditor_title'),'3D')
-    local editorCallback = {
-        callbackStr = 'onClickPrimary',
-        class = vehicle,
-        func = function(v) CpSiloAreaEditor.openForVehicle(v) end
-    }
-    self.areaEditorBtn:setCallback(editorCallback, editorCallback)
+    -- This is an action, not a setting. Give the complete row an explicit
+    -- hit box instead of depending on two separately measured text overlays.
+    local width,height=er-ex,hMargin*0.9
+    local background=CpGuiUtil.createOverlay({width,height},
+        {g_baseUIFilename,g_colorBgUVs},CpBaseHud.DARK_BACKGROUND_COLOR,baseHud.alignments.bottomLeft)
+    self.areaEditorBtn=CpHudButtonElement.new(background,self)
+    self.areaEditorBtn:setPosition(ex,ey-hMargin*0.15)
+    self.areaEditorBtn:setDimension(width,height)
+    self.areaEditorBtn:setCallback('onClickPrimary',vehicle,function(v) CpSiloAreaEditor.openForVehicle(v) end)
+    self.areaEditorLabel=CpTextHudElement.new(self.areaEditorBtn,ex+wMargin*0.25,ey,CpBaseHud.defaultFontSize)
+    self.areaEditorLabel:setTextDetails(g_i18n:getText('CP_siloAreaEditor_title')..' [3D]')
     self.workWidthBtn = baseHud:addLineTextButtonWithIncrementalButtons(self, 2, CpBaseHud.defaultFontSize, 
                                                 vehicle:getCpSettings().bunkerSiloWorkWidth) 
 
