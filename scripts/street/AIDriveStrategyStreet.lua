@@ -40,7 +40,7 @@ function AIDriveStrategyStreet:startWithoutCourse()
 end
 function AIDriveStrategyStreet:failStreetRoute(reason)
     self.planning=false;self.failedReason=reason
-    local preview=self.vehicle.cpStreetRoutePreview;if preview then preview.failed=true;preview.points=nil end
+    local preview=self.vehicle.cpStreetRoutePreview;if preview then preview.failed=true;if not preview.blocked then preview.points=nil end end
     CpStreetDiagnostics.log(self.vehicle,'NO ROUTE: %s',reason)
 end
 function AIDriveStrategyStreet:acceptStreetPath(path)
@@ -78,6 +78,7 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     local last=math.min(#path,self.validationIndex+39)
     for i=self.validationIndex,last do
         if not CpStreetGraphPathfinder.validatePoint(path[i],search.constraints) then
+            CpStreetDiagnostics.setBlockedPath(self.vehicle,path,i,search.constraints)
             self:failStreetRoute(string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path));return
         end
     end

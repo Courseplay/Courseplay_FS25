@@ -31,13 +31,31 @@ function CpStreetDiagnostics.setCourse(vehicle,course)
         local x,y,z=course:getWaypointPosition(i);preview.points[i]={x=x,y=y+0.25,z=z}
     end
 end
+--- Keep only detached coordinates: search constraints and their engine nodes are
+--- released when the job stops, but this preview must remain inspectable.
+function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints)
+    local preview=vehicle.cpStreetRoutePreview
+    if not preview then return end
+    preview.points={};preview.current=1;preview.failed=true
+    for _,p in ipairs(path) do
+        local z=-p.y
+        preview.points[#preview.points+1]={x=p.x,z=z,
+            y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,z)+0.25}
+    end
+    local p=path[index]
+    local params=constraints.vehicleData:getVehicleOverlapBoxParams()
+    preview.blocked={x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,
+        width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset}
+end
 function CpStreetDiagnostics.draw(vehicle,strategy)
     local preview=vehicle.cpStreetRoutePreview
     if not preview or not g_cpStreetNetwork or preview.revision~=g_cpStreetNetwork.revision then return end
+    -- Failed candidates are diagnostic only. Normal accepted-course display is unchanged.
+    if preview.failed and not (CpStreetDiagnostics.enabled(vehicle) and g_devHelper and g_devHelper.isEnabled) then return end
     local x,_,z=getWorldTranslation(vehicle.rootNode)
     local points=preview.points
     local current=preview.current or 1
-    if strategy and strategy.ppc and not strategy.planning then current=strategy.ppc:getRelevantWaypointIx() or current end
+    if not preview.failed and strategy and strategy.ppc and not strategy.planning then current=strategy.ppc:getRelevantWaypointIx() or current end
     preview.current=current
     if points then
         for i=1,#points-1 do
@@ -46,6 +64,7 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
                 local r,g,b=0,0.85,1
                 if i<current then r,g,b=0.4,0.4,0.4 end
                 if i==current then r,g,b=1,0.65,0 end
+                if preview.failed then r,g,b=1,0.65,0 end
                 DebugUtil.drawDebugLine(p.x,p.y,p.z,q.x,q.y,q.z,r,g,b)
                 if i%10==1 then
                     local dx,dz=q.x-p.x,q.z-p.z;local length=math.sqrt(dx*dx+dz*dz)
@@ -66,4 +85,23 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
         DebugUtil.drawDebugLine(p.x,y,p.z,p.x,y+2,p.z,r,g,b)
     end
     marker(preview.start,0,1,0);marker(preview.goal,1,0.2,0.2)
+    local blocked=preview.blocked
+    if blocked and (blocked.x-x)^2+(blocked.z-z)^2<400*400 then
+        marker(blocked,1,0,0)
+        -- Overlap-box dimensions are half extents, including the pathfinder margin.
+        local fx,fz=math.cos(blocked.t),-math.sin(blocked.t)
+        local rx,rz=fz,-fx
+        local cx=blocked.x+rx*blocked.xOffset+fx*blocked.zOffset
+        local cz=blocked.z+rz*blocked.xOffset+fz*blocked.zOffset
+        local corners={}
+        for _,sign in ipairs({{-1,-1},{1,-1},{1,1},{-1,1}}) do
+            local px=cx+rx*sign[1]*blocked.width+fx*sign[2]*blocked.length
+            local pz=cz+rz*sign[1]*blocked.width+fz*sign[2]*blocked.length
+            corners[#corners+1]={x=px,z=pz,y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,px,0,pz)+0.35}
+        end
+        for i=1,4 do
+            local a,b=corners[i],corners[i%4+1]
+            DebugUtil.drawDebugLine(a.x,a.y,a.z,b.x,b.y,b.z,1,0,0)
+        end
+    end
 end
