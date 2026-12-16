@@ -6,6 +6,6 @@
     <Button profile="buttonOK" position="40px 30px" text="$l10n_CP_siloAreaEditor_confirm" onClick="onConfirm"/>
     <Button profile="buttonBack" position="280px 30px" text="$l10n_button_cancel" onClick="onClickBack"/>
     <Button profile="buttonActivate" position="520px 30px" text="$l10n_CP_siloAreaEditor_side" onClick="onSide"/>
-    <Button profile="buttonExtra1" position="790px 30px" text="$l10n_CP_siloAreaEditor_disable" id="toggleAreaButton" onClick="onToggleArea"/>
+    <Button profile="buttonActivate" inputAction="MENU_PAGE_NEXT" position="790px 30px" text="$l10n_CP_siloAreaEditor_disable" id="toggleAreaButton" onClick="onToggleArea"/>
     <Button profile="buttonActivate" inputAction="MENU_PAGE_PREV" id="resetAreaButton" position="1060px 30px" text="$l10n_CP_siloAreaEditor_reset" onClick="onReset"/>
 </GUI>

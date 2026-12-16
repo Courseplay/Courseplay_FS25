@@ -43,7 +43,9 @@ function CpSiloAreaEditor:onOpen()
     -- MENU_EXTRA_2 shares C with the native construction camera. Override the
     -- profile after loading so both the shortcut and its glyph use menu Q.
     self.resetAreaButton:setInputAction('MENU_PAGE_PREV')
-    self.toggleAreaButton:setInputAction('MENU_EXTRA_1')
+    -- X (MENU_EXTRA_1) is also construction-camera zoom out. E is free
+    -- in the native camera controls; keep its glyph and action consistent.
+    self.toggleAreaButton:setInputAction('MENU_PAGE_NEXT')
     self.camera:setTerrainRootNode(g_currentMission.terrainRootNode)
     self.camera:setEdgeScrollingOffset(0,0.12,1,0.9)
     self.camera:activate()
@@ -63,7 +65,7 @@ function CpSiloAreaEditor:onOpen()
     g_inputBinding:setActionEventText(id,g_i18n:getText('CP_siloAreaEditor_remove'))
     -- The camera editor has its own input context. A button's inputAction
     -- glyph alone does not register its shortcut in that context.
-    _,id=g_inputBinding:registerActionEvent(InputAction.MENU_EXTRA_1,self,self.onToggleArea,false,true,false,true)
+    _,id=g_inputBinding:registerActionEvent(InputAction.MENU_PAGE_NEXT,self,self.onToggleArea,false,true,false,true)
     self.actions[#self.actions+1]=id
     g_inputBinding:setActionEventTextVisibility(id,false)
     self.helpWasVisible=g_currentMission.hud.inputHelp:getVisible()
@@ -74,7 +76,7 @@ end
 function CpSiloAreaEditor:inputEvent(action,value,eventUsed)
     -- Handled by the explicit context action above. Do not dispatch it to the
     -- GUI button as well, which would toggle twice and appear to do nothing.
-    if action==InputAction.MENU_EXTRA_1 then return true end
+    if action==InputAction.MENU_PAGE_NEXT then return true end
     return CpSiloAreaEditor:superClass().inputEvent(self,action,value,eventUsed)
 end
 
