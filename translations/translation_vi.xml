@@ -239,6 +239,8 @@
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires a TPS version with the CP interface."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Siloworker settings"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Work width"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Work width. Value: 0 - 50"/>
@@ -506,6 +508,7 @@ The course is saved automatically on closing of the editor and overrides the sel
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Helper is stuck"/>
     <text name="CP_infoTexts_blockedByObject" text="Blocked by an object"/>
     <text name="CP_infoTexts_shouldRefuel" text="Should be refueled"/>

@@ -499,6 +499,17 @@ function CpVehicleSettings:isLoadingShovelOffsetSettingVisible()
     return not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt) 
 end
 
+function CpVehicleSettings:isTpsShovelPositionsVisible()
+    return self.spec_toolPositionSaver ~= nil and
+        AIUtil.hasChildVehicleWithSpecialization(self, Shovel) and
+        not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt)
+end
+
+function CpVehicleSettings:isTpsShovelPositionsDisabled()
+    return self:getIsCpActive() or self.getHasTpsPositions == nil or
+        self.requestTpsPosition == nil or self.stopTpsPosition == nil or not self:getHasTpsPositions()
+end
+
 function CpVehicleSettings:isLoadingShovelOffsetSettingDisabled()
     return not AIUtil.isStopped(self)
 end

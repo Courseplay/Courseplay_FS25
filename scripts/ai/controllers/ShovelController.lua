@@ -224,9 +224,58 @@ function ShovelController:calculateMinimalUnloadingHeightRaycastCallback(hitObje
 end
 
 function ShovelController:delete()
+    self:releaseTpsPosition()
     if self.implement.cpResetShovelState then
         self.implement:cpResetShovelState()
     end
+end
+
+function ShovelController:onFinished()
+    self:releaseTpsPosition()
+end
+
+function ShovelController:releaseTpsPosition()
+    if self.tpsPositionActive and self.vehicle.stopTpsPosition then
+        self.vehicle:stopTpsPosition(self)
+    end
+    self.tpsPositionActive = nil
+    if self.implement.cpTpsShovelController == self then
+        self.implement.cpTpsShovelController = nil
+    end
+    if self.driveStrategy then self:clearInfoText(InfoTextManager.WAITING_FOR_TPS_POSITIONS) end
+end
+
+function ShovelController:usesTpsPositions()
+    return self.driveStrategy and self.driveStrategy.supportsTpsShovelPositions and
+        self.settings.useTpsShovelPositions and self.settings.useTpsShovelPositions:getValue()
+end
+
+--- Return true while moving, matching areCpShovelPositionsDirty().
+--- Missing/changed saved positions hold the loader instead of switching targets.
+function ShovelController:moveToTpsPosition(pos)
+    if not self.vehicle.isServer then return false end
+    if not self.tpsPositionActive then
+        if self.implement.cpResetShovelState then self.implement:cpResetShovelState() end
+        self.implement.cpTpsShovelController = self
+        self.tpsPositionActive = true
+    end
+    local accepted, moving = false, false
+    local attached = false
+    for _, object in pairs(self.vehicle:getChildVehicles()) do
+        if object == self.implement then attached = true break end
+    end
+    if attached and self.vehicle.requestTpsPosition then
+        accepted, moving = self.vehicle:requestTpsPosition(pos, self)
+    elseif self.vehicle.stopTpsPosition then
+        self.vehicle:stopTpsPosition(self)
+    end
+    if not accepted then
+        self:setInfoText(InfoTextManager.WAITING_FOR_TPS_POSITIONS)
+        self.driveStrategy:setMaxSpeed(0)
+        return true
+    end
+    self:clearInfoText(InfoTextManager.WAITING_FOR_TPS_POSITIONS)
+    return moving
 end
 
 --- Applies the given shovel position and 
@@ -234,6 +283,10 @@ end
 ---@param pos number shovel position 1-4
 ---@return boolean reached? 
 function ShovelController:moveShovelToPosition(pos)
+    local useTps = self:usesTpsPositions()
+    if not useTps and self.tpsPositionActive then
+        self:releaseTpsPosition()
+    end
     if self.turnOnSpec then
         if pos == ShovelController.POSITIONS.UNLOADING then 
             if not self.implement:getIsTurnedOn() and self.implement:getCanBeTurnedOn() then 
@@ -243,7 +296,7 @@ function ShovelController:moveShovelToPosition(pos)
             if not self.implement:getDischargeState() ~= Dischargeable.DISCHARGE_STATE_OBJECT then
                 self.implement:setDischargeState(Dischargeable.DISCHARGE_STATE_OBJECT)
             end
-            return false
+            if not useTps then return false end
         else
             if self.implement:getIsTurnedOn() then 
                 self.implement:setIsTurnedOn(false)
@@ -251,6 +304,7 @@ function ShovelController:moveShovelToPosition(pos)
             end
         end
     end
+    if useTps then return self:moveToTpsPosition(pos) end
     if self.implement.cpSetShovelState == nil then 
         return false
     end

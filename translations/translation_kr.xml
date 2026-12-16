@@ -239,6 +239,8 @@
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires a TPS version with the CP interface."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="벙커사일로 설정"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="작업 폭"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="작업 폭을 설정합니다. 값: 0 - 50"/>
@@ -505,6 +507,7 @@
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="작업자가 멈췄습니다."/>
     <text name="CP_infoTexts_blockedByObject" text="객체에 의해 막혔습니다."/>
     <text name="CP_infoTexts_shouldRefuel" text="연료를 보충해야 합니다."/>

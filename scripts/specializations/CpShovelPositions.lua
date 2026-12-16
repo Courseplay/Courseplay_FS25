@@ -127,6 +127,8 @@ function CpShovelPositions:onDraw()
 end
 
 function CpShovelPositions:onUpdateTick(dt)
+	-- TPS owns the arm and shovel for this CP session. Do not run both solvers.
+	if self.cpTpsShovelController then return end
 	local spec = self.spec_cpShovelPositions
 	if not spec.hasValidShovel then 
 		return

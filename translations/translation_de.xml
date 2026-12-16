@@ -239,6 +239,8 @@
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Positionen von TPS verwenden"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt eine TPS-Version mit CP-Schnittstelle."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Siloarbeiter Einstellungen"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Arbeitsbreite"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Arbeitsbreite. Wert: 0 - 50"/>
@@ -506,6 +508,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Warte auf gültige TPS-Positionen 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Hängt fest"/>
     <text name="CP_infoTexts_blockedByObject" text="Wird blockiert"/>
     <text name="CP_infoTexts_shouldRefuel" text="Sollte aufgetankt werden"/>
