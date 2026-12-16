@@ -1,6 +1,5 @@
---- Opt-in adapter for the next street milestone. Nothing calls this from the
---- current editor/driver yet. Reuse GraphPathfinder's radius-aware transitions,
---- but keep topology and search states separated by point ID rather than XY.
+--- Street-specific graph policy. With no options, only explicit point-ID links
+--- are traversable. Live routing additionally permits plausible junction gaps.
 CpStreetGraphNode=CpObject(GraphPathfinder.Node)
 function CpStreetGraphNode:equals(other,...)
     if other.streetNodeId and self.streetNodeId~=other.streetNodeId then return false end
@@ -10,89 +9,179 @@ CpStreetGraphNodeList=CpObject(HybridAStar.NodeList)
 function CpStreetGraphNodeList:getNodeIndexes(node)
     return node.streetNodeId or 0,node.edge and node.edge.streetSegmentId or 0,node.entry and node.entry.streetNodeId or 0
 end
-CpStreetGraphMotionPrimitives=CpObject(GraphPathfinder.GraphMotionPrimitives)
-function CpStreetGraphMotionPrimitives:getPrimitives(node)
-    local candidates=GraphPathfinder.GraphMotionPrimitives.getPrimitives(self,node)
-    local allowed={}
-    local previousExit=node.edge and node.edge:getExit(node.entry)
-    for _,primitive in ipairs(candidates) do
-        local helper=primitive.edge:is_a(GraphPathfinder.HelperGraphEdge)
-        local valid
-        if not node.edge then
-            valid=helper and (node-primitive.entry):length()<0.01
-        else
-            -- Adapter start/goal are exact network points. After entering the
-            -- graph, helper edges are unnecessary and zero-length entry helpers
-            -- must not be revisited as a competing search state.
-            valid=not helper and previousExit.streetNodeId and primitive.entry.streetNodeId==previousExit.streetNodeId
-        end
-        if valid then allowed[#allowed+1]=primitive end
+local function travelVector(edge,entry,atExit)
+    local a,b
+    if entry==edge[1] then
+        if atExit then a,b=edge[#edge-1],edge[#edge] else a,b=edge[1],edge[2] end
+    else
+        if atExit then a,b=edge[2],edge[1] else a,b=edge[#edge],edge[#edge-1] end
     end
+    local dx,dy=b.x-a.x,b.y-a.y;local length=math.sqrt(dx*dx+dy*dy)
+    if length<0.001 then return nil end
+    return dx/length,dy/length
+end
+CpStreetGraphMotionPrimitives=CpObject(GraphPathfinder.GraphMotionPrimitives)
+function CpStreetGraphMotionPrimitives:init(range,graph,options,stats)
+    GraphPathfinder.GraphMotionPrimitives.init(self,range,graph)
+    self.options=options or {};self.stats=stats;self.cells={};self.cellSize=math.max(1,range)
+    for _,edge in ipairs(graph) do
+        for _,entry in ipairs(edge:getEntries()) do
+            local gx,gy=math.floor(entry.x/self.cellSize),math.floor(entry.y/self.cellSize)
+            self.cells[gx]=self.cells[gx] or {};self.cells[gx][gy]=self.cells[gx][gy] or {}
+            local cell=self.cells[gx][gy];cell[#cell+1]={edge=edge,entry=entry}
+        end
+    end
+end
+function CpStreetGraphMotionPrimitives:isJunctionAllowed(node,edge,entry,distance)
+    if not self.options.junctionRange or not node.edge.streetSegmentId or not edge.streetSegmentId or node.edge==edge then return false end
+    local exit=node.edge:getExit(node.entry)
+    if not node.edge.streetEndpointIds or not node.edge.streetEndpointIds[exit.streetNodeId] or
+        not edge.streetEndpointIds or not edge.streetEndpointIds[entry.streetNodeId] then return false end
+    local ix,iy=travelVector(node.edge,node.entry,true)
+    local ox,oy=travelVector(edge,entry,false)
+    if not ix or not ox then return false end
+    local dot=ix*ox+iy*oy
+    if dot< -0.866 then self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false end
+    if distance>0.5 then
+        local dx,dy=(entry.x-exit.x)/distance,(entry.y-exit.y)/distance
+        if ix*dx+iy*dy< -0.35 or ox*dx+oy*dy< -0.35 then
+            self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false
+        end
+        -- Do not jump sideways to a nearby parallel lane just because two
+        -- endpoints happen to be close. Straight continuations stay valid.
+        if dot>0.94 and (entry.x-exit.x)*ix+(entry.y-exit.y)*iy<
+            2*math.abs((entry.x-exit.x)*iy-(entry.y-exit.y)*ix) then return false end
+    end
+    return true
+end
+function CpStreetGraphMotionPrimitives:getPrimitives(node)
+    local allowed={};local cx,cy=math.floor(node.x/self.cellSize),math.floor(node.y/self.cellSize)
+    local previousExit=node.edge and node.edge:getExit(node.entry)
+    for gx=cx-1,cx+1 do for gy=cy-1,cy+1 do
+        for _,candidate in ipairs(self.cells[gx] and self.cells[gx][gy] or {}) do
+            local edge,entry=candidate.edge,candidate.entry
+            local distance=(node-entry):length()
+            if distance<=self.range then
+                self.stats.candidates=self.stats.candidates+1
+                local helper=edge:is_a(GraphPathfinder.HelperGraphEdge)
+                local valid,gap=false,false
+                if not node.edge then
+                    valid=helper and distance<0.01 and entry.streetNodeId==node.streetNodeId
+                elseif not helper then
+                    valid=previousExit.streetNodeId and entry.streetNodeId==previousExit.streetNodeId
+                    if valid and node.edge:is_a(GraphPathfinder.HelperGraphEdge) and self.options.startHeading then
+                        local ox,oy=travelVector(edge,entry,false)
+                        valid=ox and ox*math.cos(self.options.startHeading)+oy*math.sin(self.options.startHeading)>=0.7
+                        if not valid then self.stats.rejectedDirection=self.stats.rejectedDirection+1 end
+                    end
+                    if not valid then valid=self:isJunctionAllowed(node,edge,entry,distance);gap=valid end
+                end
+                if valid then
+                    local exit=edge:getExit(entry)
+                    allowed[#allowed+1]={x=exit.x,y=exit.y,d=edge:getLength()+distance,edge=edge,entry=entry,automaticJunction=gap}
+                    if gap then self.stats.allowedJunctionCandidates=self.stats.allowedJunctionCandidates+1 end
+                end
+            end
+        end
+    end end
     return allowed
 end
 function CpStreetGraphMotionPrimitives:createSuccessor(node,primitive,hitchLength)
     local successor=CpStreetGraphNode(primitive.x,primitive.y,node.g,node,node.d+primitive.d,primitive.edge,primitive.entry)
     successor.streetNodeId=primitive.edge:getExit(primitive.entry).streetNodeId
+    successor.automaticJunction=primitive.automaticJunction
+    local dx,dy=travelVector(primitive.edge,primitive.entry,true)
+    if dx then successor.t=State3D.normalizeHeadingRad(successor,math.atan2(dy,dx)) else successor.t=node.t end
     return successor
 end
-
 CpStreetGraphPathfinder=CpObject(GraphPathfinder)
-function CpStreetGraphPathfinder:init(graph,startId,goalId)
-    -- Explicit connections have equal point IDs/positions, so proximity range
-    -- is only an epsilon. Transition geometry has its own wider working range.
+function CpStreetGraphPathfinder:init(graph,startId,goalId,options)
     GraphPathfinder.init(self,100,100000,0.01,graph)
-    self.transitionRange=30
-    self.entryExitFilter=function(vertex,isEntry)
-        return vertex.streetNodeId==(isEntry and startId or goalId)
-    end
+    self.options=options or {};self.transitionRange=math.max(30,self.options.junctionRange or 0)
+    self.maxEntryExitCandidates=math.huge
+    self.stats={candidates=0,rejectedDirection=0,allowedJunctionCandidates=0,usedJunctions=0,usedSegments=0}
+    self.entryExitFilter=function(vertex,isEntry) return vertex.streetNodeId==(isEntry and startId or goalId) end
+    self.logger:setLevel(Logger.level.warning);self.geometryLogLevel=Logger.level.warning
 end
 function CpStreetGraphPathfinder:getMotionPrimitives()
-    return CpStreetGraphMotionPrimitives(self.range,self.graph)
+    return CpStreetGraphMotionPrimitives(self.options.junctionRange or self.range,self.graph,self.options,self.stats)
 end
 function CpStreetGraphPathfinder:initRun(...)
     local result=HybridAStar.initRun(self,...)
     if not result.done then self.nodes=CpStreetGraphNodeList(self.deltaPos,self.deltaThetaDeg) end
     return result
 end
+function CpStreetGraphPathfinder.validatePoint(vertex,constraints)
+    local heading=vertex:getExitHeading() or vertex:getEntryHeading() or 0
+    return constraints:isValidAnalyticSolutionNode(State3D(vertex.x,vertex.y,heading,0),false)
+end
 function CpStreetGraphPathfinder:rollUpPath(node,goal)
+    local seen,current={},node
+    while current do
+        if current.edge and current.edge.streetSegmentId and current.edge.streetSegmentId>0 then seen[current.edge.streetSegmentId]=true end
+        if current.automaticJunction then self.stats.usedJunctions=self.stats.usedJunctions+1 end
+        current=current.pred
+    end
+    for _ in pairs(seen) do self.stats.usedSegments=self.stats.usedSegments+1 end
     local path=GraphPathfinder.rollUpPath(self,node,goal)
     if not path or #path<2 then return nil end
-    -- Existing GraphPathfinder checks search nodes, not every smoothed point.
-    -- Do not silently accept a rounded corner through a forbidden area.
     path:splitEdges(1)
-    for _,vertex in ipairs(path) do
-        local heading=vertex:getExitHeading() or vertex:getEntryHeading() or 0
-        local state=State3D(vertex.x,vertex.y,heading,0)
-        if not self.constraints:isValidAnalyticSolutionNode(state,true) then return nil end
+    if #path>20000 then self.validationFailure='path exceeds 20000 points';return nil end
+    if not self.options.deferGeometryValidation then
+        for _,vertex in ipairs(path) do
+            if not self.validatePoint(vertex,self.constraints) then
+                self.validationFailure=string.format('rounded path blocked at %.1f / %.1f',vertex.x,-vertex.y)
+                return nil
+            end
+        end
     end
     return path
 end
-
 CpStreetGraphAdapter={}
 function CpStreetGraphAdapter.toGraph(model)
     if not model or not model:validate() then return nil end
-    local graph={}
+    local graph={};local neighbors={}
+    for _,segment in pairs(model.segments) do
+        for i=1,#segment.points-1 do
+            local a,b=segment.points[i],segment.points[i+1]
+            neighbors[a]=neighbors[a] or {};neighbors[b]=neighbors[b] or {}
+            neighbors[a][b]=true;neighbors[b][a]=true
+        end
+    end
+    local endpoints={}
+    for id,adjacent in pairs(neighbors) do local count=0;for _ in pairs(adjacent) do count=count+1 end;endpoints[id]=count==1 end
     for _,id in ipairs(model:getSegmentIds()) do
         local segment=model.segments[id];local vertices={}
         local first,last,step=1,#segment.points,1
         if segment.direction==model.REVERSE then first,last,step=last,first,-1 end
         for i=first,last,step do
             local pointId=segment.points[i];local p=model.nodes[pointId]
-            local vertex=Vertex(p.x,-p.z);vertex.streetNodeId=pointId
-            vertices[#vertices+1]=vertex
+            local vertex=Vertex(p.x,-p.z);vertex.streetNodeId=pointId;vertices[#vertices+1]=vertex
         end
         local direction=segment.direction==model.BOTH and GraphPathfinder.GraphEdge.BIDIRECTIONAL or GraphPathfinder.GraphEdge.UNIDIRECTIONAL
         local edge=GraphPathfinder.GraphEdge(direction,vertices);edge.streetSegmentId=id
+        edge.streetEndpointIds=endpoints
         graph[#graph+1]=edge
     end
     return graph
 end
-function CpStreetGraphAdapter.create(model,startId,goalId,turnRadius)
+function CpStreetGraphAdapter.create(model,startId,goalId,turnRadius,options)
     if type(turnRadius)~='number' or turnRadius~=turnRadius or turnRadius<=0 or turnRadius>=1000 then return nil end
     local graph=CpStreetGraphAdapter.toGraph(model)
     if not graph or #graph==0 or not model.nodes[startId] or not model.nodes[goalId] or startId==goalId then return nil end
     local a,b=model.nodes[startId],model.nodes[goalId]
-    local start=CpStreetGraphNode(a.x,-a.z,0,nil,0);start.streetNodeId=startId
-    local goal=CpStreetGraphNode(b.x,-b.z,0,nil,0);goal.streetNodeId=goalId
-    return CpStreetGraphPathfinder(graph,startId,goalId),start,goal,turnRadius
+    if options and options.junctionRange then
+        -- An AI can already stand at a one-way segment's exit. A short forward
+        -- seed supplies the actual departure heading so a junction transition
+        -- can be planned there without reversing down the completed segment.
+        local heading=options.startHeading or 0
+        local first=Vertex(a.x,-a.z);first.streetNodeId=startId
+        local last=Vertex(a.x+math.cos(heading),-a.z+math.sin(heading));last.streetNodeId=-startId
+        local seed=GraphPathfinder.GraphEdge(GraphPathfinder.GraphEdge.UNIDIRECTIONAL,{first,last})
+        seed.streetSegmentId=-1;seed.streetEndpointIds={[-startId]=true}
+        graph[#graph+1]=seed
+    end
+    local start=CpStreetGraphNode(a.x,-a.z,0,nil,0);start.streetNodeId=startId;start.t=options and options.startHeading or 0
+    local goal=CpStreetGraphNode(b.x,-b.z,0,nil,0);goal.streetNodeId=goalId;goal.streetGoal=true
+    return CpStreetGraphPathfinder(graph,startId,goalId,options),start,goal,turnRadius
 end

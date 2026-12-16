@@ -1,46 +1,139 @@
---- Transport-only strategy: no fieldwork startup, lowering or turn-on events.
+--- Transport-only path planning; no fieldwork startup/lowering/turn-on events.
+--- Vehicle and mounted-tool footprint is checked now. Towed implement swept
+--- paths/offtracking need the later articulated junction-planning milestone.
+CpStreetPathfinderConstraints=CpObject(PathfinderConstraints)
+function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldValid)
+    if node.streetGoal then return true end -- actual arrival pose is checked on the final path
+    return PathfinderConstraints.isValidNode(self,node,true,offFieldValid)
+end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
 AIDriveStrategyStreet.MAX_SPEED=15
 function AIDriveStrategyStreet:init(task,job)
     AIDriveStrategyCourse.init(self,task,job)
-    -- Base setup/startCourse can log before the first update or waypoint.
     self.state=self.states.INITIAL
 end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
 function AIDriveStrategyStreet:startWithoutCourse()
     self.state=self.states.INITIAL
-    self:startCourse(Course(self.vehicle,self.routePoints,true),1)
+    -- Keep the PPC initialized while stopped and searching; this placeholder
+    -- is never driven or displayed as the found route.
+    self:startCourse(Course.createStraightForwardCourse(self.vehicle,10),1)
     self.vehicle:prepareForAIDriving()
-    self.preparing=true;self.preparingAt=g_time
-    self.destination=self.routePoints[#self.routePoints]
+    self.preparing=true;self.preparingAt=g_time;self.planning=true;self.searchAt=g_time
+    local request=self.routeRequest
+    CpStreetDiagnostics.begin(self.vehicle,request)
+    local network=g_cpStreetNetwork
+    if network.segmentModelRevision~=network.revision then
+        network.segmentModel=CpStreetSegmentModel.fromNetwork(network);network.segmentModelRevision=network.revision
+    end
+    local model=network.segmentModel
+    if not model then self:failStreetRoute('invalid segment model');return end
+    local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
+    local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
+        {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true})
+    if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
+    local context=PathfinderContext(self.vehicle):offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
+    local constraints=CpStreetPathfinderConstraints(context)
+    self.streetSearch={pathfinder=pathfinder,constraints=constraints}
+    CpStreetDiagnostics.log(self.vehicle,'graph ready: %d segments; planning transitions with %.1fm radius',#model:getSegmentIds(),radius)
+    self.streetSearch.result=pathfinder:start(start,goal,radius,false,constraints,0)
+end
+function AIDriveStrategyStreet:failStreetRoute(reason)
+    self.planning=false;self.failedReason=reason
+    local preview=self.vehicle.cpStreetRoutePreview;if preview then preview.failed=true;preview.points=nil end
+    CpStreetDiagnostics.log(self.vehicle,'NO ROUTE: %s',reason)
+end
+function AIDriveStrategyStreet:acceptStreetPath(path)
+    local points={}
+    for _,p in ipairs(path) do points[#points+1]={x=p.x,z=-p.y} end
+    local a,b=points[1],points[math.min(3,#points)]
+    local dx,dz=b.x-a.x,b.z-a.z;local length=math.sqrt(dx*dx+dz*dz)
+    if length>0.01 and (dx*self.routeRequest.dx+dz*self.routeRequest.dz)/length<0.7 then
+        self:failStreetRoute('vehicle is not aligned with the route entry');return
+    end
+    self.routePoints=points;self.destination=points[#points];self.planning=false;self.arrived=false
+    self:startCourse(Course(self.vehicle,points,true),1)
+    self.preparingAt=g_time
+    CpStreetDiagnostics.setCourse(self.vehicle,self.course)
+    local pf=self.streetSearch.pathfinder;local stats=pf.stats;self.routeStats=stats
+    CpStreetDiagnostics.log(self.vehicle,'route FOUND: %d points, %.1fm, %d segments, %d automatic junctions; %d search iterations',
+        #points,self.course:getLength(),stats.usedSegments,stats.usedJunctions,pf.iterations or 0)
+    self.streetSearch=nil -- release map-wide search copies once the course is accepted
+end
+function AIDriveStrategyStreet:updateStreetPlanning()
+    if g_time-self.searchAt>30000 then self:failStreetRoute('search/geometry validation timed out after 30 seconds');return end
+    local search=self.streetSearch
+    if not search then return end
+    if not search.result.done then search.result=search.pathfinder:resume() end
+    if not search.result.done then return end
+    if not search.result.path then
+        local pf=search.pathfinder;local s=pf.stats
+        self:failStreetRoute(string.format('%s; candidates=%d, allowed junction candidates=%d, wrong-direction candidates=%d, iterations=%d',
+            pf.validationFailure or (search.result.goalNodeInvalid and 'no valid entry/goal pose' or 'disconnected roads or unsuitable junction directions'),
+            s.candidates,s.allowedJunctionCandidates,s.rejectedDirection,pf.iterations or 0))
+        return
+    end
+    local path=search.result.path
+    self.validationIndex=self.validationIndex or 1
+    local last=math.min(#path,self.validationIndex+39)
+    for i=self.validationIndex,last do
+        if not CpStreetGraphPathfinder.validatePoint(path[i],search.constraints) then
+            self:failStreetRoute(string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path));return
+        end
+    end
+    self.validationIndex=last+1
+    if self.validationIndex>#path then self:acceptStreetPath(path)
+    elseif g_time>=(self.nextValidationLogAt or 0) then
+        CpStreetDiagnostics.log(self.vehicle,'checking route geometry: %d/%d points',last,#path)
+        self.nextValidationLogAt=g_time+1000
+    end
+end
+function AIDriveStrategyStreet:update(dt)
+    AIDriveStrategyCourse.update(self,dt)
+    if self.planning and not self.failedReason then self:updateStreetPlanning() end
 end
 function AIDriveStrategyStreet:getDriveData(dt)
     local gx,_,gz=self.ppc:getGoalPointPosition()
-    -- Initial testing is deliberately slow. Tight curves need densely placed
-    -- network points; junction smoothing is a later milestone.
     self:setMaxSpeed(self.MAX_SPEED)
+    if self.failedReason then
+        self:setMaxSpeed(0)
+        if not self.stopRequested then
+            self.stopRequested=true;self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+        end
+        return gx,gz,true,0,100
+    end
+    if self.planning then self:setMaxSpeed(0);return gx,gz,true,0,100 end
     if self.preparing then
         self:setMaxSpeed(0)
-        if self.vehicle:getIsAIReadyToDrive() then self.preparing=false
-        elseif g_time-self.preparingAt>30000 then
-            self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
-        end
+        if self.vehicle:getIsAIReadyToDrive() then
+            self.preparing=false;CpStreetDiagnostics.log(self.vehicle,'transport preparation complete; following accepted route')
+        elseif g_time-self.preparingAt>30000 then self:failStreetRoute('vehicle transport preparation timed out') end
         return gx,gz,true,0,100
     end
     local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
     self:setMaxSpeed(math.max(2,math.min(self.MAX_SPEED,distance*2)))
+    local radius=self.course:getMinRadiusWithinDistance(self.ppc:getRelevantWaypointIx(),15)
+    if radius and radius<self.turningRadius*2 then self:setMaxSpeed(5) end
     if self.course:isCloseToLastWaypoint(15) then
-        self:setMaxSpeed(5)
-        if distance<1.5 then self.arrived=true end
+        self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end
     if self.arrived then
         self:setMaxSpeed(0)
-        if (self.vehicle.lastSpeedReal or 0)*3600<0.5 then self:setCurrentTaskFinished() end
+        if (self.vehicle.lastSpeedReal or 0)*3600<0.5 then
+            if not self.arrivalLogged then CpStreetDiagnostics.log(self.vehicle,'destination reached; vehicle stopped');self.arrivalLogged=true end
+            self:setCurrentTaskFinished()
+        end
     end
     self:checkProximitySensors(true)
     return gx,gz,true,self:getMaxSpeed(),100
 end
 function AIDriveStrategyStreet:onWaypointPassed(ix,course)
-    if ix>=course:getNumberOfWaypoints() then self.arrived=true end
+    if not self.planning and ix>=course:getNumberOfWaypoints() then self.arrived=true end
+end
+function AIDriveStrategyStreet:delete()
+    if self.streetSearch and self.streetSearch.pathfinder.initialized then self.streetSearch.pathfinder:finishRun(true,nil) end
+    if self.streetSearch then self.streetSearch.pathfinder.coroutine=nil end
+    self.streetSearch=nil
+    AIDriveStrategyCourse.delete(self)
 end

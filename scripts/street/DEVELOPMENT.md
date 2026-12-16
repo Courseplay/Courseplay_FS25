@@ -28,8 +28,8 @@ complete or guaranteed classification of every map intersection.
 
 - No multiplayer network editing/driving yet. Existing CP modes remain available in MP.
 - Begin within 20 m of a graph point, aligned with the first route section.
-- Maximum 15 km/h. Place several points around wide bends; no automatic junction smoothing yet.
-- GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No cross-spline joining or opposing-lane merging.
+- Maximum 15 km/h. GraphPathfinder rounds junction transitions using the actual vehicle turning radius.
+- GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No persistent cross-spline joining or opposing-lane merging; the live planner may bridge suitable endpoint gaps up to 30 m.
 - No recording, traffic priority/reservations or overtaking.
 - No loading, unloading, transport loops, refill jobs or automatic connection to fieldwork.
 - Do not use the legacy experiment's graph files as this new format.
@@ -39,10 +39,10 @@ complete or guaranteed classification of every map intersection.
 
 All new runtime classes live in scripts/street. Small integration points exist in
 Courseplay.lua, modDesc.xml, HUD mode selection/layout and job registration.
-The existing fieldwork strategies, PathfinderController and GraphPathfinder are unchanged.
+Existing fieldwork strategies and PathfinderController are unchanged. GraphPathfinder has optional metadata, logging and entry-candidate hooks; legacy defaults are retained.
 The graph is not assigned to a vehicle's fieldwork course manager.
 
-Future work: verify startup/arrival in game, improve curve geometry and entry paths,
+Future work: verify junction driving in game, add trailer swept paths and vehicle-length-aware junction corridors,
 then authoritative MP graph revisions/synchronization and transport operations.
 
 Tests and build scripts stay outside the mod, in the Codex work folder.

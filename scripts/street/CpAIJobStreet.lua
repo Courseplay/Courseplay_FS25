@@ -40,25 +40,38 @@ end
 function CpAIJobStreet:setValues()
     self:resetTasks();self.streetTask:setVehicle(self:getVehicle())
 end
-function CpAIJobStreet:buildRoute()
+--- Basic start validation is cheap; graph search runs once in the strategy,
+--- not repeatedly in the GUI validator and job-start request.
+function CpAIJobStreet:getStreetRouteRequest()
     local vehicle=self:getVehicle()
     if not CpStreetNetwork.isAvailable() or not vehicle or vehicle.isDeleted then return nil,'CP_street_singleplayer' end
-    local x,_,z=getWorldTranslation(vehicle:getAIDirectionNode())
-    local dx,_,dz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
-    return g_cpStreetNetwork:route(x,z,dx,dz,self.cpJobParameters.target:getValue())
+    local goalId=self.cpJobParameters.target:getValue()
+    local request={goalId=goalId,junctionRange=30,revision=g_cpStreetNetwork.revision}
+    if not g_cpStreetNetwork.nodes[goalId] or not g_cpStreetNetwork.nodes[goalId].name then return nil,'CP_street_noTarget',request end
+    request.x,_,request.z=getWorldTranslation(vehicle:getAIDirectionNode())
+    request.dx,_,request.dz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
+    request.startId,request.distance=g_cpStreetNetwork:nearest(request.x,request.z)
+    request.radius=AIUtil.getTurningRadius(vehicle)
+    if not request.startId or request.distance>g_cpStreetNetwork.MAX_ENTRY_DISTANCE+0.001 then return nil,'CP_street_nearStart',request end
+    if request.startId==goalId then return nil,'CP_street_noRoute',request end
+    if type(request.radius)~='number' or request.radius~=request.radius or request.radius<=0 or request.radius>=1000 then return nil,'CP_street_startFailed',request end
+    return request
 end
 function CpAIJobStreet:validate(farmId)
     local valid,message=CpAIJob.validate(self,farmId)
     if not valid then return false,message end
-    local route,errorKey=self:buildRoute()
-    if not route then return false,g_i18n:getText(errorKey) end
+    local request,errorKey,details=self:getStreetRouteRequest()
+    if not request then
+        CpStreetDiagnostics.failure(self:getVehicle(),errorKey,details)
+        return false,g_i18n:getText(errorKey)
+    end
     return true,''
 end
-
 function CpAIJobStreet:getIsStartable(connection)
     local allowed,code=CpAIJob.getIsStartable(self,connection)
     if not allowed then return allowed,code end
-    if not self:buildRoute() then return false,100 end
+    local request,errorKey,details=self:getStreetRouteRequest()
+    if not request then CpStreetDiagnostics.failure(self:getVehicle(),errorKey,details);return false,100 end
     return true,AIJob.START_SUCCESS
 end
 function CpAIJobStreet.getIsStartErrorText(code)

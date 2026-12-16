@@ -40,6 +40,7 @@ function GraphPathfinder.GraphEdge:clone()
     -- Optional street topology metadata. Ordinary graph users remain purely
     -- geometric; the street adapter must preserve IDs across graph copies.
     clone.streetSegmentId = self.streetSegmentId
+    clone.streetEndpointIds = self.streetEndpointIds
     if self.streetSegmentId then
         for i,v in ipairs(self) do clone[i].streetNodeId=v.streetNodeId end
     end
@@ -258,6 +259,7 @@ function GraphPathfinder:createGraphEntryAndExit(start, goal)
                     closestVertex.ix, closestVertex.x, closestVertex.y)
             local newEdge = GraphPathfinder.GraphEdge(edge:getDirection())
             newEdge.streetSegmentId = edge.streetSegmentId
+            newEdge.streetEndpointIds = edge.streetEndpointIds
             for j = closestVertex.ix, #edge do
                 newEdge:append(edge[j])
                 newEdge[#newEdge].streetNodeId=edge[j].streetNodeId
@@ -306,13 +308,13 @@ function GraphPathfinder:createGraphEntryAndExit(start, goal)
     if #entryEdges==0 or #exitEdges==0 then return nil,nil end
     -- only use the edge if it is close enough to the closest
     local maxDistance = entryEdges[1].d + self.range
-    for i = 1, math.min(#entryEdges, 2) do
+    for i = 1, math.min(#entryEdges, self.maxEntryExitCandidates or 2) do
         if entryEdges[i].d <= maxDistance then
             table.insert(self.graph, GraphPathfinder.HelperGraphEdge(GraphPathfinder.UNIDIRECTIONAL, { start, entryEdges[i].vertex }))
         end
     end
     maxDistance = exitEdges[1].d + self.range
-    for i = 1, math.min(#exitEdges, 2) do
+    for i = 1, math.min(#exitEdges, self.maxEntryExitCandidates or 2) do
         if exitEdges[i].d <= maxDistance then
             table.insert(self.graph, GraphPathfinder.HelperGraphEdge(GraphPathfinder.UNIDIRECTIONAL, { exitEdges[i].vertex, goal }))
         end
@@ -327,6 +329,7 @@ end
 ---@param edges GraphPathfinder.GraphEdge[]
 function GraphPathfinder:addTransitions(edges)
     local path = Polyline()
+    if self.geometryLogLevel then path.logger:setLevel(self.geometryLogLevel) end
     for i = 1, #edges - 1 do
         local lastVertex = edges[i][#edges[i]]
         local exitEdge = lastVertex:getEntryEdge()

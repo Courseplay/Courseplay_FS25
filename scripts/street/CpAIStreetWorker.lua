@@ -32,6 +32,7 @@ function CpAIStreetWorker.registerEventListeners(vehicleType)
     SpecializationUtil.registerEventListener(vehicleType, 'onLoadFinished', CpAIStreetWorker)
     SpecializationUtil.registerEventListener(vehicleType, 'onReadStream', CpAIStreetWorker)
     SpecializationUtil.registerEventListener(vehicleType, 'onWriteStream', CpAIStreetWorker)
+    SpecializationUtil.registerEventListener(vehicleType, 'onDraw', CpAIStreetWorker)
 end
 
 function CpAIStreetWorker.registerFunctions(vehicleType)
@@ -118,3 +119,10 @@ function CpAIStreetWorker:getCpStreetWorkerJob()
 end
 
 
+
+function CpAIStreetWorker:onDraw()
+    if not CpStreetNetwork.isAvailable() or not self:getIsEntered() or not self:cpIsHudStreetJobSelected() or g_gui:getIsGuiVisible() then return end
+    local strategy=self:getCpDriveStrategy()
+    if strategy and not strategy:is_a(AIDriveStrategyStreet) then return end
+    CpStreetDiagnostics.draw(self,strategy)
+end

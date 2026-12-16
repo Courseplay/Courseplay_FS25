@@ -1,8 +1,7 @@
-# Segment backend and GraphPathfinder preparation
+# Segment backend and live GraphPathfinder
 
-This change does not activate a new editor or driving behavior. The current
-street editor, importer, network format and Dijkstra driving route remain
-unchanged while they are being tested in game.
+The street driver now uses the real GraphPathfinder. The editor, importer and
+persistent point-network format remain unchanged.
 
 ## Ready for the next integration step
 
@@ -14,8 +13,9 @@ unchanged while they are being tested in game.
 - Point IDs and target names survive conversion back to the existing network.
 - Segment IDs stay stable within edits to the model; removed IDs are not reused.
 - CpStreetGraphAdapter translates segments to actual GraphPathfinder.GraphEdge objects.
-- The adapter only permits transitions through identical shared point IDs. Nearby
-  or coincident roads do not become connected implicitly.
+- The adapter defaults to identical shared point IDs. The live driver additionally
+  permits plausible physical endpoint gaps up to 30 m, with travel-direction checks
+  against U-turns, backwards joins and sideways jumps between parallel roads.
 - Search states also retain the incoming segment, so separate approaches to one
   junction do not overwrite each other in the closed list.
 - Existing radius-aware GraphPathfinder transition geometry is reused.
@@ -23,8 +23,8 @@ unchanged while they are being tested in game.
 
 ## Shared GraphPathfinder changes
 
-Only optional street point/segment metadata, an optional entry/exit filter and a
-safe missing-entry/exit return were added. Legacy graph callers do not set these
+Optional street point/segment metadata, entry/exit filtering and candidate limits,
+geometry logging control and safe missing-entry/exit returns were added. Legacy graph callers do not set these
 fields. Their existing ten regression tests pass unchanged.
 
 ## Not integrated yet
@@ -35,9 +35,11 @@ migration when the new editor becomes active. Original spline segment boundaries
 were not recorded by the current importer, so they cannot all be recovered from
 geometry alone; optional explicit boundary IDs are supported by the model.
 
-The active street driver has not been switched to the adapter. Vehicle-specific
-radius must be supplied by that future integration. Tests use actual 6 m and 15 m
-radii and real GraphPathfinder/Polyline/Dubins geometry.
+The live driver supplies AIUtil.getTurningRadius(vehicle). Search runs in a coroutine;
+final collision checks are spread over updates while the vehicle remains stopped.
+The accepted course is drawn locally: cyan remaining, orange current, gray passed.
+Vehicle pathfinder debug enables readable Street-prefixed log entries.
+Tests use actual 6 m and 15 m radii and real GraphPathfinder/Polyline/Dubins geometry.
 
 Validation is not a full swept-area or trailer simulation. The adapter checks
 intermediate geometry against the supplied constraints with trailer checks

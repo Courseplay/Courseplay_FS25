@@ -1,0 +1,69 @@
+CpStreetDiagnostics={}
+function CpStreetDiagnostics.enabled(vehicle)
+    return vehicle~=nil and CpDebug and CpDebug:isChannelActive(CpDebug.DBG_PATHFINDER,vehicle)
+end
+function CpStreetDiagnostics.log(vehicle,format,...)
+    if CpStreetDiagnostics.enabled(vehicle) then CpUtil.debugVehicle(CpDebug.DBG_PATHFINDER,vehicle,'Street: '..format,...) end
+end
+function CpStreetDiagnostics.failure(vehicle,key,request)
+    if not CpStreetDiagnostics.enabled(vehicle) then return end
+    local signature=tostring(key)..':'..tostring(request and request.goalId)..':'..tostring(request and request.startId)
+    if vehicle.cpStreetLastFailure==signature and g_time<(vehicle.cpStreetLastFailureAt or 0)+2000 then return end
+    vehicle.cpStreetLastFailure=signature;vehicle.cpStreetLastFailureAt=g_time
+    CpStreetDiagnostics.log(vehicle,'route rejected: %s; target=%s, entry=%s, entry distance=%.1fm, radius=%.1fm',
+        g_i18n:getText(key),tostring(request and request.goalId or '-'),tostring(request and request.startId or '-'),
+        request and type(request.distance)=='number' and request.distance or -1,request and type(request.radius)=='number' and request.radius or -1)
+end
+function CpStreetDiagnostics.begin(vehicle,request)
+    local network=g_cpStreetNetwork
+    local a,b=network.nodes[request.startId],network.nodes[request.goalId]
+    vehicle.cpStreetRoutePreview={revision=network.revision,start=a,goal=b,current=1,failed=false}
+    CpStreetDiagnostics.log(vehicle,'search started: target "%s" (#%d), entry #%d at %.1fm, radius %.1fm, junction gap up to %.1fm; network %d points',
+        b.name or '',request.goalId,request.startId,request.distance,request.radius,request.junctionRange,network.nodeCount)
+    CpStreetDiagnostics.log(vehicle,'positions: vehicle %.1f/%.1f, entry %.1f/%.1f, target %.1f/%.1f; heading %.2f/%.2f',
+        request.x or a.x,request.z or a.z,a.x,a.z,b.x,b.z,request.dx,request.dz)
+end
+function CpStreetDiagnostics.setCourse(vehicle,course)
+    local preview=vehicle.cpStreetRoutePreview
+    if not preview then return end
+    preview.points={};preview.current=1;preview.failed=false
+    for i=1,course:getNumberOfWaypoints() do
+        local x,y,z=course:getWaypointPosition(i);preview.points[i]={x=x,y=y+0.25,z=z}
+    end
+end
+function CpStreetDiagnostics.draw(vehicle,strategy)
+    local preview=vehicle.cpStreetRoutePreview
+    if not preview or not g_cpStreetNetwork or preview.revision~=g_cpStreetNetwork.revision then return end
+    local x,_,z=getWorldTranslation(vehicle.rootNode)
+    local points=preview.points
+    local current=preview.current or 1
+    if strategy and strategy.ppc and not strategy.planning then current=strategy.ppc:getRelevantWaypointIx() or current end
+    preview.current=current
+    if points then
+        for i=1,#points-1 do
+            local p,q=points[i],points[i+1]
+            if (p.x-x)^2+(p.z-z)^2<400*400 or (q.x-x)^2+(q.z-z)^2<400*400 then
+                local r,g,b=0,0.85,1
+                if i<current then r,g,b=0.4,0.4,0.4 end
+                if i==current then r,g,b=1,0.65,0 end
+                DebugUtil.drawDebugLine(p.x,p.y,p.z,q.x,q.y,q.z,r,g,b)
+                if i%10==1 then
+                    local dx,dz=q.x-p.x,q.z-p.z;local length=math.sqrt(dx*dx+dz*dz)
+                    if length>0.01 then
+                        dx,dz=dx/length,dz/length
+                        DebugUtil.drawDebugLine(q.x,q.y,q.z,q.x-dx+dz*0.5,q.y,q.z-dz-dx*0.5,r,g,b)
+                        DebugUtil.drawDebugLine(q.x,q.y,q.z,q.x-dx-dz*0.5,q.y,q.z-dz+dx*0.5,r,g,b)
+                    end
+                end
+            end
+        end
+    end
+    local function marker(p,r,g,b)
+        if not p or (p.x-x)^2+(p.z-z)^2>400*400 then return end
+        local y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+0.3
+        DebugUtil.drawDebugLine(p.x-1,y,p.z,p.x+1,y,p.z,r,g,b)
+        DebugUtil.drawDebugLine(p.x,y,p.z-1,p.x,y,p.z+1,r,g,b)
+        DebugUtil.drawDebugLine(p.x,y,p.z,p.x,y+2,p.z,r,g,b)
+    end
+    marker(preview.start,0,1,0);marker(preview.goal,1,0.2,0.2)
+end

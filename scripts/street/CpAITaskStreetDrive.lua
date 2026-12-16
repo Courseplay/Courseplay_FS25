@@ -3,10 +3,10 @@ function CpAITaskStreetDrive:start()
     CpAITask.start(self)
     if not self.isServer then return end
     -- Rebuild on the server at task start; never trust a client-supplied route.
-    local points=self.job:buildRoute()
-    if not points then self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new());return end
+    local request,errorKey,details=self.job:getStreetRouteRequest()
+    if not request then CpStreetDiagnostics.failure(self.vehicle,errorKey,details);self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new());return end
     local strategy=AIDriveStrategyStreet(self,self.job)
-    strategy.routePoints=points
+    strategy.routeRequest=request
     strategy:setAIVehicle(self.vehicle,self.job:getCpJobParameters())
     self.vehicle:startCpWithStrategy(strategy)
 end
