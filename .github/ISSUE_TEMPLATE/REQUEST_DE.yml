@@ -48,7 +48,9 @@ body:
     - 8.1.0.1
     - 8.1.0.2
     - 8.1.0.3
-    default: 27
+    - 8.2.0.0
+    - 8.2.0.1
+    default: 29
   validations:
     required: true
 - type: dropdown
