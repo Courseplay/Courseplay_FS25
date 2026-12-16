@@ -35,6 +35,7 @@ function CpAISiloLoaderWorker.registerEventListeners(vehicleType)
     SpecializationUtil.registerEventListener(vehicleType, 'onLoadFinished', CpAISiloLoaderWorker)
     SpecializationUtil.registerEventListener(vehicleType, 'onReadStream', CpAISiloLoaderWorker)
     SpecializationUtil.registerEventListener(vehicleType, 'onWriteStream', CpAISiloLoaderWorker)
+    SpecializationUtil.registerEventListener(vehicleType, 'onDelete', CpAISiloLoaderWorker)
 end
 
 function CpAISiloLoaderWorker.registerFunctions(vehicleType)
@@ -88,6 +89,39 @@ end
 
 function CpAISiloLoaderWorker:onUpdate(dt)
     local spec = self.spec_cpAISiloLoaderWorker
+    if not self.isClient or spec == nil then return end
+    if spec.trailerMarkerUpdateAt and g_time < spec.trailerMarkerUpdateAt then return end
+    spec.trailerMarkerUpdateAt = g_time + 500
+    local job = self.getJob and self:getJob()
+    local activeSiloJob = self:getIsCpActive() and job and job.is_a and job:is_a(CpAIJobSiloLoader)
+    local preview = not self:getIsCpActive() and CpUtil.getCurrentVehicle() == self and
+        self.cpIsHudSiloLoaderJobSelected and self:cpIsHudSiloLoaderJobSelected()
+    if (activeSiloJob or preview) and AIUtil.hasChildVehicleWithSpecialization(self, Shovel) and
+        not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt) then
+        local markerJob = activeSiloJob and job or spec.cpJob
+        local parameters = markerJob and markerJob.getCpJobParameters and markerJob:getCpJobParameters()
+        if parameters and parameters.unloadAt and parameters.unloadPosition and
+            parameters.unloadAt:getValue() == CpSiloLoaderJobParameters.UNLOAD_TRAILER then
+            local valid, area = CpAIJobSiloLoader.getTrailerUnloadArea(parameters.unloadPosition)
+            if valid then
+                if not spec.trailerSearchMarker and not spec.trailerSearchMarkerFailed then
+                    spec.trailerSearchMarker = TrailerSearchAreaMarker()
+                    spec.trailerSearchMarkerFailed = spec.trailerSearchMarker.root == nil
+                end
+                if spec.trailerSearchMarker then spec.trailerSearchMarker:setArea(area) end
+                return
+            end
+        end
+    end
+    if spec.trailerSearchMarker then spec.trailerSearchMarker:setVisible(false) end
+end
+
+function CpAISiloLoaderWorker:onDelete()
+    local spec = self.spec_cpAISiloLoaderWorker
+    if spec and spec.trailerSearchMarker then
+        spec.trailerSearchMarker:delete()
+        spec.trailerSearchMarker = nil
+    end
 end
 
 function CpAISiloLoaderWorker:getCanStartCpSiloLoaderWorker()

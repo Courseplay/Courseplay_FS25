@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<i3D name="cpTrailerSearchCorner" version="1.6">
+  <Files>
+    <File fileId="1" filename="$data/shared/warningStripes_diffuse.png"/>
+    <File fileId="2" filename="$data/shared/warningStripes_normal.png"/>
+    <File fileId="3" filename="$data/shared/warningStripes_specular.png"/>
+  </Files>
+  <Materials>
+    <Material name="cpSearchWarningStripes" materialId="1">
+      <Texture fileId="1"/>
+      <Normalmap fileId="2"/>
+      <Glossmap fileId="3"/>
+    </Material>
+  </Materials>
+  <Shapes>
+    <IndexedTriangleSet name="searchCorner" shapeId="1" bvCenter="0.75 0 0.75" bvRadius="1.1">
+      <Vertices count="8" normal="true" uv0="true">
+        <v p="0 0 0" n="0 1 0" t0="0 0"/>
+        <v p="1.5 0 0" n="0 1 0" t0="3 0"/>
+        <v p="1.5 0 0.18" n="0 1 0" t0="3 0.36"/>
+        <v p="0 0 0.18" n="0 1 0" t0="0 0.36"/>
+        <v p="0 0 0.18" n="0 1 0" t0="0 0.36"/>
+        <v p="0.18 0 0.18" n="0 1 0" t0="0.36 0.36"/>
+        <v p="0.18 0 1.5" n="0 1 0" t0="0.36 3"/>
+        <v p="0 0 1.5" n="0 1 0" t0="0 3"/>
+      </Vertices>
+      <Triangles count="4">
+        <t vi="0 2 1"/><t vi="0 3 2"/>
+        <t vi="4 6 5"/><t vi="4 7 6"/>
+      </Triangles>
+      <Subsets count="1">
+        <Subset firstVertex="0" numVertices="8" firstIndex="0" numIndices="12"/>
+      </Subsets>
+    </IndexedTriangleSet>
+  </Shapes>
+  <Scene>
+    <Shape name="cpTrailerSearchCorner" shapeId="1" nodeId="1" materialIds="1"
+      castsShadows="false" receiveShadows="true" terrainDecal="true" clipDistance="150"/>
+  </Scene>
+</i3D>
