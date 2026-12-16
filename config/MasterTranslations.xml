@@ -798,8 +798,8 @@
             <Text language="en"><![CDATA[Use TPS positions]]></Text>
         </Translation>
         <Translation name="CP_vehicle_setting_useTpsShovelPositions_tooltip">
-            <Text language="de"><![CDATA[Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt eine TPS-Version mit CP-Schnittstelle.]]></Text>
-            <Text language="en"><![CDATA[Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires a TPS version with the CP interface.]]></Text>
+            <Text language="de"><![CDATA[Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt Tool Position Saver ab Version 1.0.0.1 mit CP-Schnittstelle.]]></Text>
+            <Text language="en"><![CDATA[Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface.]]></Text>
         </Translation>
 		<Translation name="CP_vehicle_setting_subTitle_bunkerSilo">
 			<Text language="de"><![CDATA[Siloarbeiter Einstellungen]]></Text>

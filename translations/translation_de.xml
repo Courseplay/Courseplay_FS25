@@ -242,7 +242,7 @@
     <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Anhänger-Suchbereich anzeigen"/>
     <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Zeigt im Schaufelmodus den Anhänger-Suchbereich mit flachen gelb-schwarzen Bodenecken an."/>
     <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Positionen von TPS verwenden"/>
-    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt eine TPS-Version mit CP-Schnittstelle."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt Tool Position Saver ab Version 1.0.0.1 mit CP-Schnittstelle."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Siloarbeiter Einstellungen"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Arbeitsbreite"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Arbeitsbreite. Wert: 0 - 50"/>

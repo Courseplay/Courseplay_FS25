@@ -242,7 +242,7 @@
     <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Show trailer search area"/>
     <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Show the trailer search area in shovel mode with flat yellow and black ground corner markings."/>
     <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
-    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires a TPS version with the CP interface."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Impostazioni del lavoratore del bunker silo"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Larghezza di lavoro"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Larghezza di lavoro. Valore: 0 - 50"/>
