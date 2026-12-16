@@ -1105,5 +1105,19 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Kursmanager öffnen"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Abfahrer für manuell gefahrenen Ernter umschalten"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Menu öffnen"/>
+    <!---->
+    <!--Silo area editor-->
+    <!---->
+    <text name="CP_siloAreaEditor_title" text="Silo-Erkennungsbereich bearbeiten"/>
+    <text name="CP_siloAreaEditor_primary" text="Punkt setzen / ziehen"/>
+    <text name="CP_siloAreaEditor_remove" text="Punkt entfernen"/>
+    <text name="CP_siloAreaEditor_front" text="Vorderseite"/>
+    <text name="CP_siloAreaEditor_back" text="Rückseite"/>
+    <text name="CP_siloAreaEditor_draft" text="Testentwurf – Fahrzeugerkennung unverändert"/>
+    <text name="CP_siloAreaEditor_invalid" text="Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen"/>
+    <text name="CP_siloAreaEditor_confirm" text="Entwurf übernehmen"/>
+    <text name="CP_siloAreaEditor_side" text="Vorder-/Rückseite"/>
+    <text name="CP_siloAreaEditor_clear" text="Fläche leeren"/>
+    <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
   </texts>
 </l10n>

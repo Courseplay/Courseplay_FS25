@@ -1121,5 +1121,19 @@ Ora la tua selezione dovrebbe essere simile all'immagine.
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Apre gestore percorsi"/>
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Apri menu"/>
+    <!---->
+    <!--Silo area editor-->
+    <!---->
+    <text name="CP_siloAreaEditor_title" text="Edit silo detection area"/>
+    <text name="CP_siloAreaEditor_primary" text="Place / drag point"/>
+    <text name="CP_siloAreaEditor_remove" text="Remove point"/>
+    <text name="CP_siloAreaEditor_front" text="Front side"/>
+    <text name="CP_siloAreaEditor_back" text="Back side"/>
+    <text name="CP_siloAreaEditor_draft" text="Test draft – vehicle detection unchanged"/>
+    <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
+    <text name="CP_siloAreaEditor_confirm" text="Keep draft"/>
+    <text name="CP_siloAreaEditor_side" text="Front / back"/>
+    <text name="CP_siloAreaEditor_clear" text="Clear area"/>
+    <text name="CP_siloAreaEditor_reset" text="Default area"/>
   </texts>
 </l10n>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GUI onOpen="onOpen" onClose="onClose">
+    <Text profile="fs25_menuHeaderTitle" position="40px -30px" anchor="0 1" text="$l10n_CP_siloAreaEditor_title"/>
+    <Text profile="fs25_menuHeaderTitle" position="40px -75px" anchor="0 1" textSize="18px" id="statusText"/>
+    <Button profile="buttonOK" position="40px 30px" text="$l10n_CP_siloAreaEditor_confirm" onClick="onConfirm"/>
+    <Button profile="buttonBack" position="280px 30px" text="$l10n_button_cancel" onClick="onClickBack"/>
+    <Button profile="buttonActivate" position="520px 30px" text="$l10n_CP_siloAreaEditor_side" onClick="onSide"/>
+    <Button profile="buttonExtra1" position="790px 30px" text="$l10n_CP_siloAreaEditor_clear" onClick="onClear"/>
+    <Button profile="buttonExtra2" position="1060px 30px" text="$l10n_CP_siloAreaEditor_reset" onClick="onReset"/>
+</GUI>

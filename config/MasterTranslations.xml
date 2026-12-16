@@ -3352,4 +3352,50 @@ TPS extension
 		</Translation>
 		-->
 	</Category>
+    <Category name="Silo area editor">
+        <Translation name="CP_siloAreaEditor_title">
+            <Text language="de"><![CDATA[Silo-Erkennungsbereich bearbeiten]]></Text>
+            <Text language="en"><![CDATA[Edit silo detection area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_primary">
+            <Text language="de"><![CDATA[Punkt setzen / ziehen]]></Text>
+            <Text language="en"><![CDATA[Place / drag point]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_remove">
+            <Text language="de"><![CDATA[Punkt entfernen]]></Text>
+            <Text language="en"><![CDATA[Remove point]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_front">
+            <Text language="de"><![CDATA[Vorderseite]]></Text>
+            <Text language="en"><![CDATA[Front side]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_back">
+            <Text language="de"><![CDATA[Rückseite]]></Text>
+            <Text language="en"><![CDATA[Back side]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_draft">
+            <Text language="de"><![CDATA[Testentwurf – Fahrzeugerkennung unverändert]]></Text>
+            <Text language="en"><![CDATA[Test draft – vehicle detection unchanged]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_invalid">
+            <Text language="de"><![CDATA[Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen]]></Text>
+            <Text language="en"><![CDATA[Invalid area: at least 3 points, no crossings]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_confirm">
+            <Text language="de"><![CDATA[Entwurf übernehmen]]></Text>
+            <Text language="en"><![CDATA[Keep draft]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_side">
+            <Text language="de"><![CDATA[Vorder-/Rückseite]]></Text>
+            <Text language="en"><![CDATA[Front / back]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_clear">
+            <Text language="de"><![CDATA[Fläche leeren]]></Text>
+            <Text language="en"><![CDATA[Clear area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_reset">
+            <Text language="de"><![CDATA[Standardfläche]]></Text>
+            <Text language="en"><![CDATA[Default area]]></Text>
+        </Translation>
+    </Category>
 </Translations>

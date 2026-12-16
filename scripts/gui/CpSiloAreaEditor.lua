@@ -1,0 +1,159 @@
+--- First-stage local 3D editor. Drafts belong to the silo wrapper, never a vehicle.
+CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText'}}
+local CpSiloAreaEditor_mt=Class(CpSiloAreaEditor,ScreenElement)
+
+function CpSiloAreaEditor.new()
+    local self=ScreenElement.new(nil,CpSiloAreaEditor_mt)
+    self:exposeControlsAsFields(CpSiloAreaEditor.CONTROLS)
+    self.noBackgroundNeeded=true
+    self.camera=GuiTopDownCamera.new()
+    self.cursor=GuiTopDownCursor.new()
+    self.actions={}
+    return self
+end
+
+function CpSiloAreaEditor.getSilo(vehicle)
+    if not vehicle or vehicle.isDeleted or vehicle:getIsCpActive() then return nil end
+    local parameters=vehicle:getCpBunkerSiloWorkerJobParameters()
+    local x,z=parameters.siloPosition:getPosition()
+    local _,silo=g_bunkerSiloManager:getBunkerSiloAtPosition(x,z)
+    if not silo then
+        x,_,z=getWorldTranslation(vehicle.rootNode)
+        _,silo=g_bunkerSiloManager:getBunkerSiloAtPosition(x,z)
+    end
+    return silo
+end
+
+function CpSiloAreaEditor.openForVehicle(vehicle)
+    local silo=CpSiloAreaEditor.getSilo(vehicle)
+    if not silo or g_gui:getIsGuiVisible() then return end
+    if not CpSiloAreaEditor.screen then
+        CpSiloAreaEditor.screen=CpSiloAreaEditor.new()
+        g_gui:loadGui(Courseplay.BASE_DIRECTORY..'config/gui/SiloAreaEditor.xml','CpSiloAreaEditor',CpSiloAreaEditor.screen)
+    end
+    CpSiloAreaEditor.screen.model=SiloAreaEditorModel(silo)
+    g_gui:showGui('CpSiloAreaEditor')
+end
+
+function CpSiloAreaEditor:onOpen()
+    CpSiloAreaEditor:superClass().onOpen(self)
+    self:toggleCustomInputContext(true,self.CONTEXT)
+    self.camera:setTerrainRootNode(g_currentMission.terrainRootNode)
+    self.camera:setEdgeScrollingOffset(0,0.12,1,0.9)
+    self.camera:activate()
+    local x,z=self.model.silo:getCenter()
+    self.camera:setCameraPosition(x,z)
+    self.cursor:activate()
+    self.cursor:setShape(GuiTopDownCursor.SHAPES.CIRCLE)
+    self.cursor:setShapeSize(1)
+    self.dragIndex=nil;self.primaryValue=0
+    local _,id=g_inputBinding:registerActionEvent(InputAction.CONSTRUCTION_ACTION_PRIMARY,self,self.onPrimary,true,true,true,true)
+    self.actions[#self.actions+1]=id
+    g_inputBinding:setActionEventText(id,g_i18n:getText('CP_siloAreaEditor_primary'))
+    _,id=g_inputBinding:registerActionEvent(InputAction.CONSTRUCTION_ACTION_SECONDARY,self,self.onRemove,false,true,false,true)
+    self.actions[#self.actions+1]=id
+    g_inputBinding:setActionEventText(id,g_i18n:getText('CP_siloAreaEditor_remove'))
+    self.helpWasVisible=g_currentMission.hud.inputHelp:getVisible()
+    g_currentMission.hud:setInputHelpVisible(true,true)
+    self:updateStatus()
+end
+
+function CpSiloAreaEditor:onClose()
+    for _,id in ipairs(self.actions) do g_inputBinding:removeActionEvent(id) end
+    self.actions={}
+    self.cursor:deactivate()
+    self.camera:deactivate()
+    self:toggleCustomInputContext(false,self.CONTEXT)
+    g_currentMission.hud:setInputHelpVisible(self.helpWasVisible)
+    self.model=nil;self.dragIndex=nil;self.primaryValue=0
+    CpSiloAreaEditor:superClass().onClose(self)
+end
+
+function CpSiloAreaEditor:delete()
+    if self.isOpen then self:onClose() end
+    self.cursor:delete();self.camera:delete()
+    if CpSiloAreaEditor.screen==self then CpSiloAreaEditor.screen=nil end
+    CpSiloAreaEditor:superClass().delete(self)
+end
+
+function CpSiloAreaEditor:updateStatus()
+    local side=g_i18n:getText(self.model.side=='front' and 'CP_siloAreaEditor_front' or 'CP_siloAreaEditor_back')
+    local status=g_i18n:getText(self.model:isValid() and 'CP_siloAreaEditor_draft' or 'CP_siloAreaEditor_invalid')
+    self.statusText:setText(string.format('%s (%d/32) — %s',side,#self.model:getPoints(),status))
+end
+
+function CpSiloAreaEditor:onPrimary(_,value)
+    if value==0 then self.dragIndex=nil;self.primaryValue=0;return end
+    if self.inMenu or not self.model then self.primaryValue=value;return end
+    local x,_,z=self.cursor:getPosition()
+    if x==nil or z==nil then return end
+    if self.primaryValue~=1 then
+        self.dragIndex=self.model:nearest(x,z)
+        if not self.dragIndex then self.model:add(x,z) end
+    end
+    self.primaryValue=1
+    self:updateStatus()
+end
+
+function CpSiloAreaEditor:onRemove()
+    if self.inMenu or not self.model then return end
+    local x,_,z=self.cursor:getPosition()
+    if x==nil or z==nil then return end
+    local index=self.model:nearest(x,z)
+    if index then table.remove(self.model:getPoints(),index);self.dragIndex=nil;self:updateStatus() end
+end
+
+function CpSiloAreaEditor:onSide()
+    self.model.side=self.model.side=='front' and 'back' or 'front'
+    self.dragIndex=nil;self:updateStatus()
+end
+function CpSiloAreaEditor:onClear() self.model.areas[self.model.side]={};self.dragIndex=nil;self:updateStatus() end
+function CpSiloAreaEditor:onReset() self.model:reset();self.dragIndex=nil;self:updateStatus() end
+function CpSiloAreaEditor:onConfirm()
+    if self.model:confirm() then g_gui:showGui('') else self:updateStatus() end
+end
+function CpSiloAreaEditor:onClickBack() g_gui:showGui('');return true end
+
+function CpSiloAreaEditor:update(dt)
+    CpSiloAreaEditor:superClass().update(self,dt)
+    self.camera:setCursorLocked(self.cursor.isCatchingCursor)
+    self.camera:update(dt)
+    self.cursor:setCameraRay(self.inMenu and nil or self.camera:getPickRay())
+    self.cursor:update(dt)
+    if self.dragIndex and not self.inMenu then
+        local x,_,z=self.cursor:getPosition()
+        if x and z then
+            self.model:getPoints()[self.dragIndex]={x=x,z=z}
+            self:updateStatus()
+        end
+    end
+end
+
+function CpSiloAreaEditor:mouseEvent(x,y,isDown,isUp,button,eventUsed)
+    self.inMenu=y<0.12 or y>0.9
+    self.camera.mouseDisabled=self.inMenu;self.cursor.mouseDisabled=self.inMenu
+    self.camera:setMouseEdgeScrollingActive(not self.inMenu)
+    self.camera:mouseEvent(x,y,isDown,isUp,button)
+    self.cursor:mouseEvent(x,y,isDown,isUp,button)
+    return CpSiloAreaEditor:superClass().mouseEvent(self,x,y,isDown,isUp,button,eventUsed)
+end
+
+function CpSiloAreaEditor:draw()
+    CpSiloAreaEditor:superClass().draw(self)
+    g_currentMission.hud:drawInputHelp(0.02,0.14)
+    self.cursor:draw()
+    for side,points in pairs(self.model.areas) do
+        local selected=side==self.model.side
+        local r,g,b=0.4,0.4,0.4
+        if selected then
+            if SiloAreaEditorModel.valid(points) then r,g,b=1,0.8,0 else r,g,b=1,0.1,0.1 end
+        end
+        for i,p in ipairs(points) do
+            local q=points[i%#points+1]
+            local py=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+0.15
+            local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.15
+            DebugUtil.drawDebugLine(p.x,py,p.z,q.x,qy,q.z,r,g,b)
+            if selected then DebugUtil.drawDebugLine(p.x,py,p.z,p.x,py+1,p.z,r,g,b) end
+        end
+    end
+end
