@@ -94,7 +94,7 @@ function HelperTerrainNode:place(x, y, z, yRotation)
     setTranslation(self.node, x, getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, 0, z) + y, z)
     if yRotation then
         -- leave z/x rotation as is
-        local xRotation, _, zRotation = getWorldRotation(node)
+        local xRotation, _, zRotation = getWorldRotation(self.node)
         setRotation(self.node, xRotation, yRotation, zRotation)
     end
 end

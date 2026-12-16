@@ -44,6 +44,7 @@ AIDriveStrategyShovelSiloLoader = CpObject(AIDriveStrategyCourse)
 --- States
 ----------------------------------------------------------------
 
+AIDriveStrategyShovelSiloLoader.supportsTpsShovelPositions = true
 AIDriveStrategyShovelSiloLoader.myStates = {
     DRIVING_ALIGNMENT_COURSE = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
     DRIVING_INTO_SILO = { shovelPosition = ShovelController.POSITIONS.LOADING, shovelMovingSpeed = 0 },
@@ -373,6 +374,7 @@ function AIDriveStrategyShovelSiloLoader:getDriveData(dt, vX, vY, vZ)
     elseif self.state == self.states.REVERSING_AWAY_FROM_UNLOAD then
         self:setMaxSpeed(self.settings.fieldSpeed:getValue())
     end
+    if self.frozen then self.shovelController:releaseTpsPosition() end
     if self.state.properties.shovelPosition then
         if not self.frozen and self.shovelController:moveShovelToPosition(self.state.properties.shovelPosition) then
             if self.state.properties.shovelMovingSpeed ~= nil then

@@ -759,8 +759,48 @@
 			<Text language="de"><![CDATA[Aktiv]]></Text>
 			<Text language="en"><![CDATA[Active]]></Text>
 		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_title">
+			<Text language="de"><![CDATA[Manueller Häcksler: Abfahrerseite]]></Text>
+			<Text language="en"><![CDATA[Manual forage harvester: unloader position]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_tooltip">
+			<Text language="de"><![CDATA[Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter.]]></Text>
+			<Text language="en"><![CDATA[Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind.]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_auto">
+			<Text language="de"><![CDATA[Automatisch]]></Text>
+			<Text language="en"><![CDATA[Automatic]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_left">
+			<Text language="de"><![CDATA[Links]]></Text>
+			<Text language="en"><![CDATA[Left]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_right">
+			<Text language="de"><![CDATA[Rechts]]></Text>
+			<Text language="en"><![CDATA[Right]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_manualChopperSide_behind">
+			<Text language="de"><![CDATA[Dahinter]]></Text>
+			<Text language="en"><![CDATA[Behind]]></Text>
+		</Translation>
 	</Category>
 	<Category name="Vehicle bunker silo settings">
+        <Translation name="CP_vehicle_setting_showShovelTrailerSearchArea_title">
+            <Text language="de"><![CDATA[Anhänger-Suchbereich anzeigen]]></Text>
+            <Text language="en"><![CDATA[Show trailer search area]]></Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip">
+            <Text language="de"><![CDATA[Zeigt im Schaufelmodus den Anhänger-Suchbereich mit flachen gelb-schwarzen Bodenecken an.]]></Text>
+            <Text language="en"><![CDATA[Show the trailer search area in shovel mode with flat yellow and black ground corner markings.]]></Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_useTpsShovelPositions_title">
+            <Text language="de"><![CDATA[Positionen von TPS verwenden]]></Text>
+            <Text language="en"><![CDATA[Use TPS positions]]></Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_useTpsShovelPositions_tooltip">
+            <Text language="de"><![CDATA[Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt Tool Position Saver ab Version 1.0.0.1 mit CP-Schnittstelle.]]></Text>
+            <Text language="en"><![CDATA[Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface.]]></Text>
+        </Translation>
 		<Translation name="CP_vehicle_setting_subTitle_bunkerSilo">
 			<Text language="de"><![CDATA[Siloarbeiter Einstellungen]]></Text>
 			<Text language="en"><![CDATA[Siloworker settings]]></Text>
@@ -1772,6 +1812,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 
 	</Category>
 	<Category name="Info texts">	
+        <Translation name="CP_infoTexts_waitingForTpsPositions">
+            <Text language="de"><![CDATA[Warte auf gültige TPS-Positionen 1–4]]></Text>
+            <Text language="en"><![CDATA[Waiting for valid TPS positions 1–4]]></Text>
+        </Translation>
 		<Translation name="CP_infoTexts_isStuck">
 			<Text language="de"><![CDATA[Hängt fest]]></Text>
 			<Text language="en"><![CDATA[Helper is stuck]]></Text>
@@ -1819,6 +1863,14 @@ The course is saved automatically on closing of the editor and overrides the sel
 		<Translation name="CP_infoTexts_outOfMoney">
 			<Text language="de"><![CDATA[Kein Geld mehr]]></Text>
 			<Text language="en"><![CDATA[Out of money]]></Text>
+		</Translation>
+		<Translation name="CP_infoTexts_waitingForHoseSupply">
+			<Text language="de"><![CDATA[Warte auf Gülle-/Gärrestversorgung]]></Text>
+			<Text language="en"><![CDATA[Waiting for slurry/digestate supply]]></Text>
+		</Translation>
+		<Translation name="CP_infoTexts_waitingForHoseTool">
+			<Text language="de">Warte auf Arbeitsbereitschaft des PnH-Geräts</Text>
+			<Text language="en">Waiting for PnH implement readiness</Text>
 		</Translation>
 		<Translation name="CP_infoTexts_waitForRainToFinish">
 			<Text language="de"><![CDATA[Warte auf besseres Wetter]]></Text>
@@ -1875,6 +1927,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 		<Translation name="CP_infoTexts_errorTooFarFromField">
 			<Text language="de"><![CDATA[Fahrzeug ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Vehicle is too far away from the field.]]></Text>
+		</Translation>
+		<Translation name="CP_infoTexts_manualChopperWaiting">
+			<Text language="de"><![CDATA[Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung]]></Text>
+			<Text language="en"><![CDATA[Manual unloader: waiting for clear ground or alignment]]></Text>
 		</Translation>
 	</Category>
 	<Category name="Custom field manager">	
@@ -3296,13 +3352,70 @@ TPS extension
 		</Translation>
 		-->
 	</Category>
-    <Category name="manualChopper">
-        <Translation name="CP_vehicle_setting_manualChopperSide_title"><Text language="de">Manueller Häcksler: Abfahrerseite</Text><Text language="en">Manual forage harvester: unloader position</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_tooltip"><Text language="de">Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter.</Text><Text language="en">Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind.</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_auto"><Text language="de">Automatisch</Text><Text language="en">Automatic</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_left"><Text language="de">Links</Text><Text language="en">Left</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_right"><Text language="de">Rechts</Text><Text language="en">Right</Text></Translation>
-        <Translation name="CP_vehicle_setting_manualChopperSide_behind"><Text language="de">Dahinter</Text><Text language="en">Behind</Text></Translation>
-        <Translation name="CP_infoTexts_manualChopperWaiting"><Text language="de">Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung</Text><Text language="en">Manual unloader: waiting for clear ground or alignment</Text></Translation>
+    <Category name="Silo area editor">
+        <Translation name="CP_siloAreaEditor_pickSilo">
+            <Text language="de"><![CDATA[Zum Auswählen in die Fläche des gewünschten Silos klicken.]]></Text>
+            <Text language="en"><![CDATA[Click inside the desired silo to select it.]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_title">
+            <Text language="de"><![CDATA[Silo-Erkennungsbereich bearbeiten]]></Text>
+            <Text language="en"><![CDATA[Edit silo detection area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_primary">
+            <Text language="de"><![CDATA[Punkt setzen / ziehen]]></Text>
+            <Text language="en"><![CDATA[Place / drag point]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_remove">
+            <Text language="de"><![CDATA[Punkt entfernen]]></Text>
+            <Text language="en"><![CDATA[Remove point]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_front">
+            <Text language="de"><![CDATA[Vorderseite]]></Text>
+            <Text language="en"><![CDATA[Front side]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_back">
+            <Text language="de"><![CDATA[Rückseite]]></Text>
+            <Text language="en"><![CDATA[Back side]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_draft">
+            <Text language="de"><![CDATA[Änderungen mit „Flächen übernehmen“ anwenden]]></Text>
+            <Text language="en"><![CDATA[Apply changes with "Apply areas"]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_invalid">
+            <Text language="de"><![CDATA[Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen]]></Text>
+            <Text language="en"><![CDATA[Invalid area: at least 3 points, no crossings]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_confirm">
+            <Text language="de"><![CDATA[Flächen übernehmen]]></Text>
+            <Text language="en"><![CDATA[Apply areas]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_side">
+            <Text language="de"><![CDATA[Vorder-/Rückseite]]></Text>
+            <Text language="en"><![CDATA[Front / back]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_disable">
+            <Text language="de"><![CDATA[Fläche deaktivieren]]></Text>
+            <Text language="en"><![CDATA[Disable area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_enable">
+            <Text language="de"><![CDATA[Fläche aktivieren]]></Text>
+            <Text language="en"><![CDATA[Enable area]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_active">
+            <Text language="de"><![CDATA[AKTIV]]></Text>
+            <Text language="en"><![CDATA[ACTIVE]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_inactive">
+            <Text language="de"><![CDATA[DEAKTIVIERT]]></Text>
+            <Text language="en"><![CDATA[DISABLED]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_disabled">
+            <Text language="de"><![CDATA[Fläche deaktiviert – Punkte bleiben erhalten]]></Text>
+            <Text language="en"><![CDATA[Area disabled – points retained]]></Text>
+        </Translation>
+        <Translation name="CP_siloAreaEditor_reset">
+            <Text language="de"><![CDATA[Standardfläche]]></Text>
+            <Text language="en"><![CDATA[Default area]]></Text>
+        </Translation>
     </Category>
 </Translations>

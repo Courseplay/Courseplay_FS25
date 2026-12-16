@@ -192,9 +192,11 @@ function SelfUnloadHelper:getTrailersTargetNodes(vehicleWithTrailers)
     for _, trailer in pairs(trailers) do 
         for ix, _ in pairs(trailer:getFillUnits()) do 
             local node = trailer:getFillUnitExactFillRootNode(ix)
-            local _, _, trailerOffset = localToLocal(node, trailer.rootNode, 0, 0, 0)
-            local _, _, vehicleOffset = localToLocal(vehicleWithTrailers.rootNode, trailer.rootNode, 0, 0, 0)
             if node then 
+                -- Not every fill unit exposes an exact fill node. Validate it
+                -- before passing it to the engine coordinate conversion.
+                local _, _, trailerOffset = localToLocal(node, trailer.rootNode, 0, 0, 0)
+                local _, _, vehicleOffset = localToLocal(vehicleWithTrailers.rootNode, trailer.rootNode, 0, 0, 0)
                 table.insert(targetNodes, {
                     node = node,
                     fillUnitIx = ix,

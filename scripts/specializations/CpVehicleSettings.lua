@@ -499,6 +499,38 @@ function CpVehicleSettings:isLoadingShovelOffsetSettingVisible()
     return not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt) 
 end
 
+function CpVehicleSettings:isTpsShovelPositionsVisible()
+    return self.spec_toolPositionSaver ~= nil and
+        AIUtil.hasChildVehicleWithSpecialization(self, Shovel) and
+        not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt)
+end
+
+function CpVehicleSettings:isShovelTrailerSearchAreaVisible()
+    return AIUtil.hasChildVehicleWithSpecialization(self, Shovel) and
+        not AIUtil.hasChildVehicleWithSpecialization(self, ConveyorBelt)
+end
+
+--- Keep the API checks below authoritative for development builds whose mod
+--- metadata is unavailable. Published versions must be TPS 1.0.0.1 or newer.
+function CpVehicleSettings.isTpsShovelVersionSupported()
+    local mod=g_modManager and g_modManager:getModByName('FS25_ToolPositionSaver')
+    local version=mod and mod.version
+    if type(version)~='string' then return true end
+    local major,minor,patch,build=version:match('^(%d+)%.(%d+)%.(%d+)%.(%d+)$')
+    if not major then return true end
+    local current={tonumber(major),tonumber(minor),tonumber(patch),tonumber(build)}
+    local required={1,0,0,1}
+    for i=1,4 do
+        if current[i]~=required[i] then return current[i]>required[i] end
+    end
+    return true
+end
+
+function CpVehicleSettings:isTpsShovelPositionsDisabled()
+    return self:getIsCpActive() or not CpVehicleSettings.isTpsShovelVersionSupported() or self.getHasTpsPositions == nil or
+        self.requestTpsPosition == nil or self.stopTpsPosition == nil or not self:getHasTpsPositions()
+end
+
 function CpVehicleSettings:isLoadingShovelOffsetSettingDisabled()
     return not AIUtil.isStopped(self)
 end

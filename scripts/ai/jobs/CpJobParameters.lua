@@ -361,7 +361,7 @@ function CpBunkerSiloJobParameters:init(job)
 end
 
 function CpBunkerSiloJobParameters.getSettings(vehicle)
-    return vehicle.spec_cpAIBunkerSiloWorker.cpJob:getCpJobParameters()
+    return vehicle:getCpBunkerSiloWorkerJobParameters()
 end
 
 function CpBunkerSiloJobParameters:isDrivingForwardsIntoSiloSettingVisible()

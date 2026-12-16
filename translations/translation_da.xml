@@ -230,9 +230,19 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Refill tool on the field"/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Waiting"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Active"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Show trailer search area"/>
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Show the trailer search area in shovel mode with flat yellow and black ground corner markings."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Siloarbejder indstilling"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Arbejdsbredde"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Arbejdsbredde. Værdi: 0 - 50"/>
@@ -453,10 +463,7 @@
     <text name="CP_courseManager_folder_dialog" text="Mappenavn:"/>
     <text name="CP_courseManager_course_dialog" text="Rutenavn:"/>
     <text name="CP_courseManager_deleteWarning" text="Er du sikker på du vil slette (%s)?"/>
-    <text name="CP_courseManager_editCourseWarning" text="Ruteredigeringen kan skabe problemer for ruter.
-Du bør kun bruge dette værktøj, når rutegeneratoren ikke kan skabe en god nok rute.
-Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rute.
-"/>
+    <text name="CP_courseManager_editCourseWarning" text="Ruteredigeringen kan skabe problemer for ruter. Du bør kun bruge dette værktøj, når rutegeneratoren ikke kan skabe en god nok rute. Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rute. "/>
     <text name="CP_courseManager_deleteError" text="Mappen er ikke tom(%s)!"/>
     <text name="CP_courseManager_entryExistAlreadyError" text="Ruten er allerede i mappen (%s)"/>
     <text name="CP_courseManager_noAccessError" text="Ingen adgang til mappe (%s)!"/>
@@ -500,6 +507,7 @@ Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rut
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Køretøjet sidder fast"/>
     <text name="CP_infoTexts_blockedByObject" text="Blokeret af et objekt"/>
     <text name="CP_infoTexts_shouldRefuel" text="Skal tankes"/>
@@ -512,6 +520,8 @@ Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rut
     <text name="CP_infoTexts_drivingToSelfUnload" text="køre til anhænger"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Field detection"/>
     <text name="CP_infoTexts_outOfMoney" text="Ikke nok penge"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Venter på at regnen stopper"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Waits for snow to disappear"/>
     <text name="CP_infoTexts_waitForUnloader" text="Waiting on unloader"/>
@@ -526,6 +536,7 @@ Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rut
     <text name="CP_infoTexts_errorPalletsAreFull" text="Pallets are full"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="No pallets"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Vehicle is too far away from the field."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -556,495 +567,98 @@ Ruten gemmes automatisk ved lukning af editoren og tilsidesætter den valgte rut
     <text name="CP_help_subTitle" text="A Modification for Farming Simulator 22 "/>
     <text name="CP_help_page_blank" text=""/>
     <text name="CP_help_page_General_title" text="General Information"/>
-    <text name="CP_help_page_GeneralBase_text" text="
-Courseplay giver dig mulighed for at generere markbaner med yderligere funktioner, for eksempel: forager.
-Det gør det også muligt at bruge ballepressere og fodervogne, der kan sendes på samme rute, som slåmaskine eller høstmaskine fra før.
-En anden stor egenskab er indsamling eller indpakning af baller på marken.
-markarbejdet kan sættes op til konvoj, som tillader brug af op til 5 chauffører, der arbejder i en konvoj på samme mark.
-Det er også muligt automatisk at få mejetærskeren til at læsse af i en trailer på/nær marken.
-Brugerdefinerede feltgrænser kan tildeles til banespil til brug, for eksempel: i tilfælde af en eng, som ikke genkendes som en normal mark.
-Endelig har cp et interface til Autodrive, som giver mulighed for genopfyldning af en såmaskine ved en nærliggende silo eller aflæsning af en fodervogn og så videre.
-
-For mere information besøg venligst vores github: https://github.com/Courseplay/Courseplay_FS22.
-Der kan du få hjælp eller rapportere ethvert problem, du har oplevet.
-Til sidst takker vi alle oversættere og vores fællesskab for at rapportere fejl, give feedback til brug og nye ideer.
-
-Hvad er eksperttilstanden:
-Når eksperttilstanden er deaktiveret, har du kun adgang til nogle indstillinger.
-De andre indstillinger er skjulte og indstillet til standardværdier, hvilket virker i de fleste situationer.
-På den måde forsøger vi at hjælpe brugerne med at komme lettere ind i Courseplay uden at blive overvældet af alle indstillingerne.
-"/>
+    <text name="CP_help_page_GeneralBase_text" text=" Courseplay giver dig mulighed for at generere markbaner med yderligere funktioner, for eksempel: forager. Det gør det også muligt at bruge ballepressere og fodervogne, der kan sendes på samme rute, som slåmaskine eller høstmaskine fra før. En anden stor egenskab er indsamling eller indpakning af baller på marken. markarbejdet kan sættes op til konvoj, som tillader brug af op til 5 chauffører, der arbejder i en konvoj på samme mark. Det er også muligt automatisk at få mejetærskeren til at læsse af i en trailer på/nær marken. Brugerdefinerede feltgrænser kan tildeles til banespil til brug, for eksempel: i tilfælde af en eng, som ikke genkendes som en normal mark. Endelig har cp et interface til Autodrive, som giver mulighed for genopfyldning af en såmaskine ved en nærliggende silo eller aflæsning af en fodervogn og så videre.  For mere information besøg venligst vores github: https://github.com/Courseplay/Courseplay_FS22. Der kan du få hjælp eller rapportere ethvert problem, du har oplevet. Til sidst takker vi alle oversættere og vores fællesskab for at rapportere fejl, give feedback til brug og nye ideer.  Hvad er eksperttilstanden: Når eksperttilstanden er deaktiveret, har du kun adgang til nogle indstillinger. De andre indstillinger er skjulte og indstillet til standardværdier, hvilket virker i de fleste situationer. På den måde forsøger vi at hjælpe brugerne med at komme lettere ind i Courseplay uden at blive overvældet af alle indstillingerne. "/>
     <text name="CP_help_page_extendedJobMenu_title" text="Udvidet AI-menu"/>
-    <text name="CP_help_page_startJobMenuBase_text" text="
-Først skal du vælge et køretøj i AI-menuen for at generere en rute eller få adgang til køretøjsindstillingerne og rute generatoren.
-Den aktuelt indlæste rute vil blive vist på kortet.
-De globale indstillinger er altid synlige.
-For at generere en rute og starte ruteopgaverne skal du oprette jobbet CP: markarbejde eller CP: Indsamle/wrappe baller, ligesom ved Giants-hjælperen.
-"/>
-    <text name="CP_help_page_startJobMenuFunctions_text" text="
-For at starte dit første CP-job, skal du vælge et køretøj og et eventuelt gyldigt redskab, som understøttes til jobbet.
-Derefter kan du ved at klikke på opret job vælge CP: markarbejde eller CP: Indsamle/wrappe baller
-med en balleindpakning eller balleopsamler påsat..
-"/>
-    <text name="CP_help_page_readyJobMenuBase_text" text="
-Med et CP-job valgt, skal du placere markpositionen på en mark for at generere ruten eller bruge ballefinderen på den.
-markpositionen styrer også nogenlunde udgangspunktet for dit forløb.
-Hvis du vil bruge Giants-hjælperen til at køre til feltet, så skal du også indstille målpositionen tæt på banens startpunkt.
-Bane offset-indstillingen bruges kun, hvis du ønsker at have flere hjælpere, der arbejder på den samme mark. For dette bedes du tjekke den separate hjælpemenuside nedenfor.
-"/>
-    <text name="CP_help_page_readyJobMenuFunctions_text" text="
-Når markpositionen er placeret korrekt på en mark, vil du se markgrænsen tegnet på kortet.
-Hvis du opretter et CP: markarbejde, får du adgang til rutegeneratorens indstillinger. 
-"/>
-    <text name="CP_help_page_JobMenuExtras_text" text="
-Nu er det muligt at starte hjølperen direkte fra menuen. Giants hjælperen kører til målpositionen, og derfra overtager CP-jobbet automatisk.
-Alternativt kan du også starte hjælperen fra HUD'en, hvis du er tæt på marken med køretøjet eller bruge AutoDrive-mod til at levere CP-jobbet tæt på marken.
-"/>
+    <text name="CP_help_page_startJobMenuBase_text" text=" Først skal du vælge et køretøj i AI-menuen for at generere en rute eller få adgang til køretøjsindstillingerne og rute generatoren. Den aktuelt indlæste rute vil blive vist på kortet. De globale indstillinger er altid synlige. For at generere en rute og starte ruteopgaverne skal du oprette jobbet CP: markarbejde eller CP: Indsamle/wrappe baller, ligesom ved Giants-hjælperen. "/>
+    <text name="CP_help_page_startJobMenuFunctions_text" text=" For at starte dit første CP-job, skal du vælge et køretøj og et eventuelt gyldigt redskab, som understøttes til jobbet. Derefter kan du ved at klikke på opret job vælge CP: markarbejde eller CP: Indsamle/wrappe baller med en balleindpakning eller balleopsamler påsat.. "/>
+    <text name="CP_help_page_readyJobMenuBase_text" text=" Med et CP-job valgt, skal du placere markpositionen på en mark for at generere ruten eller bruge ballefinderen på den. markpositionen styrer også nogenlunde udgangspunktet for dit forløb. Hvis du vil bruge Giants-hjælperen til at køre til feltet, så skal du også indstille målpositionen tæt på banens startpunkt. Bane offset-indstillingen bruges kun, hvis du ønsker at have flere hjælpere, der arbejder på den samme mark. For dette bedes du tjekke den separate hjælpemenuside nedenfor. "/>
+    <text name="CP_help_page_readyJobMenuFunctions_text" text=" Når markpositionen er placeret korrekt på en mark, vil du se markgrænsen tegnet på kortet. Hvis du opretter et CP: markarbejde, får du adgang til rutegeneratorens indstillinger.  "/>
+    <text name="CP_help_page_JobMenuExtras_text" text=" Nu er det muligt at starte hjølperen direkte fra menuen. Giants hjælperen kører til målpositionen, og derfra overtager CP-jobbet automatisk. Alternativt kan du også starte hjælperen fra HUD'en, hvis du er tæt på marken med køretøjet eller bruge AutoDrive-mod til at levere CP-jobbet tæt på marken. "/>
     <text name="CP_help_page_courseGeneratorBasic_title" text="Course generator basics"/>
-    <text name="CP_help_page_courseGeneratorBase_text" text="
-Hvert rute genereres af rutegeneratoren. Dette er et mægtigt værktøj, som giver dig mulighed for at tilpasse den genererede rute efter dine behov.
-Hvis du er ny til dette, bør du nok starte med kun at ændre indstillingen for foragermængde.
-Derefter kan du altid ændre de andre værdier og trykke generer rute og se, hvilken indflydelse visse værdier har for ruten .
-At eksperimentere med det og tjekke, hvilken indflydelse de forskellige indstillinger på forskellige marker har, er den bedste måde at vænne sig til det.
-"/>
-    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text="
-Grundlæggende:
-De første par værdier, du ser her, er rigtige grundlæggende ting.
-- Arbejdsbredde: De fleste redskaber registrerer den nøjagtige arbejdsbredde, og du behøver slet ikke at bekymre dig om denne indstilling. Hvis du justerer det, vil det have indflydelse på dit overordnede forløb.
-- Flere redskaber: Denne indstilling bruges, når du vil have mere end blot ét køretøj til at arbejde på din rute. Da dette bliver lidt mere kompliceret, er der et separat hjælpeemne til det.
-- Antal forager: Den bedste måde at holde dine køretøjer på marken, mens de drejer for enden af ??hver række, er at tilføje forager.
-Antallet af forager ganget med arbejdsbredden skal mindst være den samlede længde af dit køretøj plus det påkoblede reskab.
-Center muligheder:
-- Markcenter: Der er forskellige tilstande til, hvordan dit markcentermønster skal se ud. Den klassiske og mest brugte er op/ned.
-Spiral, cirkelformede og bede har deres egne specifikke fordele i forhold til de andre. BNede vil f.eks. have mejetærskerens rør spids ud af frugten det meste af tiden for lettere at tømme dem.
-- Op/ned rækkeretning: automatisk finder for det meste den bedste retning, men nogle gange passer den længste kant bedre. Hvis du ikke er tilfreds med nogen af ??dem, skal du vælge manuel og indstille retningen manuelt.
-- Rækker, der skal springes over: Dette er en meget nyttig mulighed for at fremskynde dit arbejde, da køretøjet behøver ikke at bakke frem og tilbage komme til den næste række.
-- Rækker pr. Bede: Dette har kun indflydelse, når markcentret er indstillet til Bede og vil fortælle generatoren, hvor mange rækker hvert bede skal have. Jo flere rækker, jo færre bede vil blive genereret.
-- Op/ned rækkevinkel: Når op/ned rækkeretningen er indstillet til manuel, vil denne indstilling fortælle genereringsretningen.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadland_text" text="
-Foragerindstillinger vises kun, når du har indstillet mindst 1 ved Antal forager.
-Du får muligheder for, hvor du skal starte, hjørneindstillinger, retning og overlapning.
-Forager anbefales for at forhindre køretøjet i at forlade marken, når de drejer.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text="
-- Start arbejde på: Som nævnt i den udvidede AI-menu, bruges markpositionen til at indstille start- eller slutpositionen for markarbejdet.
-Når den indstilles til at starte i forager, fortæller den, hvor starten skal være. Når den ændres til at starte på rækker, vil den fortælle, hvor arbejdet skal afsluttes.
-- Foragerhjørner: Glatte vil have en enkel udjævning over hjørnerne. Dette virker for alle værktøjer, men vil føre til små ubearbejdede pletter i hjørnerne.
-De kan reduceres med overlap, men forsvinder aldrig. Skarp vil generere en drejning baseret på vinklen på markgrænsevinklen.
-Runde vil tage højde for de aktuelle valgte køretøjers drejeradius for at få det bedste runde hjørne for det pågældende redskab.
-- Foragerretning: med eller mod uret. Dette kan være vigtigt for mejetærskere og mejetærskere, afhængig af hvilken side sneglen eller transportbåndet er.
-- Forageroverlap: Hvor meget % overlap skal alle forager have. Den første vil ikke have noget overlap med markgrænsen, men de indre vil overlappe hinanden.
-"/>
-    <text name="CP_help_page_courseGeneratorCenter_text" text="
-For the center of the field, different strategies are available to do the work. Mostly the selected tool is a reason to choose a specific strategie over the other. The available strategies where created based on feedback and informations from our community.
-The simple up down strategie works almost every time for any tool. But it can be better to choose another, for example when harvesting with a combine, lands is a better way to keep the pipe outside of the fruit for a more efficient unloading.
-For Chopping, racetrack can be a better solution for less narrow turns to make the work for the unloader easier.
-Spirale is a better solution for towed harvester with an offset, to keep the tool in the fruit and the tractor outside.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text="
-- Field center: There are different modes on how your field center pattern should look like. The classic and most used one is up/down.
-Spiral, Racetrack and Lands have their own specific advantages over the others. Lands for example will have the combine's pipe point out of the fruit most of the time to easier unload them.
-- Center direction: Works the same as the headland, but can now be set independantly.
-- Even row width: If the center of a field have a total width, that can't be evenly split over the work width of the tool, the 1st or last line will have a narrow rest work. To prevent this the width of each row gets reduced to have a even split over all lines.
-- Row direction: automatic mostly finds the best direction, but sometimes the longest edge fits better. If you are not happy with either one, choose manual and set the direction manually.
-- Row angle: When the row direction is set to manual, this setting appears and will tell the generator the direction of the rows.
-
-These settings appear only for specific settings you have done before:
-- Rows to skip: Appears when field center is set to &quot;up/down&quot;. This is a very helpful option to accelerate your work, as tools won't have to back up to turn into the next row.
-- Rows per Land: Appears when field center is set to &quot;lands&quot;. This has only impact when the field center is set to lands and will tell the generator how many rows each land should have. The more rows, the fewer lands will be generated.
-- Spiral from inside: Appears when field center is set to &quot;spiral&quot;.
-- Number of circles: Appears when field center is set to &quot;racetrack&quot;.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text="
-up/down
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text="
-lands
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text="
-spiral
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text="
-racetrack
-"/>
-    <text name="CP_help_page_courseGeneratorIsland_text" text="
-Driving arround the island is now only possible with a complete round arround it.
-Even in the new generator, limits for island too close to the field border.
-The work width of the tool is decisive if the island is too close or not.
-Like how many headlands do fit between the island and the field border.
-"/>
-    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text="
-- Island bypass: Turns on or off the bypass of the island, if an island is found. This does not work for custom fields!
-- Island headlands: The amount of rounds arround the island can now be set indipendantly from the headland setting.
-- Island headland direction: In which direction the driver drives arround the island, to not have strange direction changes. This can be tricky to set up as it depends on the field and the rest of the course.
-"/>
-    <text name="CP_help_page_courseGeneratorExpert_text" text="
-Some settings are only visible, if you set the expert mode to active on the global courseplay settings.
-Before you play arround with those settings, you should make sure you know what the basic settings do.
-Some expert settings only work properly under some conditions.
-
-- Multiple Tools: This setting is used when you want more then just one vehicle to work on your course. As this gets a bit more complicated, there is a separate help topic for it.
-- Field margin: This setting lets you move the field border in- or outwards of the original border.
-- Narrow field: Creates the headland only at two short edges of the field. In that case, it is not possible to keep your vehicle on the field on the longest edges at the headland.
-- Headland overlap: There is a default value that will always be used. This value can be changed with this setting. The overlap will be withing the field and won't overlap the field border.
-- Use base line edge: A completly new feature, what only works on specific fields. If you have a field with a long radial border and place the field marker near it, the center line will follow that border.
-IMPORTANT NOTE: Should the generated course not be perfect or even bad, the selected edge or the field will not work with this feature. There also won't be an Update for this!
-"/>
+    <text name="CP_help_page_courseGeneratorBase_text" text=" Hvert rute genereres af rutegeneratoren. Dette er et mægtigt værktøj, som giver dig mulighed for at tilpasse den genererede rute efter dine behov. Hvis du er ny til dette, bør du nok starte med kun at ændre indstillingen for foragermængde. Derefter kan du altid ændre de andre værdier og trykke generer rute og se, hvilken indflydelse visse værdier har for ruten . At eksperimentere med det og tjekke, hvilken indflydelse de forskellige indstillinger på forskellige marker har, er den bedste måde at vænne sig til det. "/>
+    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text=" Grundlæggende: De første par værdier, du ser her, er rigtige grundlæggende ting. - Arbejdsbredde: De fleste redskaber registrerer den nøjagtige arbejdsbredde, og du behøver slet ikke at bekymre dig om denne indstilling. Hvis du justerer det, vil det have indflydelse på dit overordnede forløb. - Flere redskaber: Denne indstilling bruges, når du vil have mere end blot ét køretøj til at arbejde på din rute. Da dette bliver lidt mere kompliceret, er der et separat hjælpeemne til det. - Antal forager: Den bedste måde at holde dine køretøjer på marken, mens de drejer for enden af ??hver række, er at tilføje forager. Antallet af forager ganget med arbejdsbredden skal mindst være den samlede længde af dit køretøj plus det påkoblede reskab. Center muligheder: - Markcenter: Der er forskellige tilstande til, hvordan dit markcentermønster skal se ud. Den klassiske og mest brugte er op/ned. Spiral, cirkelformede og bede har deres egne specifikke fordele i forhold til de andre. BNede vil f.eks. have mejetærskerens rør spids ud af frugten det meste af tiden for lettere at tømme dem. - Op/ned rækkeretning: automatisk finder for det meste den bedste retning, men nogle gange passer den længste kant bedre. Hvis du ikke er tilfreds med nogen af ??dem, skal du vælge manuel og indstille retningen manuelt. - Rækker, der skal springes over: Dette er en meget nyttig mulighed for at fremskynde dit arbejde, da køretøjet behøver ikke at bakke frem og tilbage komme til den næste række. - Rækker pr. Bede: Dette har kun indflydelse, når markcentret er indstillet til Bede og vil fortælle generatoren, hvor mange rækker hvert bede skal have. Jo flere rækker, jo færre bede vil blive genereret. - Op/ned rækkevinkel: Når op/ned rækkeretningen er indstillet til manuel, vil denne indstilling fortælle genereringsretningen. "/>
+    <text name="CP_help_page_courseGeneratorHeadland_text" text=" Foragerindstillinger vises kun, når du har indstillet mindst 1 ved Antal forager. Du får muligheder for, hvor du skal starte, hjørneindstillinger, retning og overlapning. Forager anbefales for at forhindre køretøjet i at forlade marken, når de drejer. "/>
+    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text=" - Start arbejde på: Som nævnt i den udvidede AI-menu, bruges markpositionen til at indstille start- eller slutpositionen for markarbejdet. Når den indstilles til at starte i forager, fortæller den, hvor starten skal være. Når den ændres til at starte på rækker, vil den fortælle, hvor arbejdet skal afsluttes. - Foragerhjørner: Glatte vil have en enkel udjævning over hjørnerne. Dette virker for alle værktøjer, men vil føre til små ubearbejdede pletter i hjørnerne. De kan reduceres med overlap, men forsvinder aldrig. Skarp vil generere en drejning baseret på vinklen på markgrænsevinklen. Runde vil tage højde for de aktuelle valgte køretøjers drejeradius for at få det bedste runde hjørne for det pågældende redskab. - Foragerretning: med eller mod uret. Dette kan være vigtigt for mejetærskere og mejetærskere, afhængig af hvilken side sneglen eller transportbåndet er. - Forageroverlap: Hvor meget % overlap skal alle forager have. Den første vil ikke have noget overlap med markgrænsen, men de indre vil overlappe hinanden. "/>
+    <text name="CP_help_page_courseGeneratorCenter_text" text=" For the center of the field, different strategies are available to do the work. Mostly the selected tool is a reason to choose a specific strategie over the other. The available strategies where created based on feedback and informations from our community. The simple up down strategie works almost every time for any tool. But it can be better to choose another, for example when harvesting with a combine, lands is a better way to keep the pipe outside of the fruit for a more efficient unloading. For Chopping, racetrack can be a better solution for less narrow turns to make the work for the unloader easier. Spirale is a better solution for towed harvester with an offset, to keep the tool in the fruit and the tractor outside. "/>
+    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text=" - Field center: There are different modes on how your field center pattern should look like. The classic and most used one is up/down. Spiral, Racetrack and Lands have their own specific advantages over the others. Lands for example will have the combine's pipe point out of the fruit most of the time to easier unload them. - Center direction: Works the same as the headland, but can now be set independantly. - Even row width: If the center of a field have a total width, that can't be evenly split over the work width of the tool, the 1st or last line will have a narrow rest work. To prevent this the width of each row gets reduced to have a even split over all lines. - Row direction: automatic mostly finds the best direction, but sometimes the longest edge fits better. If you are not happy with either one, choose manual and set the direction manually. - Row angle: When the row direction is set to manual, this setting appears and will tell the generator the direction of the rows.  These settings appear only for specific settings you have done before: - Rows to skip: Appears when field center is set to &quot;up/down&quot;. This is a very helpful option to accelerate your work, as tools won't have to back up to turn into the next row. - Rows per Land: Appears when field center is set to &quot;lands&quot;. This has only impact when the field center is set to lands and will tell the generator how many rows each land should have. The more rows, the fewer lands will be generated. - Spiral from inside: Appears when field center is set to &quot;spiral&quot;. - Number of circles: Appears when field center is set to &quot;racetrack&quot;. "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text=" up/down "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text=" lands "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text=" spiral "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text=" racetrack "/>
+    <text name="CP_help_page_courseGeneratorIsland_text" text=" Driving arround the island is now only possible with a complete round arround it. Even in the new generator, limits for island too close to the field border. The work width of the tool is decisive if the island is too close or not. Like how many headlands do fit between the island and the field border. "/>
+    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text=" - Island bypass: Turns on or off the bypass of the island, if an island is found. This does not work for custom fields! - Island headlands: The amount of rounds arround the island can now be set indipendantly from the headland setting. - Island headland direction: In which direction the driver drives arround the island, to not have strange direction changes. This can be tricky to set up as it depends on the field and the rest of the course. "/>
+    <text name="CP_help_page_courseGeneratorExpert_text" text=" Some settings are only visible, if you set the expert mode to active on the global courseplay settings. Before you play arround with those settings, you should make sure you know what the basic settings do. Some expert settings only work properly under some conditions.  - Multiple Tools: This setting is used when you want more then just one vehicle to work on your course. As this gets a bit more complicated, there is a separate help topic for it. - Field margin: This setting lets you move the field border in- or outwards of the original border. - Narrow field: Creates the headland only at two short edges of the field. In that case, it is not possible to keep your vehicle on the field on the longest edges at the headland. - Headland overlap: There is a default value that will always be used. This value can be changed with this setting. The overlap will be withing the field and won't overlap the field border. - Use base line edge: A completly new feature, what only works on specific fields. If you have a field with a long radial border and place the field marker near it, the center line will follow that border. IMPORTANT NOTE: Should the generated course not be perfect or even bad, the selected edge or the field will not work with this feature. There also won't be an Update for this! "/>
     <text name="CP_help_page_courseGeneratorHeadland_title" text="Course generator headland"/>
     <text name="CP_help_page_courseGeneratorCenter_title" text="Course generator center"/>
     <text name="CP_help_page_courseGeneratorIsland_title" text="Course generator island"/>
     <text name="CP_help_page_courseGeneratorExpert_title" text="Course generator expert"/>
     <text name="CP_help_page_courseManager_title" text="Rute manager"/>
-    <text name="CP_help_page_courseManagerBase_text" text="
-Rutegeneratoren giver dig mulighed for at gemme ruter og giver dig mulighed for at indlæse den gemte rute senere igen.
-Dette er virkelig vigtigt, når du vil have flere arbejdere, der kører den samme rute for konvoj.
-Denne funktion giver dig også mulighed for at hente skåret efterladt af en mejetærsker eller en skårlægger med en fodervogn eller en ballepresser.
-
-Gemmestedet for kursusfilerne er: ..\My Games\FarmingSimulator2022\modSettings\FS22_Courseplay\Courses\Mapname.SampleModMap.
-Rute manageren arbejder anderledes end hvad du er vant til i FS19.
-Ruter gemmes i mapper, som vil blive vist til venstre. Det betyder, at du skal bruge mindst én mappe for at begynde at gemme ruter i.
-Mapper kan simpelthen oprettes ved at trykke på knappen nederst på skærmen og indtaste et navn.
-Ruter gemmes kun lokalt indtil videre.
-"/>
-    <text name="CP_help_page_courseManagerBaseFunctions_text" text="
-Når du har en rute indlæst, kan du gemme den ved at klikke på knappen Gem rute og derefter på mappen. Så kommer et pop op-vindue frem, hvor du kan indtaste navnet på ruten.
-Navn og placering kan ændres senere.
-For at fjerne rute fra dit køretøj skal du klikke på knappen 'slet aktuel rute'.
-For at indlæse en rute skal du først vælge mappen, klikke på indlæs rute-knappen og derefter blot klikke på den rute, du vil indlæse.
-Ved at klikke på ændringstilstand aktiveres rutegeneratorens redigeringstilstand.
-"/>
-    <text name="CP_help_page_courseManagerEdit_text" text="
-Når redigeringstilstanden er aktiv, har du disse muligheder:
-- Flytte en rute til en anden mappe.
-- Sletning af rute eller mapper.
-- Omdøbning af rute eller mapper.
-"/>
-    <text name="CP_help_page_courseManagerEditFunctions_text" text="
-For at flytte en rute:
-  1) Klik på flytteknappen nederst på skærmen.
-  2) Klik på den ruten, du vil flytte.
-  3) Klik på det bibliotek, hvor du ønsker ruten flyttet til.
-For at omdøbe skal du blot klikke på omdøb-knappen og derefter mappen eller ruten. Så skal du bare indtaste det nye navn.
-For at slette en rute eller mappe, klik på slet-knappen og derefter den mappe eller den rute, du ønsker at slette.
-Mapper skal være tomme, hvis du vil slette dem.
-"/>
+    <text name="CP_help_page_courseManagerBase_text" text=" Rutegeneratoren giver dig mulighed for at gemme ruter og giver dig mulighed for at indlæse den gemte rute senere igen. Dette er virkelig vigtigt, når du vil have flere arbejdere, der kører den samme rute for konvoj. Denne funktion giver dig også mulighed for at hente skåret efterladt af en mejetærsker eller en skårlægger med en fodervogn eller en ballepresser.  Gemmestedet for kursusfilerne er: ..\My Games\FarmingSimulator2022\modSettings\FS22_Courseplay\Courses\Mapname.SampleModMap. Rute manageren arbejder anderledes end hvad du er vant til i FS19. Ruter gemmes i mapper, som vil blive vist til venstre. Det betyder, at du skal bruge mindst én mappe for at begynde at gemme ruter i. Mapper kan simpelthen oprettes ved at trykke på knappen nederst på skærmen og indtaste et navn. Ruter gemmes kun lokalt indtil videre. "/>
+    <text name="CP_help_page_courseManagerBaseFunctions_text" text=" Når du har en rute indlæst, kan du gemme den ved at klikke på knappen Gem rute og derefter på mappen. Så kommer et pop op-vindue frem, hvor du kan indtaste navnet på ruten. Navn og placering kan ændres senere. For at fjerne rute fra dit køretøj skal du klikke på knappen 'slet aktuel rute'. For at indlæse en rute skal du først vælge mappen, klikke på indlæs rute-knappen og derefter blot klikke på den rute, du vil indlæse. Ved at klikke på ændringstilstand aktiveres rutegeneratorens redigeringstilstand. "/>
+    <text name="CP_help_page_courseManagerEdit_text" text=" Når redigeringstilstanden er aktiv, har du disse muligheder: - Flytte en rute til en anden mappe. - Sletning af rute eller mapper. - Omdøbning af rute eller mapper. "/>
+    <text name="CP_help_page_courseManagerEditFunctions_text" text=" For at flytte en rute:   1) Klik på flytteknappen nederst på skærmen.   2) Klik på den ruten, du vil flytte.   3) Klik på det bibliotek, hvor du ønsker ruten flyttet til. For at omdøbe skal du blot klikke på omdøb-knappen og derefter mappen eller ruten. Så skal du bare indtaste det nye navn. For at slette en rute eller mappe, klik på slet-knappen og derefter den mappe eller den rute, du ønsker at slette. Mapper skal være tomme, hvis du vil slette dem. "/>
     <text name="CP_help_page_minihud_title" text="Mini HUD"/>
     <text name="CP_help_page_minihud_general_title" text="General"/>
-    <text name="CP_help_page_minihud_general_text" text="
-A: Hold the left mouse button on the headline to drag the HUD to a position you like. On the right side, the installed version is shown and the X will close the HUD with a mouse click.
-B: Click on the Courseplay icon to access the global settings.
-C: At this position the name of your vehicle is displayed. Clicking on it will get you to the vehicle settings menu.
-D: These symbols are to: (1) delete the currently loaded course, (2a) toggle how the course will be displayed, (2b) if no course is loaded, a record button is shown to record a field border course, (3) to start or stop the helper.
-E: This target icon has different options depending on the selected mode, it opens the AI Menu with the job and be able to place marker and additional settings for the job. On the left side of the icon, with a fieldwork running, the remaining time of the course is shown.
-F: Click on the text to toggle the available modes for your current tools.
-G: The settings shown under this line depend on the current job. These will be explained with the following pictures.
-"/>
+    <text name="CP_help_page_minihud_general_text" text=" A: Hold the left mouse button on the headline to drag the HUD to a position you like. On the right side, the installed version is shown and the X will close the HUD with a mouse click. B: Click on the Courseplay icon to access the global settings. C: At this position the name of your vehicle is displayed. Clicking on it will get you to the vehicle settings menu. D: These symbols are to: (1) delete the currently loaded course, (2a) toggle how the course will be displayed, (2b) if no course is loaded, a record button is shown to record a field border course, (3) to start or stop the helper. E: This target icon has different options depending on the selected mode, it opens the AI Menu with the job and be able to place marker and additional settings for the job. On the left side of the icon, with a fieldwork running, the remaining time of the course is shown. F: Click on the text to toggle the available modes for your current tools. G: The settings shown under this line depend on the current job. These will be explained with the following pictures. "/>
     <text name="CP_help_page_minihud_fieldwork_title" text="Fieldwork"/>
-    <text name="CP_help_page_minihud_fieldwork_text" text="
-A: Click to select where to the start the work. If a multitool course is loaded, on the right side you can select the lane.
-B: Displays the name of the loaded course. If you just generated a course, it shows 'temporary course'. On the right side you'll see the current/total waypoints once the job is started.
-C: Clicking on the text will recalculate the working width, or you can set it manually on the right by clicking +/-, or with the mouse wheel over the number.
-D: Some tools need an offset to the side. Courseplay will calculate it automatically when clicking on the text, or you can change it manually just like the working width.
-E: Use the symbol on the right side to copy the current course to the clipboard. The name of the copied course is then shown on the left. You can load the copied course into another vehicle which has no course yet. To remove the course from the clipboard, click on the remove symbol.
-"/>
+    <text name="CP_help_page_minihud_fieldwork_text" text=" A: Click to select where to the start the work. If a multitool course is loaded, on the right side you can select the lane. B: Displays the name of the loaded course. If you just generated a course, it shows 'temporary course'. On the right side you'll see the current/total waypoints once the job is started. C: Clicking on the text will recalculate the working width, or you can set it manually on the right by clicking +/-, or with the mouse wheel over the number. D: Some tools need an offset to the side. Courseplay will calculate it automatically when clicking on the text, or you can change it manually just like the working width. E: Use the symbol on the right side to copy the current course to the clipboard. The name of the copied course is then shown on the left. You can load the copied course into another vehicle which has no course yet. To remove the course from the clipboard, click on the remove symbol. "/>
     <text name="CP_help_page_minihud_combineunload_title" text="Combine unloader"/>
-    <text name="CP_help_page_minihud_combineunload_text" text="
-A: Select what type of vehicle should the worker unload. This is useful if you have different types, like a combine and a loader such as the ROPA Maus working on the same field.
-B: Set the fill level (40% - 100%) the worker should drive to the unload site. Click the +/- or use the scroll wheel over the number to change.
-C: Sometimes the position of the unloader under the pipe is less than perfect. This may be due to the trailer or the pipe of the harvester, sometimes caused by the slope of the field. You can manually correct the distance to the harvester here.
-D: Same as above, but here you can adjust the position of the unloader relative to the pipe to the front or to the rear.
-E: Similar to copying a course, here you can copy the marker positions to another vehicle.
-"/>
+    <text name="CP_help_page_minihud_combineunload_text" text=" A: Select what type of vehicle should the worker unload. This is useful if you have different types, like a combine and a loader such as the ROPA Maus working on the same field. B: Set the fill level (40% - 100%) the worker should drive to the unload site. Click the +/- or use the scroll wheel over the number to change. C: Sometimes the position of the unloader under the pipe is less than perfect. This may be due to the trailer or the pipe of the harvester, sometimes caused by the slope of the field. You can manually correct the distance to the harvester here. D: Same as above, but here you can adjust the position of the unloader relative to the pipe to the front or to the rear. E: Similar to copying a course, here you can copy the marker positions to another vehicle. "/>
     <text name="CP_help_page_minihud_balecollect_title" text="Bale collect/wrap"/>
-    <text name="CP_help_page_minihud_balecollect_text" text="
-A: Remaining bales on the field.
-B: Type of the bales to collect/wrap.
-C: Offset between the tractor's centerline and the loader arm's centerline. You may need to adjust this for bigger tractors (e.g. with wider tires).
-"/>
+    <text name="CP_help_page_minihud_balecollect_text" text=" A: Remaining bales on the field. B: Type of the bales to collect/wrap. C: Offset between the tractor's centerline and the loader arm's centerline. You may need to adjust this for bigger tractors (e.g. with wider tires). "/>
     <text name="CP_help_page_minihud_siloloader_title" text="Silo loader"/>
-    <text name="CP_help_page_minihud_siloloader_text" text="
-A: Remaining size of the heap in liters.
-B: Working width, same as with fieldwork job.
-C: Courseplay needs the exact height of the bucket above ground set correctly. Since this height can be different for each tool, you can check and adjust it with this setting.
-D: Just like with the unloader, you can copy the marker positions to another vehicle.
-"/>
+    <text name="CP_help_page_minihud_siloloader_text" text=" A: Remaining size of the heap in liters. B: Working width, same as with fieldwork job. C: Courseplay needs the exact height of the bucket above ground set correctly. Since this height can be different for each tool, you can check and adjust it with this setting. D: Just like with the unloader, you can copy the marker positions to another vehicle. "/>
     <text name="CP_help_page_minihud_siloworker_title" text="Silo worker"/>
-    <text name="CP_help_page_minihud_siloworker_text" text="
-A: Similar to the silo loader, the height of the leveler is critical. You can adjust it here.
-B: Shows the progress of the compacting. Clicking on it, toggles the option to stop the driver when reached full compacting.
-C: You can change the working width when needed here.
-D: This setting tells the worker to wait in the silo or at a selected parking position when an unloader approaches the silo.
-"/>
+    <text name="CP_help_page_minihud_siloworker_text" text=" A: Similar to the silo loader, the height of the leveler is critical. You can adjust it here. B: Shows the progress of the compacting. Clicking on it, toggles the option to stop the driver when reached full compacting. C: You can change the working width when needed here. D: This setting tells the worker to wait in the silo or at a selected parking position when an unloader approaches the silo. "/>
     <text name="CP_help_page_customField_title" text="Brugerdefineret marker"/>
-    <text name="CP_help_page_customFieldRecord_text" text="
-Du kan oprette brugerdefineret mark på to måder.
-Den første er ved at benytte markoptegnelse i HUD.
-Start markoptegnelse ved at trykke på record knappen.
-når du er færdig tryk igen på record knappen, du bliver herefter spurgt om du vil gemme denne.
-"/>
-    <text name="CP_help_page_customFieldDone_text" text="
-Den optegnede mark i AI hjælper menu.
-Hvis du klikker på navnet til marken, for du nu mulighed for at omdøbe den eller slette den.
-"/>
-    <text name="CP_help_page_customFieldDraw_text" text="
-The second option is to draw the custom field on the map of the CP AI menu.
-To start the drawing, hit they button on the bottom left corner or hit corresponding key.
-After that a text appears on the top of your screen.
-Start by clicking the right mouse button for setting the start position.
-By holding the shift key, the line will be set straight in 90° angles.
-The next clicks will create lines to the previous click.
-Once you draw a second line, the course will be automatically closed. You can still draw more lines to define the field even further.
-You don't need to draw the last line to the start, as it gets generated automatically straight to the start.
-"/>
+    <text name="CP_help_page_customFieldRecord_text" text=" Du kan oprette brugerdefineret mark på to måder. Den første er ved at benytte markoptegnelse i HUD. Start markoptegnelse ved at trykke på record knappen. når du er færdig tryk igen på record knappen, du bliver herefter spurgt om du vil gemme denne. "/>
+    <text name="CP_help_page_customFieldDone_text" text=" Den optegnede mark i AI hjælper menu. Hvis du klikker på navnet til marken, for du nu mulighed for at omdøbe den eller slette den. "/>
+    <text name="CP_help_page_customFieldDraw_text" text=" The second option is to draw the custom field on the map of the CP AI menu. To start the drawing, hit they button on the bottom left corner or hit corresponding key. After that a text appears on the top of your screen. Start by clicking the right mouse button for setting the start position. By holding the shift key, the line will be set straight in 90° angles. The next clicks will create lines to the previous click. Once you draw a second line, the course will be automatically closed. You can still draw more lines to define the field even further. You don't need to draw the last line to the start, as it gets generated automatically straight to the start. "/>
     <text name="CP_help_page_multiConvoy_title" text="konvoj"/>
-    <text name="CP_help_page_multitoolBasic_text" text="
-Det er muligt at have op til 5 køretøjer, der arbejder sammen på samme mark i en konvoj.
-  "/>
-    <text name="CP_help_page_multitoolFunction_text" text="
-Når en konvojrute er indlæst, skal du vælge vognbanen til føreren.
-Disse baner hedder altid det samme:
-venstre(2), venstre(1), center, højre(1), højre(2).
-2 køretøjer vil have venstre(1) og højre(1), 4 vil have venstre(2) og højre(2).
-Med 3 eller 5 køretøjer får du også centermuligheden.
-"/>
-    <text name="CP_help_page_convoyBasic_text" text="
-Konvojen fungerer kun, hvis køretøjerne har indlæst ens rute.
-De vil automatisk holde en lille afstand til køretøjet foran.
-Derudover bliver konvojfunktionen også anvendt, når for eksempel en ballepresser kører bag en mejetærsker på samme rute."/>
-    <text name="CP_help_page_convoyFunction_text" text="
-Køretøjsindstillingen for konvojafstand ændrer afstanden mellem køretøjerne.
-Afstanden for alle køretøjer med samme rutenavn vil automatisk blive indstillet til den højeste værdi af alle køretøjer i konvojen.
-"/>
+    <text name="CP_help_page_multitoolBasic_text" text=" Det er muligt at have op til 5 køretøjer, der arbejder sammen på samme mark i en konvoj.   "/>
+    <text name="CP_help_page_multitoolFunction_text" text=" Når en konvojrute er indlæst, skal du vælge vognbanen til føreren. Disse baner hedder altid det samme: venstre(2), venstre(1), center, højre(1), højre(2). 2 køretøjer vil have venstre(1) og højre(1), 4 vil have venstre(2) og højre(2). Med 3 eller 5 køretøjer får du også centermuligheden. "/>
+    <text name="CP_help_page_convoyBasic_text" text=" Konvojen fungerer kun, hvis køretøjerne har indlæst ens rute. De vil automatisk holde en lille afstand til køretøjet foran. Derudover bliver konvojfunktionen også anvendt, når for eksempel en ballepresser kører bag en mejetærsker på samme rute."/>
+    <text name="CP_help_page_convoyFunction_text" text=" Køretøjsindstillingen for konvojafstand ændrer afstanden mellem køretøjerne. Afstanden for alle køretøjer med samme rutenavn vil automatisk blive indstillet til den højeste værdi af alle køretøjer i konvojen. "/>
     <text name="CP_help_page_wrapCollect_title" text="Indpakning og opsamling af baller"/>
-    <text name="CP_help_page_wrapCollectBasic_text" text="
-Indpakning og opsamling af baller kan foregå på to forskellige måder.
-Den første er at indlæse den samme rute, som du brugte til din ballepresser, og lade indpakkeren eller opsamleren køre denne rute.
-Dette kan dog være vanskeligt, da nogle baller elsker at rulle væk fra ruten.
-På dette tidspunkt kan vores wrap/saml jobtype hjælpe, da det ikke behøver en rute.
-Bliv på marken og start bare chaufføren fra HUD'en med wrap/saml baller eller brug AI-kortet til at sende ham til en mark for at starte jobbet.
-"/>
-    <text name="CP_help_page_wrapBasic_text" text="
-Indpakning af baller er meget enkel. Indlæs en rute af din ballepresser og start som ethvert andet markarbejde, eller uden en rute,
-start den med balleindpakning/indsamling fra HUD'en eller AI-menuen..
-"/>
-    <text name="CP_help_page_wrapFunction_text" text="
-Når man bruger en rute, kører hjælperen med en forudindstillet offset, så wrapperens pickup er midt i ruten.
-Uden en rute scanner Courseplay marken for uindpakkede baller og bruger stifinderen til at finde den bedste balle, der er tættest på at indpakke.
-Bakker automatisk, hvis en balle er foran køretøjet, eller hvis vi er for tæt på markgrænsen, skal forhindre ulykker.
-"/>
-    <text name="CP_help_page_collectBasic_text" text="
-At samle baller fungerer nogenlunde det samme, med eller uden en rute.
-Når opsamleren er fuld, stopper den arbejdet og fortæller brugeren, at den skal aflæsses. Hvis du har AutoDrive
-installeret kan du bruge den til at køre en automatisk aflæsning af ballesamleren.
-"/>
+    <text name="CP_help_page_wrapCollectBasic_text" text=" Indpakning og opsamling af baller kan foregå på to forskellige måder. Den første er at indlæse den samme rute, som du brugte til din ballepresser, og lade indpakkeren eller opsamleren køre denne rute. Dette kan dog være vanskeligt, da nogle baller elsker at rulle væk fra ruten. På dette tidspunkt kan vores wrap/saml jobtype hjælpe, da det ikke behøver en rute. Bliv på marken og start bare chaufføren fra HUD'en med wrap/saml baller eller brug AI-kortet til at sende ham til en mark for at starte jobbet. "/>
+    <text name="CP_help_page_wrapBasic_text" text=" Indpakning af baller er meget enkel. Indlæs en rute af din ballepresser og start som ethvert andet markarbejde, eller uden en rute, start den med balleindpakning/indsamling fra HUD'en eller AI-menuen.. "/>
+    <text name="CP_help_page_wrapFunction_text" text=" Når man bruger en rute, kører hjælperen med en forudindstillet offset, så wrapperens pickup er midt i ruten. Uden en rute scanner Courseplay marken for uindpakkede baller og bruger stifinderen til at finde den bedste balle, der er tættest på at indpakke. Bakker automatisk, hvis en balle er foran køretøjet, eller hvis vi er for tæt på markgrænsen, skal forhindre ulykker. "/>
+    <text name="CP_help_page_collectBasic_text" text=" At samle baller fungerer nogenlunde det samme, med eller uden en rute. Når opsamleren er fuld, stopper den arbejdet og fortæller brugeren, at den skal aflæsses. Hvis du har AutoDrive installeret kan du bruge den til at køre en automatisk aflæsning af ballesamleren. "/>
     <text name="CP_help_page_symetricLaneChange_title" text="Symetrisk vognbaneskift"/>
-    <text name="CP_help_page_symetricLaneChangeBasic_text" text="
-Symmetrisk vognbaneskift bruges i konvojtilstand og fortæller chaufføren, i hvilken vognbane han skal køre efter svinget.
-Dette er lidt svært at forstå, så lad os tage et kig på to eksempler."/>
-    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text="
-Når det symmetriske vognbaneskift er slået fra, forbliver køretøjet på dets forskudte vognbane.
-Det betyder, at han altid kører til venstre eller højre fra banen.
-Dette sikrer, at hjælperne ikke kører ved siden af ​​hinanden.
-Der vil ikke være risiko for konflikt med en anden chauffør.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text="
-Hvis symmetrisk vognbaneskift er slået til, vil venstre og højre blive udskiftet (men ikke vist i HUD).
-Køretøjer kan komme i konflikt med hinanden, når de kører mod hinanden.
-Hvad er fordelen ved symmetrisk langeskift så?
-Hvis du ser på rækkefølgen af ​​banerne, fra venstre mod højre, vil det være tydeligt:
-Uden symetrisk ændring: venstre, højre, venstre, højre - det er næsten som at springe en bane over.
-Med symetrisk ændring: venstre, højre, højre, venstre - fra venstre mod højre, den ene bane efter den anden.
-I eksemplet med en mejetærsker betyder det, at ingen mejetærsker vil have afgrøder til venstre og højre for sin bane."/>
+    <text name="CP_help_page_symetricLaneChangeBasic_text" text=" Symmetrisk vognbaneskift bruges i konvojtilstand og fortæller chaufføren, i hvilken vognbane han skal køre efter svinget. Dette er lidt svært at forstå, så lad os tage et kig på to eksempler."/>
+    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text=" Når det symmetriske vognbaneskift er slået fra, forbliver køretøjet på dets forskudte vognbane. Det betyder, at han altid kører til venstre eller højre fra banen. Dette sikrer, at hjælperne ikke kører ved siden af ​​hinanden. Der vil ikke være risiko for konflikt med en anden chauffør. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text=" Hvis symmetrisk vognbaneskift er slået til, vil venstre og højre blive udskiftet (men ikke vist i HUD). Køretøjer kan komme i konflikt med hinanden, når de kører mod hinanden. Hvad er fordelen ved symmetrisk langeskift så? Hvis du ser på rækkefølgen af ​​banerne, fra venstre mod højre, vil det være tydeligt: Uden symetrisk ændring: venstre, højre, venstre, højre - det er næsten som at springe en bane over. Med symetrisk ændring: venstre, højre, højre, venstre - fra venstre mod højre, den ene bane efter den anden. I eksemplet med en mejetærsker betyder det, at ingen mejetærsker vil have afgrøder til venstre og højre for sin bane."/>
     <text name="CP_help_page_infoPanel_title" text="Info panel"/>
-    <text name="CP_help_page_infoPanelBasic_text" text="
-Dette er vores infopanel, det kan flyttes rundt med musen, ligesom vores Mini HUD.
-Udover navnet og versionen af ​​vores Mod, viser den også statusoplysninger om cp-chauffører.
-Mens du holder over statusmeddelelsen, vil navnet på køretøjet blive vist.
-Ved at klikke på den kan du hoppe direkte ind i køretøjet.
-"/>
-    <text name="CP_help_page_infoPanelMsg_text" text="
-Informationerne er følgende:
-- Hjælperen sidder fast
-- Blokeret af et objekt
-- Skal tankes op
-- Skal tankes op
-- Skal repareres
-- Skal fyldes op igen
-- Skal losses
-- Arbejdet er udført
-- Ikke nok penge
-- Venter på at regnen stopper
-"/>
+    <text name="CP_help_page_infoPanelBasic_text" text=" Dette er vores infopanel, det kan flyttes rundt med musen, ligesom vores Mini HUD. Udover navnet og versionen af ​​vores Mod, viser den også statusoplysninger om cp-chauffører. Mens du holder over statusmeddelelsen, vil navnet på køretøjet blive vist. Ved at klikke på den kan du hoppe direkte ind i køretøjet. "/>
+    <text name="CP_help_page_infoPanelMsg_text" text=" Informationerne er følgende: - Hjælperen sidder fast - Blokeret af et objekt - Skal tankes op - Skal tankes op - Skal repareres - Skal fyldes op igen - Skal losses - Arbejdet er udført - Ikke nok penge - Venter på at regnen stopper "/>
     <text name="CP_help_page_vineWork_title" text="Vin arbejde"/>
-    <text name="CP_help_page_vineWorkConditions_text" text="
-At arbejde med vinstokke er lidt mere komplekst end at arbejde på en normal mark.
-For at få det bedste resultat skal vinstokkene alle være ved siden af hinanden inden for standardgitteret.
-Slutningen og starten af hver vinstok skal også have nogenlunde samme længde.
-Hvis vinstokkene er på en eksisterende mark, kan du åbne generatoren direkte som normalt.
-Hvis de ikke er på en mark, skal du gå over AI-menuen og placere markmarkøren på vinstokkene.
-"/>
-    <text name="CP_help_page_vineWorkGenerator_text" text="
-Generatoren til vinstokke har færre muligheder.
-Afhængigt af redskabet skal du vælge at arbejde på vinstokkene eller ved siden af vinstokkene.
-For eksempel. standardhøsteren skal køre og arbejde på vinstokken.
-     Forbeskæreren skal køre til venstre fra vinstokkene, men virker på vinstokken, så du skal vælge at arbejde på vinstokken, men køre med en offset.
-     Sprøjter skal køre ved siden af vinstokkene og skal springe en række over, da den sprøjter til venstre og højre.
-"/>
-    <text name="CP_help_page_vineWorkHarvester_text" text="
-En rute skal genereres på vinstokkene, da den kom til at køre og arbejde på vinstokkene.
-"/>
-    <text name="CP_help_page_vineWorkPruner_text" text="
-Forbeskæreren virker på vinstokkene, så banen skal genereres på vinstokkene.
-Værktøjet kommer med en offset til traktoren, så traktoren kører mellem vinstokkene.
-"/>
-    <text name="CP_help_page_vineWorkSprayer_text" text="
-Sprøjten arbejder ved siden af vinstokkene, så den skal køre enten til venstre eller højre for vinstokkene.
-Da sprøjten kan arbejde på venstre og højre vinstokke på samme tid, kan vi springe en række over.
-"/>
+    <text name="CP_help_page_vineWorkConditions_text" text=" At arbejde med vinstokke er lidt mere komplekst end at arbejde på en normal mark. For at få det bedste resultat skal vinstokkene alle være ved siden af hinanden inden for standardgitteret. Slutningen og starten af hver vinstok skal også have nogenlunde samme længde. Hvis vinstokkene er på en eksisterende mark, kan du åbne generatoren direkte som normalt. Hvis de ikke er på en mark, skal du gå over AI-menuen og placere markmarkøren på vinstokkene. "/>
+    <text name="CP_help_page_vineWorkGenerator_text" text=" Generatoren til vinstokke har færre muligheder. Afhængigt af redskabet skal du vælge at arbejde på vinstokkene eller ved siden af vinstokkene. For eksempel. standardhøsteren skal køre og arbejde på vinstokken.      Forbeskæreren skal køre til venstre fra vinstokkene, men virker på vinstokken, så du skal vælge at arbejde på vinstokken, men køre med en offset.      Sprøjter skal køre ved siden af vinstokkene og skal springe en række over, da den sprøjter til venstre og højre. "/>
+    <text name="CP_help_page_vineWorkHarvester_text" text=" En rute skal genereres på vinstokkene, da den kom til at køre og arbejde på vinstokkene. "/>
+    <text name="CP_help_page_vineWorkPruner_text" text=" Forbeskæreren virker på vinstokkene, så banen skal genereres på vinstokkene. Værktøjet kommer med en offset til traktoren, så traktoren kører mellem vinstokkene. "/>
+    <text name="CP_help_page_vineWorkSprayer_text" text=" Sprøjten arbejder ved siden af vinstokkene, så den skal køre enten til venstre eller højre for vinstokkene. Da sprøjten kan arbejde på venstre og højre vinstokke på samme tid, kan vi springe en række over. "/>
     <text name="CP_help_page_editor_title" text="Rute editor"/>
-    <text name="CP_help_page_editorGeneral_text" text="
-Rute-editoren kan bruges til at redigere ruter og brugerdefinerede marker.
-De indlæste ruter gemmes/overskrives automatisk, når editoren lukkes.
-
-1) Redigering af en brugerdefineret mark kan gøres med et valgt felt på ai-menusiden.
-2) Redigering af en rute kan gøres i rute manageren. 
-   Der kan du redigere en gemt rute, men vær sikker på, at du har ryddet den aktuelt indlæste rute fra køretøjet.
-
-Redigering bør naturligvis kun foretages, hvis rutegeneratoren ikke kan generer en god nok rute.
-Forkert redigering kan give problemer for cp chaufføren, da vejpunkterne har skjulte attributter.
-"/>
-    <text name="CP_help_page_editorBasic_text" text="
-Under den grundlæggende kategori er:
-1) Hold og flyt et vejpunkt med musen.
-2) Indsæt vejpunkt før eller efter et markeret vejpunkt..
-
-Sletning af vejpunkter kan gøres med den røde slet-knap.
-"/>
-    <text name="CP_help_page_editorAdvanced_text" text="
-Under den avancerede kategori er:
-1) En pensel til at justere vendepunktsegenskaben for et vejpunkt (kun for ruter og ikke markgrænser).
-Ved at klikke på det flere gange, skifter vejpunktet farve mellem  &quot;vejpunkt normal &quot; (orange),  &quot;vendepunkt begynder&quot; (grøn) og  &quot;vendepunkt slut&quot; (rød)..
-
-
-2) En pensel til at flytte flere vejpunkter.
-For at gøre dette markerer du 2 vejpunkter med venstre museknap og kan derefter flytte alle vejpunkter inklusive de markerede vejpunkter med venstre museknap nede.
-For at fjerne markeringen skal du blot klikke på højre museknap..
-
-
-3) En pensel til at indsætte en kurve af vejpunkter.
-Som med at flytte flere vejpunkter, skal du først markere 2 vejpunkter, derefter holde venstre museknap nede og flytte musen.
-OBS: Så snart du giver slip, vil vejpunkterne blive sat af, dette kan ikke fortrydes! (vejpunkter kan selvfølgelig slettes.)
-"/>
+    <text name="CP_help_page_editorGeneral_text" text=" Rute-editoren kan bruges til at redigere ruter og brugerdefinerede marker. De indlæste ruter gemmes/overskrives automatisk, når editoren lukkes.  1) Redigering af en brugerdefineret mark kan gøres med et valgt felt på ai-menusiden. 2) Redigering af en rute kan gøres i rute manageren.     Der kan du redigere en gemt rute, men vær sikker på, at du har ryddet den aktuelt indlæste rute fra køretøjet.  Redigering bør naturligvis kun foretages, hvis rutegeneratoren ikke kan generer en god nok rute. Forkert redigering kan give problemer for cp chaufføren, da vejpunkterne har skjulte attributter. "/>
+    <text name="CP_help_page_editorBasic_text" text=" Under den grundlæggende kategori er: 1) Hold og flyt et vejpunkt med musen. 2) Indsæt vejpunkt før eller efter et markeret vejpunkt..  Sletning af vejpunkter kan gøres med den røde slet-knap. "/>
+    <text name="CP_help_page_editorAdvanced_text" text=" Under den avancerede kategori er: 1) En pensel til at justere vendepunktsegenskaben for et vejpunkt (kun for ruter og ikke markgrænser). Ved at klikke på det flere gange, skifter vejpunktet farve mellem  &quot;vejpunkt normal &quot; (orange),  &quot;vendepunkt begynder&quot; (grøn) og  &quot;vendepunkt slut&quot; (rød)..   2) En pensel til at flytte flere vejpunkter. For at gøre dette markerer du 2 vejpunkter med venstre museknap og kan derefter flytte alle vejpunkter inklusive de markerede vejpunkter med venstre museknap nede. For at fjerne markeringen skal du blot klikke på højre museknap..   3) En pensel til at indsætte en kurve af vejpunkter. Som med at flytte flere vejpunkter, skal du først markere 2 vejpunkter, derefter holde venstre museknap nede og flytte musen. OBS: Så snart du giver slip, vil vejpunkterne blive sat af, dette kan ikke fortrydes! (vejpunkter kan selvfølgelig slettes.) "/>
     <text name="CP_help_page_unloader_title" text="Harvester unloader"/>
-    <text name="CP_help_page_unloaderGeneral_text" text="
-Aflæssertilstanden i Courseplay fungerer med mejetærskere, mejetærskere og bugserede mejetærskere som køres af Courseplay.
-Det virker dog ikke med en snitter.
-Du kan enten bruge en almindelig trailer eller en sneglevogn til at læsse en mejetærsker af.
-For at tømme trailere, kan du enten benytte Giants Hjælper eller AutoDrive.
-At starte aflasteren kræver et par ting:
-- Du skal have en enkelt trailer eller sneglevogn tilknyttet. Flere trailere understøttes ikke.
-- Brug målikonet på HUD'en til at vælge den mark, der skal høstes. Aflæsseren aflæsser alle Courseplay-drevne mejetærskere, der arbejder på den mark.
-- Du skal være på marken eller inden for 20 meter fra marken for at starte aflæsseren.
-
-Aflæsere har kun nogle få indstillinger, du kan justere:
-- Du kan indstille fyldnings niveauet til, hvor aflæsseren vil betragte sig selv som fyld. For at undgå, at en mejetærsker kalder på en næsten fuld anhænger.
-- Du kan bruge forskydningerne i HUD'en til at justere positionen af aflæsseren under mejetærskerens rør.
-
-
-"/>
+    <text name="CP_help_page_unloaderGeneral_text" text=" Aflæssertilstanden i Courseplay fungerer med mejetærskere, mejetærskere og bugserede mejetærskere som køres af Courseplay. Det virker dog ikke med en snitter. Du kan enten bruge en almindelig trailer eller en sneglevogn til at læsse en mejetærsker af. For at tømme trailere, kan du enten benytte Giants Hjælper eller AutoDrive. At starte aflasteren kræver et par ting: - Du skal have en enkelt trailer eller sneglevogn tilknyttet. Flere trailere understøttes ikke. - Brug målikonet på HUD'en til at vælge den mark, der skal høstes. Aflæsseren aflæsser alle Courseplay-drevne mejetærskere, der arbejder på den mark. - Du skal være på marken eller inden for 20 meter fra marken for at starte aflæsseren.  Aflæsere har kun nogle få indstillinger, du kan justere: - Du kan indstille fyldnings niveauet til, hvor aflæsseren vil betragte sig selv som fyld. For at undgå, at en mejetærsker kalder på en næsten fuld anhænger. - Du kan bruge forskydningerne i HUD'en til at justere positionen af aflæsseren under mejetærskerens rør.   "/>
     <text name="CP_help_page_unloaderTrailer_title" text="Using trailers"/>
-    <text name="CP_help_page_unloaderTrailer_text" text="
-Hvis du bruger en trailer til at aflæsse med, er der to måder at transportere din høst til en silo eller til et salgssted på: Giants hjælperen
-eller AutoDrive.
-Du kan enten bruge AI-menuen og oprette et job, derefter ved at aktivere Giants-hjælpefunktionen og aflæse ved målet
-nederst på listen, eller ved at aktivere hjulikonet på HUD'en.
-I sidstnævnte tilfælde skal du vælge aflæsningsstationen, efter at hjulikonet bliver blåt. 
-
-At tømme en trailer med AutoDrive fungerer på samme måde som at bruge en læssevogn, tjek AutoDrive Tutorials på internettet.
-"/>
+    <text name="CP_help_page_unloaderTrailer_text" text=" Hvis du bruger en trailer til at aflæsse med, er der to måder at transportere din høst til en silo eller til et salgssted på: Giants hjælperen eller AutoDrive. Du kan enten bruge AI-menuen og oprette et job, derefter ved at aktivere Giants-hjælpefunktionen og aflæse ved målet nederst på listen, eller ved at aktivere hjulikonet på HUD'en. I sidstnævnte tilfælde skal du vælge aflæsningsstationen, efter at hjulikonet bliver blåt.   At tømme en trailer med AutoDrive fungerer på samme måde som at bruge en læssevogn, tjek AutoDrive Tutorials på internettet. "/>
     <text name="CP_help_page_unloaderAuger_title" text="Using auger wagons"/>
-    <text name="CP_help_page_unloaderAuger_text" text="
-Sneglevogne er meget enkle at bruge.
-Ligesom med trailere bruger du målikonet til at vælge den mark, hvor du vil aflæsse en mejetærsker eller mejetærsker.
-For at starte aflæsseren skal du placere den igen på marken eller inden for 20 meter fra marken.
-Hvis sneglevognen er fyld, leder den automatisk efter en trailer på eller i nærheden af marken for at overlæsse ind i den.
-Hvis traileren er fuld, og sneglevognen stadig ikke er tom, vil den lede efter en anden trailer at tømme af i.
-Er der ingen trailer tilgængelig, fortsætter den med at tømme mejetærskeren.
-"/>
+    <text name="CP_help_page_unloaderAuger_text" text=" Sneglevogne er meget enkle at bruge. Ligesom med trailere bruger du målikonet til at vælge den mark, hvor du vil aflæsse en mejetærsker eller mejetærsker. For at starte aflæsseren skal du placere den igen på marken eller inden for 20 meter fra marken. Hvis sneglevognen er fyld, leder den automatisk efter en trailer på eller i nærheden af marken for at overlæsse ind i den. Hvis traileren er fuld, og sneglevognen stadig ikke er tom, vil den lede efter en anden trailer at tømme af i. Er der ingen trailer tilgængelig, fortsætter den med at tømme mejetærskeren. "/>
     <text name="CP_help_page_unloaderFieldUnload_title" text="Unload on the field"/>
-    <text name="CP_help_page_unloaderFieldUnload_text" text="
-The unloading position can be selected with the unload marker.
-The position needs to be on the same field or near the field edge.
-If the marker points to an already existing heap, 
-then this heap is used to unload to.
-The direction of the marker is used for the unload direction.
-Additionally for trailers a tipside needs to be selected.
-"/>
+    <text name="CP_help_page_unloaderFieldUnload_text" text=" The unloading position can be selected with the unload marker. The position needs to be on the same field or near the field edge. If the marker points to an already existing heap,  then this heap is used to unload to. The direction of the marker is used for the unload direction. Additionally for trailers a tipside needs to be selected. "/>
     <text name="CP_help_page_bunker_title" text="Bunker silo worker"/>
-    <text name="CP_help_page_bunkerGeneral_text" text="
-Courseplay er i stand til at komprimere eller fordele det snittede i en bunkersilo eller skubbe det snittede i en køresilo.
-Komprimering er mulig uden specialværktøj, med rulle, vægt eller kun køretøjet.
-Til distribution er der specialværktøj. (f.eks. der Fliegel DUO).
-Til køresiloer bruges et skjold til at skubbe det snittede ind til bagsiden af siloen.
-"/>
-    <text name="CP_help_page_bunkerBasic_text" text="
-Hvis køretøjet har en fordeler eller skjold påsat, er Silo-tilstanden forvalgt. Med kun en vægt eller en rulle påsat
-du skifter gennem startpunktet, indtil tilstanden vises.
-Udover arbejdsbredden kan du også vælge den retning chaufføren skal køre ind i siloen. Med et skjold påsat,
-retningen vælges automatisk.
-Brug målikonet på HUD'en til at vælge siloen på AI-kortet. dette vil blive vist med blå linjer og lyser hvidt, hvis det er valgt.
-Parkeringspositionen indstilles med markøren &quot;parkeringsposition&quot; som også kan bruges til at køre dertil med Giants hjælperen
-før det egentlige arbejde påbegyndes.
-"/>
+    <text name="CP_help_page_bunkerGeneral_text" text=" Courseplay er i stand til at komprimere eller fordele det snittede i en bunkersilo eller skubbe det snittede i en køresilo. Komprimering er mulig uden specialværktøj, med rulle, vægt eller kun køretøjet. Til distribution er der specialværktøj. (f.eks. der Fliegel DUO). Til køresiloer bruges et skjold til at skubbe det snittede ind til bagsiden af siloen. "/>
+    <text name="CP_help_page_bunkerBasic_text" text=" Hvis køretøjet har en fordeler eller skjold påsat, er Silo-tilstanden forvalgt. Med kun en vægt eller en rulle påsat du skifter gennem startpunktet, indtil tilstanden vises. Udover arbejdsbredden kan du også vælge den retning chaufføren skal køre ind i siloen. Med et skjold påsat, retningen vælges automatisk. Brug målikonet på HUD'en til at vælge siloen på AI-kortet. dette vil blive vist med blå linjer og lyser hvidt, hvis det er valgt. Parkeringspositionen indstilles med markøren &quot;parkeringsposition&quot; som også kan bruges til at køre dertil med Giants hjælperen før det egentlige arbejde påbegyndes. "/>
     <text name="CP_help_page_siloLoader_title" text="Silo loading"/>
-    <text name="CP_help_page_siloLoaderGeneral_text" text="
-With this job it's possible to load from heaps on or near the field.
-Additionally it's possible to load from a bunker silo.
-The loader can be unloaded with an Courseplay unloader.
-"/>
-    <text name="CP_help_page_siloLoaderBasic_text" text="
-To start the loading-marker on the AI menu needs to be set.
-The marker detects heaps or silos and highlights them on the map.
-Now it's possible to start the helper.
-"/>
+    <text name="CP_help_page_siloLoaderGeneral_text" text=" With this job it's possible to load from heaps on or near the field. Additionally it's possible to load from a bunker silo. The loader can be unloaded with an Courseplay unloader. "/>
+    <text name="CP_help_page_siloLoaderBasic_text" text=" To start the loading-marker on the AI menu needs to be set. The marker detects heaps or silos and highlights them on the map. Now it's possible to start the helper. "/>
     <text name="CP_help_page_shovelLoader_title" text="Wheelloader Driver"/>
-    <text name="CP_help_page_shovelLoaderGeneral_text" text="
-This mode enables wheel loader and tractors with a front loader. 
-With a shovel attached a heap can be picked up from the ground or loading from a bunker silo can be accomplished.
-The picked up fill level can be unloaded automatically into a nearby trailer or a selected unloading station like a BGA.
-The shovel will automatically be moved to the correct positions for loading, unloading and so on.
-In case the mode is not directly visable on the hud, you can toggle the &quot;start position&quot; until the shovel mode appears.
-
-The target icon on the hud can be used to open the AI map to select the loading and the unloading targets.
-The hud also shows the leftover fill level of the heap or silo, while the helper is working.
-If the loading target is a bunker silo, then the work width might need to be adjusted to avoid hitting the side walls of the silo.
-
-The hight offset setting is used to adjust the hight above the ground, as not all shovel can calculated correctly. 
-This should be checked, if the shovel is to low for loading and the driver can't turn anymore or the shovel is to high and fill level is missed to the ground.
-If the value gets changed, the shovel will automatically move to the loading position to show the impact of the offset.
-To reset the offset you need to click on the settings text in the hud. The value can be adjusted from +1 to -1 in 0.1 setps.
-
-Shovels with a silage grab will open and close automatically for loading and unloading.
-The shovel to shred sugar beets is completly functional as well.
-"/>
-    <text name="CP_help_page_shovelLoaderBasic_text" text="
-To start a wheel loader helper, you need to set the load and unload positions by clicking the target icon on the hud.
-The loading position works the same like the one from the loader mode. A blue square will be created arround the heap.
-
-The unloading position depends if you want to unload into a trailer or into an unloading station.
-If unloading into the trailer is selected, then the area where the trailer will be parked needs to be selected on the AI Menu.
-The helper will drive to any parked trailer in the area. The direction of the marker has no real meaning.
-If you want to unload into an unloading station, you need to switch the target and then mark the trigger with the unloading position.
-"/>
-    <text name="CP_help_page_shovelLoaderTrigger_text" text="
-Selecting a trigger does look a bit complicated at first, but in reality it is really easy.
-Every building can have more then one trigger so you have to choose the one you want to unload to.
-All available triggers will be shown with an orange cross on the AI Map.
-To select one place the middle of the round marker on the middle of the cross.
-The driection of the arrow tells the helper from which direction he will approach the trigger for unloading.
-Now your selection should look similar to the image.
-"/>
+    <text name="CP_help_page_shovelLoaderGeneral_text" text=" This mode enables wheel loader and tractors with a front loader.  With a shovel attached a heap can be picked up from the ground or loading from a bunker silo can be accomplished. The picked up fill level can be unloaded automatically into a nearby trailer or a selected unloading station like a BGA. The shovel will automatically be moved to the correct positions for loading, unloading and so on. In case the mode is not directly visable on the hud, you can toggle the &quot;start position&quot; until the shovel mode appears.  The target icon on the hud can be used to open the AI map to select the loading and the unloading targets. The hud also shows the leftover fill level of the heap or silo, while the helper is working. If the loading target is a bunker silo, then the work width might need to be adjusted to avoid hitting the side walls of the silo.  The hight offset setting is used to adjust the hight above the ground, as not all shovel can calculated correctly.  This should be checked, if the shovel is to low for loading and the driver can't turn anymore or the shovel is to high and fill level is missed to the ground. If the value gets changed, the shovel will automatically move to the loading position to show the impact of the offset. To reset the offset you need to click on the settings text in the hud. The value can be adjusted from +1 to -1 in 0.1 setps.  Shovels with a silage grab will open and close automatically for loading and unloading. The shovel to shred sugar beets is completly functional as well. "/>
+    <text name="CP_help_page_shovelLoaderBasic_text" text=" To start a wheel loader helper, you need to set the load and unload positions by clicking the target icon on the hud. The loading position works the same like the one from the loader mode. A blue square will be created arround the heap.  The unloading position depends if you want to unload into a trailer or into an unloading station. If unloading into the trailer is selected, then the area where the trailer will be parked needs to be selected on the AI Menu. The helper will drive to any parked trailer in the area. The direction of the marker has no real meaning. If you want to unload into an unloading station, you need to switch the target and then mark the trigger with the unloading position. "/>
+    <text name="CP_help_page_shovelLoaderTrigger_text" text=" Selecting a trigger does look a bit complicated at first, but in reality it is really easy. Every building can have more then one trigger so you have to choose the one you want to unload to. All available triggers will be shown with an orange cross on the AI Map. To select one place the middle of the round marker on the middle of the cross. The driection of the arrow tells the helper from which direction he will approach the trigger for unloading. Now your selection should look similar to the image. "/>
     <!---->
     <!--Input bindings-->
     <!---->
@@ -1071,14 +685,23 @@ Now your selection should look similar to the image.
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Open menu"/>
     <!---->
-    <!--manualChopper-->
+    <!--Silo area editor-->
     <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_siloAreaEditor_pickSilo" text="Click inside the desired silo to select it."/>
+    <text name="CP_siloAreaEditor_title" text="Edit silo detection area"/>
+    <text name="CP_siloAreaEditor_primary" text="Place / drag point"/>
+    <text name="CP_siloAreaEditor_remove" text="Remove point"/>
+    <text name="CP_siloAreaEditor_front" text="Front side"/>
+    <text name="CP_siloAreaEditor_back" text="Back side"/>
+    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
+    <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
+    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
+    <text name="CP_siloAreaEditor_side" text="Front / back"/>
+    <text name="CP_siloAreaEditor_disable" text="Disable area"/>
+    <text name="CP_siloAreaEditor_enable" text="Enable area"/>
+    <text name="CP_siloAreaEditor_active" text="ACTIVE"/>
+    <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
+    <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
+    <text name="CP_siloAreaEditor_reset" text="Default area"/>
   </texts>
 </l10n>

@@ -68,7 +68,8 @@ function WorkEndHandler:shouldRaiseThisImplement(object, turnStartNode)
     if not aiBackMarker or not aiFrontMarker then
         return true
     end
-    local marker = self.driveStrategy:getImplementRaiseLate() and aiBackMarker or aiFrontMarker
+    local raiseLate = self.driveStrategy:getImplementRaiseLate()
+    local marker = raiseLate and aiBackMarker or aiFrontMarker
     -- turn start node in the back marker node's coordinate system
     local _, _, dz = localToLocal(marker, turnStartNode, 0, 0, 0)
     self.logger:debugSparse(self.vehicle, '%s: shouldRaiseImplements: dz = %.1f', CpUtil.getName(object), dz)

@@ -230,9 +230,19 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Gerät wartet auf dem Feld, um aufgefüllt zu werden."/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Warten"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Aktiv"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manueller Häcksler: Abfahrerseite"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatisch"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Links"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Anhänger-Suchbereich anzeigen"/>
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Zeigt im Schaufelmodus den Anhänger-Suchbereich mit flachen gelb-schwarzen Bodenecken an."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Positionen von TPS verwenden"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Verwendet im Schaufelmodus die vier gespeicherten Tool Position Saver Positionen: 1 Laden, 2 Transport, 3 vor dem Entladen, 4 Entladen. Alle Positionen für die aktuelle Gerätekombination müssen gespeichert sein. Benötigt Tool Position Saver ab Version 1.0.0.1 mit CP-Schnittstelle."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Siloarbeiter Einstellungen"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Arbeitsbreite"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Arbeitsbreite. Wert: 0 - 50"/>
@@ -500,6 +510,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Warte auf gültige TPS-Positionen 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Hängt fest"/>
     <text name="CP_infoTexts_blockedByObject" text="Wird blockiert"/>
     <text name="CP_infoTexts_shouldRefuel" text="Sollte aufgetankt werden"/>
@@ -512,6 +523,8 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_drivingToSelfUnload" text="ÜLW entladen"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Felderkennung"/>
     <text name="CP_infoTexts_outOfMoney" text="Kein Geld mehr"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Warte auf Gülle-/Gärrestversorgung"/>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Warte auf Arbeitsbereitschaft des PnH-Geräts"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Warte auf besseres Wetter"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Warte solange Schnee liegt"/>
     <text name="CP_infoTexts_waitForUnloader" text="Warte auf Abfahrer"/>
@@ -526,6 +539,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_errorPalletsAreFull" text="Paletten sind voll"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Keine Paletten"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Fahrzeug ist zu weit vom Feld entfernt."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1092,14 +1106,23 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Abfahrer für manuell gefahrenen Ernter umschalten"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Menu öffnen"/>
     <!---->
-    <!--manualChopper-->
+    <!--Silo area editor-->
     <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manueller Häcksler: Abfahrerseite"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Bevorzugte Position des CP-Abfahrers am manuell gefahrenen Häcksler. Bei blockierter Seite wartet er oder folgt dahinter."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatisch"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Links"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Rechts"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Dahinter"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
+    <text name="CP_siloAreaEditor_pickSilo" text="Zum Auswählen in die Fläche des gewünschten Silos klicken."/>
+    <text name="CP_siloAreaEditor_title" text="Silo-Erkennungsbereich bearbeiten"/>
+    <text name="CP_siloAreaEditor_primary" text="Punkt setzen / ziehen"/>
+    <text name="CP_siloAreaEditor_remove" text="Punkt entfernen"/>
+    <text name="CP_siloAreaEditor_front" text="Vorderseite"/>
+    <text name="CP_siloAreaEditor_back" text="Rückseite"/>
+    <text name="CP_siloAreaEditor_draft" text="Änderungen mit „Flächen übernehmen“ anwenden"/>
+    <text name="CP_siloAreaEditor_invalid" text="Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen"/>
+    <text name="CP_siloAreaEditor_confirm" text="Flächen übernehmen"/>
+    <text name="CP_siloAreaEditor_side" text="Vorder-/Rückseite"/>
+    <text name="CP_siloAreaEditor_disable" text="Fläche deaktivieren"/>
+    <text name="CP_siloAreaEditor_enable" text="Fläche aktivieren"/>
+    <text name="CP_siloAreaEditor_active" text="AKTIV"/>
+    <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
+    <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
+    <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
   </texts>
 </l10n>

@@ -217,6 +217,11 @@ function AIDriveStrategyCourse:updateAIWorkStart()
         startup.phase = "WAIT"
         startup.retryAt = g_time + 500
     else
+        -- Some workers need a work-specific action before preparation can finish.
+        -- Run only after PrepareForWork and the pipe-measurement guards above.
+        if self.prepareAIWorkStart then
+            self:prepareAIWorkStart()
+        end
         local preparingImplement
         for _, implement in pairs(self.vehicle:getChildVehicles()) do
             if implement.getIsAIPreparingToDrive and implement:getIsAIPreparingToDrive() then
@@ -491,7 +496,18 @@ function AIDriveStrategyCourse:getCanContinueWork()
             return false
         end
     end
-    return self.vehicle:getCanAIFieldWorkerContinueWork()
+    local canContinue, stopAI, reason = self.vehicle:getCanAIFieldWorkerContinueWork()
+    if PumpsAndHosesController then
+        if not canContinue and stopAI and PumpsAndHosesController.canUseHoseSupplyReadiness(self.vehicle, reason) then
+            if not self.cpPnhMaterialCheckDelegated then
+                self:debug('PnH zero-capacity tank check delegated to DLC supply controller; physical readiness passed')
+                self.cpPnhMaterialCheckDelegated = true
+            end
+            return true, false, nil
+        end
+    end
+    self.cpPnhMaterialCheckDelegated = nil
+    return canContinue, stopAI, reason
 end
 
 -----------------------------------------------------------------------------------------------------------------------

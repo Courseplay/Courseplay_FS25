@@ -230,9 +230,19 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Verktyget väntar på att fältet ska fyllas på."/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Vänta"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Aktiv"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Show trailer search area"/>
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Show the trailer search area in shovel mode with flat yellow and black ground corner markings."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Inställningar för Siloworker"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Arbetsbredd"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Arbetsbredd. Värde: 0 - 50"/>
@@ -497,6 +507,7 @@
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Hjälparen har fastnat"/>
     <text name="CP_infoTexts_blockedByObject" text="Blockerad av ett objekt"/>
     <text name="CP_infoTexts_shouldRefuel" text="Bör tankas"/>
@@ -509,6 +520,8 @@
     <text name="CP_infoTexts_drivingToSelfUnload" text="Körning till släpvagn"/>
     <text name="CP_infoTexts_waitingForFieldBoundaryDetection" text="Fältdetektering"/>
     <text name="CP_infoTexts_outOfMoney" text="Slut på pengar"/>
+    <text name="CP_infoTexts_waitingForHoseSupply" text="Waiting for slurry/digestate supply"/>
+    <text name="CP_infoTexts_waitingForHoseTool" text="Waiting for PnH implement readiness"/>
     <text name="CP_infoTexts_waitForRainToFinish" text="Väntar på att regnet ska ta slut"/>
     <text name="CP_infoTexts_waitForSnowToClear" text="Väntar på att snön ska försvinna"/>
     <text name="CP_infoTexts_waitForUnloader" text="Väntar på avlastare"/>
@@ -523,6 +536,7 @@
     <text name="CP_infoTexts_errorPalletsAreFull" text="Pallarna är fulla"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Inga pallar"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Fordonet är för långt bort från fältet."/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -671,14 +685,23 @@
     <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Öppna menyn"/>
     <!---->
-    <!--manualChopper-->
+    <!--Silo area editor-->
     <!---->
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_siloAreaEditor_pickSilo" text="Click inside the desired silo to select it."/>
+    <text name="CP_siloAreaEditor_title" text="Edit silo detection area"/>
+    <text name="CP_siloAreaEditor_primary" text="Place / drag point"/>
+    <text name="CP_siloAreaEditor_remove" text="Remove point"/>
+    <text name="CP_siloAreaEditor_front" text="Front side"/>
+    <text name="CP_siloAreaEditor_back" text="Back side"/>
+    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
+    <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
+    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
+    <text name="CP_siloAreaEditor_side" text="Front / back"/>
+    <text name="CP_siloAreaEditor_disable" text="Disable area"/>
+    <text name="CP_siloAreaEditor_enable" text="Enable area"/>
+    <text name="CP_siloAreaEditor_active" text="ACTIVE"/>
+    <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
+    <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
+    <text name="CP_siloAreaEditor_reset" text="Default area"/>
   </texts>
 </l10n>

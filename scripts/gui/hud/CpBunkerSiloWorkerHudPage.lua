@@ -24,6 +24,8 @@ function CpBunkerSiloWorkerHudPageElement:setupElements(baseHud, vehicle, lines,
         vehicle:getCpBunkerSiloWorkerJobParameters().waitAtParkPosition)  	
 
     --- Work width
+    self.areaEditorAction={setNextItem=function() CpSiloAreaEditor.openForVehicle(vehicle) end}
+    self.areaEditorBtn=baseHud:addLineTextButton(self,5,CpBaseHud.defaultFontSize,self.areaEditorAction)
     self.workWidthBtn = baseHud:addLineTextButtonWithIncrementalButtons(self, 2, CpBaseHud.defaultFontSize, 
                                                 vehicle:getCpSettings().bunkerSiloWorkWidth) 
 
@@ -48,6 +50,11 @@ end
 ---@param vehicle table
 ---@param status CpStatus
 function CpBunkerSiloWorkerHudPageElement:updateContent(vehicle, status)
+    -- Match the direction row, including refreshing text dimensions after HUD
+    -- layout/scaling changes. Both the label and right-hand value are actions.
+    self.areaEditorBtn:setTextDetails(g_i18n:getText('CP_siloAreaEditor_title'),'3D')
+    self.areaEditorBtn:setVisible(true)
+    self.areaEditorBtn:setDisabled(vehicle:getIsCpActive())
    
 	local driveDirection = vehicle:getCpBunkerSiloWorkerJobParameters().drivingForwardsIntoSilo
     self.driveDirectionBtn:setTextDetails(driveDirection:getTitle(), driveDirection:getString())

@@ -410,10 +410,12 @@ function CpAIJob:copyFrom(job)
 	self.cpJobParameters:copyFrom(job.cpJobParameters)
 end
 
---- Applies the global wage modifier. 
+--- Use the GIANTS field worker rate; the AI system handles economy scaling,
+--- farm billing and pending costs. Pass the job so the legacy PF nil-self
+--- compatibility wrapper does not apply the CP modifier a second time.
 function CpAIJob:getPricePerMs()
 	local modifier = g_Courseplay.globalSettings:getSettings().wageModifier:getValue()/100
-	return AIJob.getPricePerMs(self) * modifier
+	return AIJobFieldWork.getPricePerMs(self) * modifier
 end
 
 --- Fix for precision farming ...
