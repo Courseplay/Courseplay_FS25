@@ -28,7 +28,12 @@ function CpBunkerSiloWorkerHudPageElement:setupElements(baseHud, vehicle, lines,
     local er=lines[5].right[1]
     self.areaEditorBtn=CpHudTextSettingElement.new(self,ex,ey,er,CpBaseHud.defaultFontSize)
     self.areaEditorBtn:setTextDetails(g_i18n:getText('CP_siloAreaEditor_title'),'3D')
-    self.areaEditorBtn:setCallback('onClickPrimary',vehicle,function(v) CpSiloAreaEditor.openForVehicle(v) end)
+    local editorCallback = {
+        callbackStr = 'onClickPrimary',
+        class = vehicle,
+        func = function(v) CpSiloAreaEditor.openForVehicle(v) end
+    }
+    self.areaEditorBtn:setCallback(editorCallback, editorCallback)
     self.workWidthBtn = baseHud:addLineTextButtonWithIncrementalButtons(self, 2, CpBaseHud.defaultFontSize, 
                                                 vehicle:getCpSettings().bunkerSiloWorkWidth) 
 
