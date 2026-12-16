@@ -37,7 +37,7 @@ function CpStreetDiagnostics.setCourse(vehicle,course)
 end
 --- Keep only detached coordinates: search constraints and their engine nodes are
 --- released when the job stops, but this preview must remain inspectable.
-function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints)
+function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints,isPartial)
     local preview=vehicle.cpStreetRoutePreview
     if not preview then return end
     preview.points={};preview.current=1;preview.failed=true
@@ -46,12 +46,12 @@ function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints)
         preview.points[#preview.points+1]={x=p.x,z=z,
             y=(p.streetHeight or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,z))+0.25}
     end
-    preview.start.y=path[1].streetHeight;preview.goal.y=path[#path].streetHeight
+    if not isPartial then preview.start.y=path[1].streetHeight;preview.goal.y=path[#path].streetHeight end
     local p=path[index]
     local params=constraints.vehicleData:getVehicleOverlapBoxParams()
     local detector=constraints.collisionDetector
     local box=detector and detector.currentOverlapBoxPosition
-    preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,height=p.streetHeight,
+    preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p.streetHeading or p:getExitHeading() or p:getEntryHeading() or 0,index=index,height=p.streetHeight,
         width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset}
 end
 function CpStreetDiagnostics.draw(vehicle,strategy)

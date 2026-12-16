@@ -28,7 +28,7 @@ complete or guaranteed classification of every map intersection.
 
 - No multiplayer network editing/driving yet. Existing CP modes remain available in MP.
 - Begin within 20 m of a graph point, aligned with the first route section.
-- Maximum 15 km/h. GraphPathfinder rounds junction transitions using the actual vehicle turning radius.
+- Maximum 30 km/h; tight bends are capped at 15 km/h and final approach at 5 km/h. GraphPathfinder rounds junction transitions using the actual vehicle turning radius.
 - GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No persistent cross-spline joining or opposing-lane merging; the live planner may bridge suitable endpoint gaps up to 30 m.
 - No recording, traffic priority/reservations or overtaking.
 - No loading, unloading, transport loops, refill jobs or automatic connection to fieldwork.
@@ -46,3 +46,23 @@ Future work: verify junction driving in game, add trailer swept paths and vehicl
 then authoritative MP graph revisions/synchronization and transport operations.
 
 Tests and build scripts stay outside the mod, in the Codex work folder.
+
+## Flexible junctions, step 1
+
+GraphPathfinder still selects the road sequence using existing endpoint topology.
+The street-only local planner tries the last/first waypoint pair, then pairs ordered
+by total distance trimmed off the two road ends. Dubins transitions use the actual
+vehicle turning radius; loops and excessive detours are rejected. Surface-aware
+collision checks run incrementally before a pair is accepted, and the complete
+course is validated again after the existing radius smoothing of road bends.
+
+Each side is limited to 30 m, three turning radii and 45% of that section's length,
+with at most 33 waypoint choices per side. The middle-section reserve prevents
+adjacent transitions from consuming the same road section. Search updates allow
+at most 12 candidate solves / 40 candidate collision checks. Failure remains a
+safe stop; there is no global alternate-road search after a failed local junction.
+
+There are no new mid-segment connections, graph/save edits, traffic priorities,
+trailer swept paths or length-aware swing-out maneuvers in this step. The previous
+road-height resolver and map-traffic filter remain in use. Debug logs identify the
+selected exit/entry waypoint IDs and the distance trimmed at each side.

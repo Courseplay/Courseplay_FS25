@@ -3,7 +3,7 @@
 --- paths/offtracking need the later articulated junction-planning milestone.
 CpStreetPathfinderConstraints=CpObject(PathfinderConstraints)
 function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldValid)
-    if node.streetGoal then return true end -- actual arrival pose is checked on the final path
+    if node.streetGoal or self.streetTopologyOnly then return true end -- actual arrival pose is checked on the final path
     if not self.streetSurface then return PathfinderConstraints.isValidNode(self,node,true,offFieldValid) end
     local surface=self.streetSurface:resolve(node.x,-node.y)
     node.streetHeight=surface.height
@@ -22,7 +22,7 @@ function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldVa
     return node.collidingShapes==0
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
-AIDriveStrategyStreet.MAX_SPEED=15
+AIDriveStrategyStreet.MAX_SPEED=30
 function AIDriveStrategyStreet:init(task,job)
     AIDriveStrategyCourse.init(self,task,job)
     self.state=self.states.INITIAL
@@ -45,12 +45,15 @@ function AIDriveStrategyStreet:startWithoutCourse()
     if not model then self:failStreetRoute('invalid segment model');return end
     local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
     local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
-        {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true})
+        {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true,flexibleTransitions=true})
     if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
     local context=PathfinderContext(self.vehicle):offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
     local constraints=CpStreetPathfinderConstraints(context)
     local _,startHeight=getWorldTranslation(self.vehicle:getAIDirectionNode())
     constraints.streetSurface=CpStreetSurface(network,startHeight)
+    -- Endpoint poses may be skipped by an earlier exit/later entry. Validate
+    -- the actual local curves and final course, not hypothetical topology nodes.
+    constraints.streetTopologyOnly=true
     constraints.collisionDetector.ignoreStreetTraffic=true
     self.streetSearch={pathfinder=pathfinder,constraints=constraints}
     CpStreetDiagnostics.log(self.vehicle,'graph ready: %d segments; planning transitions with %.1fm radius',#model:getSegmentIds(),radius)
@@ -100,6 +103,19 @@ function AIDriveStrategyStreet:updateStreetPlanning()
             pf.validationFailure or (search.result.goalNodeInvalid and 'no valid entry/goal pose' or 'disconnected roads or unsuitable junction directions'),
             s.candidates,s.allowedJunctionCandidates,s.rejectedDirection,pf.iterations or 0))
         return
+    end
+    search.constraints.streetTopologyOnly=false
+    if search.pathfinder.options.flexibleTransitions and not search.junctionsDone then
+        search.junctionPlanner=search.junctionPlanner or CpStreetJunctionPlanner(search.pathfinder.streetEdges,
+            self.routeRequest.radius,search.constraints,self.vehicle)
+        local done,path,reason=search.junctionPlanner:update()
+        if not done then return end
+        if not path then
+            local planner=search.junctionPlanner
+            if planner.blockedPath then CpStreetDiagnostics.setBlockedPath(self.vehicle,planner.blockedPath,planner.blockedIndex,search.constraints,true) end
+            self:failStreetRoute(reason);return
+        end
+        search.result.path=path;search.junctionsDone=true;search.junctionPlanner=nil
     end
     local path=search.result.path
     -- Resolve the whole preview incrementally before collision validation, so
@@ -158,7 +174,7 @@ function AIDriveStrategyStreet:getDriveData(dt)
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
     self:setMaxSpeed(math.max(2,math.min(self.MAX_SPEED,distance*2)))
     local radius=self.course:getMinRadiusWithinDistance(self.ppc:getRelevantWaypointIx(),15)
-    if radius and radius<self.turningRadius*2 then self:setMaxSpeed(5) end
+    if radius and radius<self.turningRadius*2 then self:setMaxSpeed(15) end
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end

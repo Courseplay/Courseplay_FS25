@@ -112,7 +112,7 @@ function CpStreetGraphPathfinder:initRun(...)
     return result
 end
 function CpStreetGraphPathfinder.validatePoint(vertex,constraints)
-    local heading=vertex:getExitHeading() or vertex:getEntryHeading() or 0
+    local heading=vertex.streetHeading or vertex:getExitHeading() or vertex:getEntryHeading() or 0
     local pose=State3D(vertex.x,vertex.y,heading,0)
     local valid=constraints:isValidAnalyticSolutionNode(pose,false)
     vertex.streetHeight=pose.streetHeight
@@ -126,7 +126,29 @@ function CpStreetGraphPathfinder:rollUpPath(node,goal)
         current=current.pred
     end
     for _ in pairs(seen) do self.stats.usedSegments=self.stats.usedSegments+1 end
-    local path=GraphPathfinder.rollUpPath(self,node,goal)
+    local path
+    if self.options.flexibleTransitions then
+        -- Keep the chosen street sequence, before generic corner smoothing.
+        -- The incremental local planner chooses actual exit/entry waypoints.
+        self.streetEdges={};local current=node
+        while current and current.pred and current~=current.pred do
+            if not current.edge:is_a(GraphPathfinder.HelperGraphEdge) then
+                local points={}
+                for _,p in current.edge:rollUpIterator(current.entry) do
+                    local v=Vertex(p.x,p.y);v.streetNodeId=p.streetNodeId;table.insert(points,1,v)
+                end
+                if #points>1 then table.insert(self.streetEdges,1,{points=points,id=current.edge.streetSegmentId}) end
+            end
+            current=current.pred
+        end
+        path=Polyline()
+        for _,edge in ipairs(self.streetEdges) do
+            for _,p in ipairs(edge.points) do
+                if #path==0 or (path[#path]-p):length()>0.01 then path:append(p) end
+            end
+        end
+        path:calculateProperties()
+    else path=GraphPathfinder.rollUpPath(self,node,goal) end
     if not path or #path<2 then return nil end
     path:splitEdges(1)
     if #path>20000 then self.validationFailure='path exceeds 20000 points';return nil end
