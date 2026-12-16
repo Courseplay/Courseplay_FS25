@@ -44,7 +44,9 @@ function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints)
     end
     local p=path[index]
     local params=constraints.vehicleData:getVehicleOverlapBoxParams()
-    preview.blocked={x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,
+    local detector=constraints.collisionDetector
+    local box=detector and detector.currentOverlapBoxPosition
+    preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,
         width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset}
 end
 function CpStreetDiagnostics.draw(vehicle,strategy)
@@ -52,7 +54,7 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
     if not preview or not g_cpStreetNetwork or preview.revision~=g_cpStreetNetwork.revision then return end
     -- Failed candidates are diagnostic only. Normal accepted-course display is unchanged.
     if preview.failed and not (CpStreetDiagnostics.enabled(vehicle) and g_devHelper and g_devHelper.isEnabled) then return end
-    local x,_,z=getWorldTranslation(vehicle.rootNode)
+    local x,vehicleY,z=getWorldTranslation(vehicle.rootNode)
     local points=preview.points
     local current=preview.current or 1
     if not preview.failed and strategy and strategy.ppc and not strategy.planning then current=strategy.ppc:getRelevantWaypointIx() or current end
@@ -88,16 +90,19 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
     local blocked=preview.blocked
     if blocked and (blocked.x-x)^2+(blocked.z-z)^2<400*400 then
         marker(blocked,1,0,0)
+        local by=math.max((blocked.boxY or vehicleY)+0.2,vehicleY+0.5)
+        DebugUtil.drawDebugLine(blocked.x,by,blocked.z,blocked.x,by+8,blocked.z,1,0,0)
         -- Overlap-box dimensions are half extents, including the pathfinder margin.
         local fx,fz=math.cos(blocked.t),-math.sin(blocked.t)
         local rx,rz=fz,-fx
         local cx=blocked.x+rx*blocked.xOffset+fx*blocked.zOffset
         local cz=blocked.z+rz*blocked.xOffset+fz*blocked.zOffset
+        cx,cz=blocked.boxX or cx,blocked.boxZ or cz
         local corners={}
         for _,sign in ipairs({{-1,-1},{1,-1},{1,1},{-1,1}}) do
             local px=cx+rx*sign[1]*blocked.width+fx*sign[2]*blocked.length
             local pz=cz+rz*sign[1]*blocked.width+fz*sign[2]*blocked.length
-            corners[#corners+1]={x=px,z=pz,y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,px,0,pz)+0.35}
+            corners[#corners+1]={x=px,z=pz,y=by}
         end
         for i=1,4 do
             local a,b=corners[i],corners[i%4+1]

@@ -48,6 +48,9 @@ function PathfinderCollisionDetector.removeNodeToIgnore(node)
 end
 
 function PathfinderCollisionDetector:_overlapBoxCallback(transformId)
+    -- Enabled only by the street planner. Moving map traffic must not invalidate
+    -- a route to a distant destination; proximity sensors still stop while driving.
+    if self.ignoreStreetTraffic and CollisionFlag.getHasGroupFlagSet(transformId,CollisionFlag.TRAFFIC_VEHICLE) then return end
     if PathfinderCollisionDetector.NODES_TO_IGNORE[transformId] then
         --- Global node, that needs to be ignored
         return
@@ -100,6 +103,14 @@ function PathfinderCollisionDetector:_overlapBoxCallback(transformId)
                 text = text .. ' ' .. key
             end
         end
+    end
+    if self.ignoreStreetTraffic then
+        local names={};local node=transformId
+        for i=1,5 do
+            if not node or node==0 then break end
+            names[#names+1]=tostring(getName(node));node=getParent(node)
+        end
+        text=text..' ['..table.concat(names,' <- ')..']'
     end
     self.collidingShapesText = text
     self.collidingShapes = self.collidingShapes + 1

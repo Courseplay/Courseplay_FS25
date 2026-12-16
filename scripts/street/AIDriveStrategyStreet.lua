@@ -34,6 +34,7 @@ function AIDriveStrategyStreet:startWithoutCourse()
     if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
     local context=PathfinderContext(self.vehicle):offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
     local constraints=CpStreetPathfinderConstraints(context)
+    constraints.collisionDetector.ignoreStreetTraffic=true
     self.streetSearch={pathfinder=pathfinder,constraints=constraints}
     CpStreetDiagnostics.log(self.vehicle,'graph ready: %d segments; planning transitions with %.1fm radius',#model:getSegmentIds(),radius)
     self.streetSearch.result=pathfinder:start(start,goal,radius,false,constraints,0)

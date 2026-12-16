@@ -121,8 +121,9 @@ end
 
 
 function CpAIStreetWorker:onDraw()
-    if not CpStreetNetwork.isAvailable() or not self:getIsEntered() or not self:cpIsHudStreetJobSelected() or g_gui:getIsGuiVisible() then return end
+    if not CpStreetNetwork.isAvailable() or not self:getIsEntered() or g_gui:getIsGuiVisible() then return end
     local strategy=self:getCpDriveStrategy()
-    if strategy and not strategy:is_a(AIDriveStrategyStreet) then return end
+    local failed=self.cpStreetRoutePreview and self.cpStreetRoutePreview.failed
+    if not failed and (not self:cpIsHudStreetJobSelected() or (strategy and not strategy:is_a(AIDriveStrategyStreet))) then return end
     CpStreetDiagnostics.draw(self,strategy)
 end
