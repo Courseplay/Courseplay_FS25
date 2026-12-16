@@ -1131,7 +1131,7 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_street_editor" text="Wegenetz bearbeiten"/>
     <text name="CP_street_subTitle_route" text="Straßenfahrt"/>
     <text name="CP_street_noTarget" text="Kein Zielpunkt ausgewählt"/>
-    <text name="CP_street_nearStart" text="Zum Start höchstens 6 m neben einen Netzpunkt fahren."/>
+    <text name="CP_street_nearStart" text="Zum Start höchstens 20 m neben einen Netzpunkt fahren."/>
     <text name="CP_street_alignment" text="Fahrzeug in Richtung des ersten Streckenabschnitts ausrichten."/>
     <text name="CP_street_noRoute" text="Keine befahrbare Verbindung zum Ziel gefunden."/>
     <text name="CP_street_singleplayer" text="Dieser Straßen-Prototyp ist nur im Singleplayer verfügbar."/>
@@ -1162,11 +1162,14 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <!---->
     <text name="CP_street_tool_direction" text="Richtung ändern"/>
     <text name="CP_street_hint_direction" text="Verbindung anklicken: Hinrichtung → Rückrichtung → beide. Grün: Einbahn, Blau: beide."/>
-    <text name="CP_street_tool_import" text="Map-Straßensplines importieren"/>
-    <text name="CP_street_hint_import" text="Linksklick importiert getrennte Einbahnstrecken. Kreuzungen anschließend manuell verbinden."/>
     <text name="CP_street_importRepeated" text="Map-Splines wurden bereits importiert."/>
     <text name="CP_street_importTooLarge" text="Import zu groß. Der bisherige Entwurf bleibt unverändert."/>
     <text name="CP_street_importNone" text="Keine nutzbaren KI-Straßensplines gefunden."/>
-    <text name="CP_street_importResult" text="%d Splines / %d Punkte importiert, %d übersprungen. Erst Übernehmen bestätigt das Netz."/>
+    <!---->
+    <!--Street network global import-->
+    <!---->
+    <text name="CP_street_importButton" text="Karten-Straßennetz importieren"/>
+    <text name="CP_street_importButtonDone" text="Karten-Straßennetz bereits importiert"/>
+    <text name="CP_street_importGlobalResult" text="%d Splines / %d Punkte importiert, %d übersprungen. Das Netz ist übernommen und wird mit dem Spielstand gespeichert."/>
   </texts>
 </l10n>

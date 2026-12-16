@@ -1147,7 +1147,7 @@ Now your selection should look similar to the image.
     <text name="CP_street_editor" text="Edit road network"/>
     <text name="CP_street_subTitle_route" text="Street driving"/>
     <text name="CP_street_noTarget" text="No destination selected"/>
-    <text name="CP_street_nearStart" text="Start within 6 m of a network point."/>
+    <text name="CP_street_nearStart" text="Start within 20 m of a network point."/>
     <text name="CP_street_alignment" text="Align the vehicle with the first route section."/>
     <text name="CP_street_noRoute" text="No connected route to the destination found."/>
     <text name="CP_street_singleplayer" text="This street prototype is available in singleplayer only."/>
@@ -1178,11 +1178,14 @@ Now your selection should look similar to the image.
     <!---->
     <text name="CP_street_tool_direction" text="Change direction"/>
     <text name="CP_street_hint_direction" text="Click a connection: forward → reverse → both. Green: one way, blue: both."/>
-    <text name="CP_street_tool_import" text="Import map road splines"/>
-    <text name="CP_street_hint_import" text="Left click imports separate one-way roads. Connect junctions manually afterwards."/>
     <text name="CP_street_importRepeated" text="Map splines have already been imported."/>
     <text name="CP_street_importTooLarge" text="Import too large. The existing draft is unchanged."/>
     <text name="CP_street_importNone" text="No usable AI road splines found."/>
-    <text name="CP_street_importResult" text="Imported %d splines / %d points; skipped %d. Apply to confirm the network."/>
+    <!---->
+    <!--Street network global import-->
+    <!---->
+    <text name="CP_street_importButton" text="Import map road network"/>
+    <text name="CP_street_importButtonDone" text="Map road network already imported"/>
+    <text name="CP_street_importGlobalResult" text="Imported %d splines / %d points; skipped %d. The network is applied and will be saved with the savegame."/>
   </texts>
 </l10n>

@@ -16,8 +16,9 @@ This implementation is developed separately from the legacy StreetJob experiment
 
 ## Spline import and direction extension
 
-Use E to select the import tool, then left-click the map. This appends to the
-local draft without deleting existing work. Apply confirms; Cancel discards.
+Use Global Settings > General > Import map road network. This native menu
+button imports and confirms the network without deleting existing work.
+The operation is blocked while a street driver or network editor is active.
 Import is remembered in the savegame to prevent duplicate imports. The model
 now allows 20,000 nodes, caches IDs, uses heap-based shortest paths and draws
 handles locally to the camera. Junction filtering is a heuristic, not a
@@ -26,7 +27,7 @@ complete or guaranteed classification of every map intersection.
 ## Deliberate first-milestone limits
 
 - No multiplayer network editing/driving yet. Existing CP modes remain available in MP.
-- Begin within 6 m of a graph point, aligned with the first route section.
+- Begin within 20 m of a graph point, aligned with the first route section.
 - Maximum 15 km/h. Place several points around wide bends; no automatic junction smoothing yet.
 - GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No cross-spline joining or opposing-lane merging.
 - No recording, traffic priority/reservations or overtaking.

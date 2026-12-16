@@ -2,6 +2,7 @@
 --- No changes to fieldwork courses; routes are detached temporary courses.
 CpStreetNetwork=CpObject()
 CpStreetNetwork.MAX_NODES=20000
+CpStreetNetwork.MAX_ENTRY_DISTANCE=20
 function CpStreetNetwork:init()
     self.nodes={};self.edges={};self.nextId=1;self.revision=0;self.nodeCount=0;self.splineImportDone=false
 end
@@ -123,7 +124,7 @@ function CpStreetNetwork:path(start,goal)
 end
 function CpStreetNetwork:route(x,z,dx,dz,goal)
     if not self.nodes[goal] or not self.nodes[goal].name then return nil,'CP_street_noTarget' end
-    local start=self:nearest(x,z,6)
+    local start=self:nearest(x,z,self.MAX_ENTRY_DISTANCE+0.001)
     if not start then return nil,'CP_street_nearStart' end
     local path=self:path(start,goal)
     if not path or #path<2 then return nil,'CP_street_noRoute' end

@@ -59,13 +59,13 @@ function CpStreetNetworkEditor:inputEvent(action,value,eventUsed)
     return CpStreetNetworkEditor:superClass().inputEvent(self,action,value,eventUsed)
 end
 function CpStreetNetworkEditor:updateStatus()
-    local modes={'points','connect','target','delete','direction','import'}
+    local modes={'points','connect','target','delete','direction'}
     self.modeButton:setText(g_i18n:getText('CP_street_tool_'..modes[self.mode]))
     self.statusText:setText(string.format('%s | %d %s | %s',g_i18n:getText('CP_street_tool_'..modes[self.mode]),
         #self.draft:getIds(),g_i18n:getText('CP_street_nodes'),g_i18n:getText('CP_street_hint_'..modes[self.mode])))
 end
 function CpStreetNetworkEditor:onMode()
-    self.mode=self.mode%6+1;self:onBreak()
+    self.mode=self.mode%5+1;self:onBreak()
 end
 function CpStreetNetworkEditor:onBreak()
     self.selected=nil;self.dragIndex=nil;self.primaryValue=0
@@ -98,15 +98,6 @@ function CpStreetNetworkEditor:onPrimary(_,value)
     elseif self.mode==5 then
         local from,to=self.draft:nearestEdge(x,z,2)
         if from then self.draft:cycleDirection(from,to) end
-    elseif self.mode==6 then
-        local aiSystem=g_currentMission.aiSystem
-        local splines=aiSystem and aiSystem.getRoadSplines and aiSystem:getRoadSplines()
-        local success,errorKey,stats=CpStreetSplineImporter.import(self.draft,splines)
-        self:updateStatus()
-        if success then
-            self.statusText:setText(string.format(g_i18n:getText('CP_street_importResult'),stats.splines,stats.points,stats.skipped))
-        else self.statusText:setText(g_i18n:getText(errorKey)) end
-        return
     end
     self:updateStatus()
 end

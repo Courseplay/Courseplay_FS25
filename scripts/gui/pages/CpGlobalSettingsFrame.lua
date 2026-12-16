@@ -54,6 +54,7 @@ function CpGlobalSettingsFrame:saveToXMLFile(xmlFile, baseKey)
 end
 
 function CpGlobalSettingsFrame:initialize(menu)
+    self.cpMenu=menu
 	self.booleanPrefab:unlinkElement()
 	FocusManager:removeElement(self.booleanPrefab)
 	self.multiTextPrefab:unlinkElement()
@@ -95,6 +96,7 @@ function CpGlobalSettingsFrame:delete()
 end
 
 function CpGlobalSettingsFrame:onFrameOpen()
+    self.streetImportFrameOpen=true
 	CpGlobalSettingsFrame:superClass().onFrameOpen(self)
 	if not self.wasOpened then 
 		self.wasOpened = true
@@ -120,6 +122,7 @@ function CpGlobalSettingsFrame:onClickCpMultiTextOption(_, guiElement)
 end
 
 function CpGlobalSettingsFrame:updateSubCategoryPages(state)
+    self.activeSubCategory=state
 	for i, _ in ipairs(self.subCategoryPages) do
 		self.subCategoryPages[i]:setVisible(false)
 		self.subCategoryTabs[i]:setSelected(false)
@@ -130,4 +133,56 @@ function CpGlobalSettingsFrame:updateSubCategoryPages(state)
 	CpSettingsUtil.updateGuiElementsBoundToSettings(layout)
 	self.settingsSlider:setDataElement(layout)
 	FocusManager:setFocus(layout)
+    self:updateStreetImportButton()
+end
+
+--- A map-wide action belongs in global settings, not among drawing tools.
+--- Use the native menu-button API so mouse, keyboard and controller share the
+--- same callback/disabled state (and the default Back/page actions stay intact).
+function CpGlobalSettingsFrame:getStreetImportButtonState()
+    local network=g_cpStreetNetwork
+    local editorOpen=CpStreetNetworkEditor.screen and CpStreetNetworkEditor.screen.isOpen
+    local imported=network and network.splineImportDone==true
+    local enabled=CpStreetNetwork.isAvailable() and network~=nil and not imported and
+        not editorOpen and not network:hasActiveDriver()
+    return enabled,imported
+end
+function CpGlobalSettingsFrame:updateStreetImportButton()
+    if not self.cpMenu then return end
+    local enabled,imported=self:getStreetImportButtonState()
+    local basic=self.activeSubCategory==self.CATEGRORIES.BASIC_SETTINGS
+    local state=tostring(enabled)..':'..tostring(imported)..':'..tostring(basic)
+    if state==self.streetImportButtonState then return end
+    self.streetImportButtonState=state
+    local buttons=table.clone(self.cpMenu.defaultMenuButtonInfo)
+    if basic then
+        buttons[#buttons+1]={inputAction=InputAction.MENU_EXTRA_1,
+            text=g_i18n:getText(imported and 'CP_street_importButtonDone' or 'CP_street_importButton'),
+            disabled=not enabled,showWhenPaused=true,
+            callback=function() self:onClickImportStreetNetwork() end}
+    end
+    self:setMenuButtonInfo(buttons)
+    self:setMenuButtonInfoDirty()
+end
+function CpGlobalSettingsFrame:onClickImportStreetNetwork()
+    local enabled=self:getStreetImportButtonState()
+    if not enabled then return end
+    local draft=g_cpStreetNetwork:copy()
+    local aiSystem=g_currentMission.aiSystem
+    local splines=aiSystem and aiSystem.getRoadSplines and aiSystem:getRoadSplines()
+    local success,errorKey,stats=CpStreetSplineImporter.import(draft,splines)
+    if success then
+        if g_cpStreetNetwork:apply(draft) then
+            InfoDialog.show(string.format(g_i18n:getText('CP_street_importGlobalResult'),stats.splines,stats.points,stats.skipped))
+        else InfoDialog.show(g_i18n:getText('CP_street_invalid')) end
+    else InfoDialog.show(g_i18n:getText(errorKey)) end
+    self:updateStreetImportButton()
+end
+function CpGlobalSettingsFrame:update(dt)
+    CpGlobalSettingsFrame:superClass().update(self,dt)
+    if self.streetImportFrameOpen then self:updateStreetImportButton() end
+end
+function CpGlobalSettingsFrame:onFrameClose()
+    self.streetImportFrameOpen=false
+    CpGlobalSettingsFrame:superClass().onFrameClose(self)
 end
