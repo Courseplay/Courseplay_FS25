@@ -3378,16 +3378,16 @@ TPS extension
             <Text language="en"><![CDATA[Back side]]></Text>
         </Translation>
         <Translation name="CP_siloAreaEditor_draft">
-            <Text language="de"><![CDATA[Testentwurf – Fahrzeugerkennung unverändert]]></Text>
-            <Text language="en"><![CDATA[Test draft – vehicle detection unchanged]]></Text>
+            <Text language="de"><![CDATA[Änderungen mit „Flächen übernehmen“ anwenden]]></Text>
+            <Text language="en"><![CDATA[Apply changes with "Apply areas"]]></Text>
         </Translation>
         <Translation name="CP_siloAreaEditor_invalid">
             <Text language="de"><![CDATA[Ungültige Fläche: mindestens 3 Punkte, keine Kreuzungen]]></Text>
             <Text language="en"><![CDATA[Invalid area: at least 3 points, no crossings]]></Text>
         </Translation>
         <Translation name="CP_siloAreaEditor_confirm">
-            <Text language="de"><![CDATA[Entwurf übernehmen]]></Text>
-            <Text language="en"><![CDATA[Keep draft]]></Text>
+            <Text language="de"><![CDATA[Flächen übernehmen]]></Text>
+            <Text language="en"><![CDATA[Apply areas]]></Text>
         </Translation>
         <Translation name="CP_siloAreaEditor_side">
             <Text language="de"><![CDATA[Vorder-/Rückseite]]></Text>

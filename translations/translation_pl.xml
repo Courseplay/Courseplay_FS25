@@ -463,10 +463,7 @@
     <text name="CP_courseManager_folder_dialog" text="Nazwa folderu:"/>
     <text name="CP_courseManager_course_dialog" text="Nazwa kursu:"/>
     <text name="CP_courseManager_deleteWarning" text="Jesteś pewien, że chcesz usunąć (%s)?"/>
-    <text name="CP_courseManager_editCourseWarning" text="Edycja kursu może powodować problemy dla kierowców kursu.
-Powinieneś używać tego narzędzia tylko wtedy, gdy generator kursów nie może stworzyć wystarczająco dobrego kursu.
-Kurs jest automatycznie zapisywany po zamknięciu edytora i nadpisuje wybrany kurs.
-"/>
+    <text name="CP_courseManager_editCourseWarning" text="Edycja kursu może powodować problemy dla kierowców kursu. Powinieneś używać tego narzędzia tylko wtedy, gdy generator kursów nie może stworzyć wystarczająco dobrego kursu. Kurs jest automatycznie zapisywany po zamknięciu edytora i nadpisuje wybrany kurs. "/>
     <text name="CP_courseManager_deleteError" text="Folder nie jest pusty (%s)!"/>
     <text name="CP_courseManager_entryExistAlreadyError" text="Taki plik już istnieje w docelowym folderze (%s)!"/>
     <text name="CP_courseManager_noAccessError" text="Brak dostępu do folderu (%s)!"/>
@@ -570,460 +567,98 @@ Kurs jest automatycznie zapisywany po zamknięciu edytora i nadpisuje wybrany ku
     <text name="CP_help_subTitle" text="Modyfikacja do Farming Simulator 25"/>
     <text name="CP_help_page_blank" text=""/>
     <text name="CP_help_page_General_title" text="Informacje ogólne"/>
-    <text name="CP_help_page_GeneralBase_text" text="
-Courseplay pozwala na generowanie kursów prac polowych z dodatkowymi funkcjami jak np. uwrociami.
-Umożliwia również korzystanie z pras i przyczep samozbierających, które mogą być wysyłane tym samym kursem, co wcześniej kosiarka lub kombajn.
-Kolejną dużą funkcją jest zbieranie lub owijanie bel na polu.
-Nowością w tej odsłonie CP są prace na winoroślach.
-Kursy prac polowych można ustawić w trybie wielu maszyn, co pozwala na korzystanie z maksymalnie 5 kierowców pracujących w konwoju na tym samym polu.
-Możliwe jest również automatyczne rozładowanie kombajnu na przyczepę stojącą na/w pobliżu pola.
-Niestandardowe granice pól mogą być przypisane do wykorzystania podczas np. prac na łąkach, które nie są rozpoznawana jako normalne pole.
-Wreszcie CP posiada interfejs do Autodrive, który pozwala na uzupełnianie siewnika w pobliskim silosie lub rozładować przyczepę samozbierającą itd.
-
-Aby uzyskać więcej informacji, odwiedź nasz GitHub: https://github.com/Courseplay/Courseplay_FS25
-Tam możesz uzyskać pomoc lub zgłosić napotkany problem.
-Na koniec dziękujemy każdemu tłumaczowi i naszej społeczności za zgłaszanie błędów, przekazywanie opinii dotyczących użytkowania i nowych pomysłów.
-
-Co to jest tryb zaawansowany:
-Gdy tryb zaawansowany jest wyłączony, masz dostęp tylko do niektórych ustawień.
-Pozostałe ustawienia są ukryte i ustawione na wartości domyślne, co działa w większości sytuacji.
-W ten sposób staramy się pomóc nowym graczom w łatwiejszym użyciu Courseplay bez przytłaczania wszystkimi ustawieniami.
-"/>
+    <text name="CP_help_page_GeneralBase_text" text=" Courseplay pozwala na generowanie kursów prac polowych z dodatkowymi funkcjami jak np. uwrociami. Umożliwia również korzystanie z pras i przyczep samozbierających, które mogą być wysyłane tym samym kursem, co wcześniej kosiarka lub kombajn. Kolejną dużą funkcją jest zbieranie lub owijanie bel na polu. Nowością w tej odsłonie CP są prace na winoroślach. Kursy prac polowych można ustawić w trybie wielu maszyn, co pozwala na korzystanie z maksymalnie 5 kierowców pracujących w konwoju na tym samym polu. Możliwe jest również automatyczne rozładowanie kombajnu na przyczepę stojącą na/w pobliżu pola. Niestandardowe granice pól mogą być przypisane do wykorzystania podczas np. prac na łąkach, które nie są rozpoznawana jako normalne pole. Wreszcie CP posiada interfejs do Autodrive, który pozwala na uzupełnianie siewnika w pobliskim silosie lub rozładować przyczepę samozbierającą itd.  Aby uzyskać więcej informacji, odwiedź nasz GitHub: https://github.com/Courseplay/Courseplay_FS25 Tam możesz uzyskać pomoc lub zgłosić napotkany problem. Na koniec dziękujemy każdemu tłumaczowi i naszej społeczności za zgłaszanie błędów, przekazywanie opinii dotyczących użytkowania i nowych pomysłów.  Co to jest tryb zaawansowany: Gdy tryb zaawansowany jest wyłączony, masz dostęp tylko do niektórych ustawień. Pozostałe ustawienia są ukryte i ustawione na wartości domyślne, co działa w większości sytuacji. W ten sposób staramy się pomóc nowym graczom w łatwiejszym użyciu Courseplay bez przytłaczania wszystkimi ustawieniami. "/>
     <text name="CP_help_page_extendedJobMenu_title" text="Rozszerzone menu SI"/>
-    <text name="CP_help_page_startJobMenuBase_text" text="Najpierw musisz wybrać pojazd w menu SI, aby wygenerować kurs terenowy lub uzyskać dostęp do ustawień pojazdu i menedżera kursu.
-Aktualnie wczytany kurs zostanie wyświetlony na mapie.
-Ustawienia globalne są zawsze widoczne.
-Aby wygenerować kurs i rozpocząć zadania związane z kursem, musisz utworzyć zadanie CP: Prace polowe lub CP: Zbieranie/Owijanie bel, podobnie jak w przypadku pomocnika Giantsa.
-"/>
-    <text name="CP_help_page_startJobMenuFunctions_text" text="Aby rozpocząć swoją pierwszą pracę CP, musiałbyś wybrać pojazd i możliwe prawidłowe narzędzie, które jest obsługiwane w tym zadaniu.
-Następnie, klikając na utwórz pracę, możesz wybrać CP: Prace polowe dla narzędzi do prac polowych lub CP: Zbieranie/Owijanie bel
-z dołączoną owijarką lub zbieraczem bel.
-"/>
-    <text name="CP_help_page_readyJobMenuBase_text" text="Po wybraniu zadania CP należałoby umieścić pozycję na polu w celu wygenerowania kursu lub użycia na nim wyszukiwania bel.
-Pozycja kontroluje również z grubsza punkt początkowy kursu.
-Jeśli chcesz użyć pomocnika Giantsa do przejazdu na pole, musisz również ustawić pozycję docelową blisko punktu początkowego kursu.
-Ustawienie przesunięcia pasa jest używane tylko wtedy, gdy chcesz mieć wielu pomocników pracujących na tym samym polu. W tym celu sprawdź oddzielną stronę menu pomocy poniżej.
-"/>
-    <text name="CP_help_page_readyJobMenuFunctions_text" text="Gdy pozycja zostanie prawidłowo umieszczona na polu, na mapie pojawi się granica pola.
-Jeśli tworzysz CP: Prace polowe, uzyskasz dostęp do ustawień generatora kursów."/>
-    <text name="CP_help_page_JobMenuExtras_text" text="Teraz można wysłać kierowcę bezpośrednio z menu. Pomocnik Giantsa przejedzie do pozycji docelowej, a stamtąd CP automatycznie przejmie zadanie.
-Alternatywnie możesz również wysłać kierowcę z HUDa, jeśli jesteś blisko pola z pojazdem lub używając modu AutoDrive, aby dojechał blisko pola i CP mógł zacząć swoją pracę.
-"/>
+    <text name="CP_help_page_startJobMenuBase_text" text="Najpierw musisz wybrać pojazd w menu SI, aby wygenerować kurs terenowy lub uzyskać dostęp do ustawień pojazdu i menedżera kursu. Aktualnie wczytany kurs zostanie wyświetlony na mapie. Ustawienia globalne są zawsze widoczne. Aby wygenerować kurs i rozpocząć zadania związane z kursem, musisz utworzyć zadanie CP: Prace polowe lub CP: Zbieranie/Owijanie bel, podobnie jak w przypadku pomocnika Giantsa. "/>
+    <text name="CP_help_page_startJobMenuFunctions_text" text="Aby rozpocząć swoją pierwszą pracę CP, musiałbyś wybrać pojazd i możliwe prawidłowe narzędzie, które jest obsługiwane w tym zadaniu. Następnie, klikając na utwórz pracę, możesz wybrać CP: Prace polowe dla narzędzi do prac polowych lub CP: Zbieranie/Owijanie bel z dołączoną owijarką lub zbieraczem bel. "/>
+    <text name="CP_help_page_readyJobMenuBase_text" text="Po wybraniu zadania CP należałoby umieścić pozycję na polu w celu wygenerowania kursu lub użycia na nim wyszukiwania bel. Pozycja kontroluje również z grubsza punkt początkowy kursu. Jeśli chcesz użyć pomocnika Giantsa do przejazdu na pole, musisz również ustawić pozycję docelową blisko punktu początkowego kursu. Ustawienie przesunięcia pasa jest używane tylko wtedy, gdy chcesz mieć wielu pomocników pracujących na tym samym polu. W tym celu sprawdź oddzielną stronę menu pomocy poniżej. "/>
+    <text name="CP_help_page_readyJobMenuFunctions_text" text="Gdy pozycja zostanie prawidłowo umieszczona na polu, na mapie pojawi się granica pola. Jeśli tworzysz CP: Prace polowe, uzyskasz dostęp do ustawień generatora kursów."/>
+    <text name="CP_help_page_JobMenuExtras_text" text="Teraz można wysłać kierowcę bezpośrednio z menu. Pomocnik Giantsa przejedzie do pozycji docelowej, a stamtąd CP automatycznie przejmie zadanie. Alternatywnie możesz również wysłać kierowcę z HUDa, jeśli jesteś blisko pola z pojazdem lub używając modu AutoDrive, aby dojechał blisko pola i CP mógł zacząć swoją pracę. "/>
     <text name="CP_help_page_courseGeneratorBasic_title" text="Generator kursu - podstawa"/>
-    <text name="CP_help_page_courseGeneratorBase_text" text="
-Każdy kurs prac polowych jest generowany przez generator kursów. To potężne narzędzie, które pozwala dostosować wygenerowany kurs do własnych potrzeb.
-Jeśli jesteś w tym nowy, prawdopodobnie powinieneś zacząć od zmiany tylko ustawienia ilości uwroci.
-Później zawsze możesz zmienić inne wartości, nacisnąć generowanie kursu i zobaczyć, jaki wpływ na kurs mają poszczególne wartości.
-Eksperymentowanie z nim i sprawdzanie, jaki wpływ mają różne ustawienia na różnych polach, jest najlepszym sposobem, aby się do tego przyzwyczaić.
-"/>
-    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text="
-Podstawowe:
-Pierwsze kilka wartości, które tu widzisz, to naprawdę podstawowe rzeczy.
-- Szerokość robocza: Większość maszyn wykrywa dokładną szerokość roboczą i nie musisz w ogóle przejmować się tym ustawieniem. Dostosowanie go będzie miało wpływ na ogólny kurs.
-- Wiele maszyn: To ustawienie jest używane, gdy chcesz, aby na tym samym kursie pracował więcej niż jeden pojazd. Ponieważ jest to nieco bardziej skomplikowane, istnieje dla niego osobny temat pomocy.
-- Liczba uwroci: Najlepszym sposobem na utrzymanie pojazdów na polu podczas skręcania na końcu każdego rzędu jest dodanie uwrocia.
-Liczba uwroci pomnożona przez szerokość roboczą powinna wynosić co najmniej całkowitą długość pojazdu plus dołączonej maszyny.
-Opcje środka pola:
-- Środek pola: Istnieją różne tryby wyświetlania wzoru środka pola. Klasyczna i najczęściej używana jest 'tam i z powrotem'.
-Spirala, na około i spirala od środka mają swoje specyficzne zalety nad innymi. Np. w trybie spirali od środka, rura kombajnu przez większość czasu będzie wystawać po skoszonej części pola, aby było łatwiej rozładować kombajn.
-- Rzędy tam i z powrotem: Zazwyczaj automatycznie znajduje najlepszy kierunek, ale czasami najdłuższa krawędź jest lepiej dopasowana. Jeśli nie jesteś zadowolony z któregokolwiek z nich, wybierz opcję manualną i ręcznie ustaw kierunek.
-- Rzędy do pominięcia: Jest to bardzo pomocna opcja przyspieszająca pracę, ponieważ pojazd nie będzie musiał cofać, aby trafić do następnego rzędu.
-- Rzędy wysp: Ma to wpływ tylko wtedy, gdy środek pola jest ustawiony na wyspy i informuje generator, ile rzędów powinna mieć każda wyspa. Im więcej rzędów, tym mniej wysp zostanie wygenerowanych.
-- Kąt rzędów tam i z powrotem: Gdy kierunek rzędu tam i z powrotem jest ustawiony na ręczny, to ustawienie wskaże kierunek generowania.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadland_text" text="
-Ustawienia uwroci pojawią się tylko wtedy, gdy ustawisz co najmniej 1 w liczbie uwroci.
-Zyskujesz opcje takie jak: od czego zacząć, ustawienia narożników, kierunek i nakładanie się.
-Zdecydowanie zalecane są uwrocia, aby zapobiec opuszczaniu pola przez pojazd podczas zawracania.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text="- Rozpocznij pracę od: Jak wspomniano w rozszerzonym menu SI, pozycja na polu służy do ustawiania pozycji początkowej lub końcowej kursu pracy na polu.
-Gdy ustawiony jest na: rozpocznij od uwroci, pomocnik najpierw objedzie pole na około (w zależności od ilości uwroci), a następnie rozpocznie jazdę w rzędach. Po zmianie na: rozpocznij od rzędów, najpierw pojedzie rzędy a na koniec uwrocia.
-- Narożniki na uwrociach: Wygładzenie - pomocnik będzie 'ścinał' narożniki. Działa to dla wszystkich maszyn, ale spowoduje to niedokładne obrobienie narożników.
-Niedokładność tą można zmniejszać przez opcję nakładki, ale nie wyeliminuje to niedoróbek w 100%. Obrót - wygeneruje skręt w oparciu o kąt narożnika pola.
-Kółko - uwzględni aktualnie wybrany promień skrętu pojazdu, aby uzyskać najlepszy nawrót na narożniku dla obecnej maszyny.
-- Kierunek uwrocia: zgodnie z ruchem wskazówek zegara lub przeciwnie do ruchu wskazówek zegara. Może to być ważne w przypadku kombajnów, w zależności od tego, po której stronie znajduje się rura wyładowcza.
-- Zachodzenie na uwrociach: w jakim % powinny nakładać się na siebie uwrocia. Pierwszy z nich nie będzie nachodził na granicę pola, ale następne nałożą się na siebie.
-"/>
-    <text name="CP_help_page_courseGeneratorCenter_text" text="
-Na środku pola dostępne są różne strategie wykonywania pracy. Przeważnie wybrane narzędzie jest powodem wyboru konkretnej strategii. Dostępne strategie zostały stworzone w oparciu o opinie i informacje od naszej społeczności.
-Najprostsza strategia, 'tam i z powrotem', działa prawie za każdym razem dla każdego narzędzia, ale możesz wybrać inną lepszą, na przykład podczas zbiorów za pomocą kombajnu, 'wyspy' są lepszym sposobem na utrzymanie rury na skoszonej części pola w celu bardziej wydajnego rozładunku.
-W przypadku sieczkarni, 'na około' może być lepszym rozwiązaniem dla mniejszej ilości ciasnych nawrotów, aby ułatwić pracę odwożących.
-Spirale są lepszym rozwiązaniem dla półzawieszanych kombajnów bocznych, aby utrzymać maszynę w rzędzie, a ciągnik na poza nimi.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text="
-- Środek pola: Istnieją różne tryby tego, jak powinien wyglądać wzór środka pola. Klasyczny i najczęściej używany to 'tam i z powrotem'.
-'Spirala', 'na około' i 'wyspy' mają swoje specyficzne zalety w stosunku do innych. Na przykład w trybie 'wysepek' rura kombajnu będzie przez większość czasu skierowana na skoszoną już część pola, aby ułatwić jego rozładunek.
-- Kierunek środka pola: Działa tak samo jak na uwrociach, ale można go teraz ustawić niezależnie.
-- Równa szerokość rzędów: Jeśli środek pola ma całkowitą szerokość, której nie można równomiernie podzielić na szerokość roboczą narzędzia, pierwszy lub ostatni rząd będzie miał wąski zakres pracy. Aby temu zapobiec, szerokość każdego rzędu jest zmniejszana, aby zapewnić równomierny podział na wszystkie rzędy.
-- Kierunek rzędów: Funkcja automatyczna w większości przypadków znajduje najlepszy kierunek, ale czasami najdłuższa krawędź pasuje lepiej. Jeśli nie jesteś zadowolony z żadnego z nich, wybierz opcję ręczną i ustaw kierunek ręcznie.
-- Kąt rzędu: Gdy kierunek rzędów jest ustawiony na ręczny, pojawia się to ustawienie i informuje generator o kierunku rzędów.
-
-Te ustawienia są wyświetlane tylko dla określonych ustawień, które zostały wprowadzone wcześniej:
-- Rzędy do pominięcia: Pojawia się, gdy środek pola jest ustawiony na &quot;tam i z powrotem&quot;. Jest to bardzo pomocna opcja przyspieszająca pracę, ponieważ pojazd nie będą musiał się cofać, aby trafić do następnego rzędu.
-- Rzędy na wysepkę: Pojawia się, gdy środek pola jest ustawiony na &quot;wyspy&quot;. Określa generatorowi, ile rzędów powinna mieć każda z nich. Im więcej rzędów, tym mniej wysepek zostanie wygenerowanych.
-- Spirala od środka: Pojawia się, gdy środek pola jest ustawione na &quot;spirala&quot;.
-- Liczba okręgów: Pojawia się, gdy środek pola jest ustawione na &quot;na około&quot;.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text="
-Tam i z powrotem"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text="
-Wyspy
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text="
-Spirala
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text="
-Na około
-"/>
-    <text name="CP_help_page_courseGeneratorIsland_text" text="
-Jazda wokół przeszkody jest teraz możliwa tylko jeśli jest możliwość jej całkowitego okrążenia.
-Nawet w nowym generatorze są limity dla przeszkody będącej zbyt blisko granicy pola.
-Szerokość robocza narzędzia decyduje o tym, czy przeszkoda jest zbyt blisko, czy nie.
-Na przykład, ile uwroci mieści się między przeszkodą a granicą pola.
-"/>
-    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text="
-- Omijanie przeszkody: Włącza lub wyłącza omijanie przeszkody, jeśli taka zostanie znaleziona.
-  !! Nie działa w przypadku pól niestandardowych !!
-- Okręgi przeszkody: Liczba okrążeń wokół przeszkody może być teraz ustawiona niezależnie od ustawienia uwroci.
-- Kierunek omijania przeszkody: Kierunek, w którym kierowca jedzie wokół przeszkody, aby uniknąć dziwnych zmian kierunku. Może to być trudne do ustawienia, ponieważ zależy od pola i reszty ścieżki.
-"/>
-    <text name="CP_help_page_courseGeneratorExpert_text" text="
-Niektóre ustawienia są widoczne tylko po włączeniu trybu zaawansowanego w globalnych ustawieniach.
-Zanim zaczniesz bawić się tymi ustawieniami, upewnij się, że wiesz, co robią ustawienia podstawowe.
-Niektóre ustawienia zaawansowane działają poprawnie tylko w określonych warunkach.
-
-- Wiele maszyn: To ustawienie jest używane, gdy na kursie ma pracować więcej niż tylko jeden pojazd. Ponieważ jest to nieco bardziej skomplikowane, istnieje osobny temat pomocy.
-- Zamiana pasów: Jeśli ta opcja jest aktywna, strona pojazdu będzie wyświetlana jako &quot;zmieniona&quot;, ale nawrót zawsze będzie miał tę samą długość. Po więcej informacji sprawdź menu dodatkowej pomocy &quot;Zmiana pasów&quot;.
-- Obrys pola: To ustawienie umożliwia przesunięcie obrysu pola do wewnątrz lub na zewnątrz oryginalnego.
-- Wąskie pole: Tworzy uwrocie tylko na dwóch krótkich krawędziach pola. W takim przypadku nie jest możliwe utrzymanie pojazdu na polu na najdłuższych krawędziach uwrocia.
-- Nakładka na uwrociach: Istnieje wartość domyślna, która będzie zawsze używana. Wartość tę można zmienić za pomocą tego ustawienia. Nakładka będzie tylko wewnątrz pola i nie będzie nachodzić na granicę pola.
-- Użyj krzywizny krawędzi: Zupełnie nowa funkcja, która działa tylko na określonych polach. Jeśli masz pole z długą nieregularną krawędzią i umieścisz znacznik pola w jej pobliżu, linia ścieżki zostanie wygenerowana względem tej krzywizny.
-WAŻNA UWAGA: Jeśli wygenerowany kurs nie będzie idealny lub nawet zły przez wybraną krawędź lub pole, nie będzie on działał z tą funkcją. Nie będzie również żadnej aktualizacji tego!
-"/>
+    <text name="CP_help_page_courseGeneratorBase_text" text=" Każdy kurs prac polowych jest generowany przez generator kursów. To potężne narzędzie, które pozwala dostosować wygenerowany kurs do własnych potrzeb. Jeśli jesteś w tym nowy, prawdopodobnie powinieneś zacząć od zmiany tylko ustawienia ilości uwroci. Później zawsze możesz zmienić inne wartości, nacisnąć generowanie kursu i zobaczyć, jaki wpływ na kurs mają poszczególne wartości. Eksperymentowanie z nim i sprawdzanie, jaki wpływ mają różne ustawienia na różnych polach, jest najlepszym sposobem, aby się do tego przyzwyczaić. "/>
+    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text=" Podstawowe: Pierwsze kilka wartości, które tu widzisz, to naprawdę podstawowe rzeczy. - Szerokość robocza: Większość maszyn wykrywa dokładną szerokość roboczą i nie musisz w ogóle przejmować się tym ustawieniem. Dostosowanie go będzie miało wpływ na ogólny kurs. - Wiele maszyn: To ustawienie jest używane, gdy chcesz, aby na tym samym kursie pracował więcej niż jeden pojazd. Ponieważ jest to nieco bardziej skomplikowane, istnieje dla niego osobny temat pomocy. - Liczba uwroci: Najlepszym sposobem na utrzymanie pojazdów na polu podczas skręcania na końcu każdego rzędu jest dodanie uwrocia. Liczba uwroci pomnożona przez szerokość roboczą powinna wynosić co najmniej całkowitą długość pojazdu plus dołączonej maszyny. Opcje środka pola: - Środek pola: Istnieją różne tryby wyświetlania wzoru środka pola. Klasyczna i najczęściej używana jest 'tam i z powrotem'. Spirala, na około i spirala od środka mają swoje specyficzne zalety nad innymi. Np. w trybie spirali od środka, rura kombajnu przez większość czasu będzie wystawać po skoszonej części pola, aby było łatwiej rozładować kombajn. - Rzędy tam i z powrotem: Zazwyczaj automatycznie znajduje najlepszy kierunek, ale czasami najdłuższa krawędź jest lepiej dopasowana. Jeśli nie jesteś zadowolony z któregokolwiek z nich, wybierz opcję manualną i ręcznie ustaw kierunek. - Rzędy do pominięcia: Jest to bardzo pomocna opcja przyspieszająca pracę, ponieważ pojazd nie będzie musiał cofać, aby trafić do następnego rzędu. - Rzędy wysp: Ma to wpływ tylko wtedy, gdy środek pola jest ustawiony na wyspy i informuje generator, ile rzędów powinna mieć każda wyspa. Im więcej rzędów, tym mniej wysp zostanie wygenerowanych. - Kąt rzędów tam i z powrotem: Gdy kierunek rzędu tam i z powrotem jest ustawiony na ręczny, to ustawienie wskaże kierunek generowania. "/>
+    <text name="CP_help_page_courseGeneratorHeadland_text" text=" Ustawienia uwroci pojawią się tylko wtedy, gdy ustawisz co najmniej 1 w liczbie uwroci. Zyskujesz opcje takie jak: od czego zacząć, ustawienia narożników, kierunek i nakładanie się. Zdecydowanie zalecane są uwrocia, aby zapobiec opuszczaniu pola przez pojazd podczas zawracania. "/>
+    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text="- Rozpocznij pracę od: Jak wspomniano w rozszerzonym menu SI, pozycja na polu służy do ustawiania pozycji początkowej lub końcowej kursu pracy na polu. Gdy ustawiony jest na: rozpocznij od uwroci, pomocnik najpierw objedzie pole na około (w zależności od ilości uwroci), a następnie rozpocznie jazdę w rzędach. Po zmianie na: rozpocznij od rzędów, najpierw pojedzie rzędy a na koniec uwrocia. - Narożniki na uwrociach: Wygładzenie - pomocnik będzie 'ścinał' narożniki. Działa to dla wszystkich maszyn, ale spowoduje to niedokładne obrobienie narożników. Niedokładność tą można zmniejszać przez opcję nakładki, ale nie wyeliminuje to niedoróbek w 100%. Obrót - wygeneruje skręt w oparciu o kąt narożnika pola. Kółko - uwzględni aktualnie wybrany promień skrętu pojazdu, aby uzyskać najlepszy nawrót na narożniku dla obecnej maszyny. - Kierunek uwrocia: zgodnie z ruchem wskazówek zegara lub przeciwnie do ruchu wskazówek zegara. Może to być ważne w przypadku kombajnów, w zależności od tego, po której stronie znajduje się rura wyładowcza. - Zachodzenie na uwrociach: w jakim % powinny nakładać się na siebie uwrocia. Pierwszy z nich nie będzie nachodził na granicę pola, ale następne nałożą się na siebie. "/>
+    <text name="CP_help_page_courseGeneratorCenter_text" text=" Na środku pola dostępne są różne strategie wykonywania pracy. Przeważnie wybrane narzędzie jest powodem wyboru konkretnej strategii. Dostępne strategie zostały stworzone w oparciu o opinie i informacje od naszej społeczności. Najprostsza strategia, 'tam i z powrotem', działa prawie za każdym razem dla każdego narzędzia, ale możesz wybrać inną lepszą, na przykład podczas zbiorów za pomocą kombajnu, 'wyspy' są lepszym sposobem na utrzymanie rury na skoszonej części pola w celu bardziej wydajnego rozładunku. W przypadku sieczkarni, 'na około' może być lepszym rozwiązaniem dla mniejszej ilości ciasnych nawrotów, aby ułatwić pracę odwożących. Spirale są lepszym rozwiązaniem dla półzawieszanych kombajnów bocznych, aby utrzymać maszynę w rzędzie, a ciągnik na poza nimi. "/>
+    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text=" - Środek pola: Istnieją różne tryby tego, jak powinien wyglądać wzór środka pola. Klasyczny i najczęściej używany to 'tam i z powrotem'. 'Spirala', 'na około' i 'wyspy' mają swoje specyficzne zalety w stosunku do innych. Na przykład w trybie 'wysepek' rura kombajnu będzie przez większość czasu skierowana na skoszoną już część pola, aby ułatwić jego rozładunek. - Kierunek środka pola: Działa tak samo jak na uwrociach, ale można go teraz ustawić niezależnie. - Równa szerokość rzędów: Jeśli środek pola ma całkowitą szerokość, której nie można równomiernie podzielić na szerokość roboczą narzędzia, pierwszy lub ostatni rząd będzie miał wąski zakres pracy. Aby temu zapobiec, szerokość każdego rzędu jest zmniejszana, aby zapewnić równomierny podział na wszystkie rzędy. - Kierunek rzędów: Funkcja automatyczna w większości przypadków znajduje najlepszy kierunek, ale czasami najdłuższa krawędź pasuje lepiej. Jeśli nie jesteś zadowolony z żadnego z nich, wybierz opcję ręczną i ustaw kierunek ręcznie. - Kąt rzędu: Gdy kierunek rzędów jest ustawiony na ręczny, pojawia się to ustawienie i informuje generator o kierunku rzędów.  Te ustawienia są wyświetlane tylko dla określonych ustawień, które zostały wprowadzone wcześniej: - Rzędy do pominięcia: Pojawia się, gdy środek pola jest ustawiony na &quot;tam i z powrotem&quot;. Jest to bardzo pomocna opcja przyspieszająca pracę, ponieważ pojazd nie będą musiał się cofać, aby trafić do następnego rzędu. - Rzędy na wysepkę: Pojawia się, gdy środek pola jest ustawiony na &quot;wyspy&quot;. Określa generatorowi, ile rzędów powinna mieć każda z nich. Im więcej rzędów, tym mniej wysepek zostanie wygenerowanych. - Spirala od środka: Pojawia się, gdy środek pola jest ustawione na &quot;spirala&quot;. - Liczba okręgów: Pojawia się, gdy środek pola jest ustawione na &quot;na około&quot;. "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text=" Tam i z powrotem"/>
+    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text=" Wyspy "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text=" Spirala "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text=" Na około "/>
+    <text name="CP_help_page_courseGeneratorIsland_text" text=" Jazda wokół przeszkody jest teraz możliwa tylko jeśli jest możliwość jej całkowitego okrążenia. Nawet w nowym generatorze są limity dla przeszkody będącej zbyt blisko granicy pola. Szerokość robocza narzędzia decyduje o tym, czy przeszkoda jest zbyt blisko, czy nie. Na przykład, ile uwroci mieści się między przeszkodą a granicą pola. "/>
+    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text=" - Omijanie przeszkody: Włącza lub wyłącza omijanie przeszkody, jeśli taka zostanie znaleziona.   !! Nie działa w przypadku pól niestandardowych !! - Okręgi przeszkody: Liczba okrążeń wokół przeszkody może być teraz ustawiona niezależnie od ustawienia uwroci. - Kierunek omijania przeszkody: Kierunek, w którym kierowca jedzie wokół przeszkody, aby uniknąć dziwnych zmian kierunku. Może to być trudne do ustawienia, ponieważ zależy od pola i reszty ścieżki. "/>
+    <text name="CP_help_page_courseGeneratorExpert_text" text=" Niektóre ustawienia są widoczne tylko po włączeniu trybu zaawansowanego w globalnych ustawieniach. Zanim zaczniesz bawić się tymi ustawieniami, upewnij się, że wiesz, co robią ustawienia podstawowe. Niektóre ustawienia zaawansowane działają poprawnie tylko w określonych warunkach.  - Wiele maszyn: To ustawienie jest używane, gdy na kursie ma pracować więcej niż tylko jeden pojazd. Ponieważ jest to nieco bardziej skomplikowane, istnieje osobny temat pomocy. - Zamiana pasów: Jeśli ta opcja jest aktywna, strona pojazdu będzie wyświetlana jako &quot;zmieniona&quot;, ale nawrót zawsze będzie miał tę samą długość. Po więcej informacji sprawdź menu dodatkowej pomocy &quot;Zmiana pasów&quot;. - Obrys pola: To ustawienie umożliwia przesunięcie obrysu pola do wewnątrz lub na zewnątrz oryginalnego. - Wąskie pole: Tworzy uwrocie tylko na dwóch krótkich krawędziach pola. W takim przypadku nie jest możliwe utrzymanie pojazdu na polu na najdłuższych krawędziach uwrocia. - Nakładka na uwrociach: Istnieje wartość domyślna, która będzie zawsze używana. Wartość tę można zmienić za pomocą tego ustawienia. Nakładka będzie tylko wewnątrz pola i nie będzie nachodzić na granicę pola. - Użyj krzywizny krawędzi: Zupełnie nowa funkcja, która działa tylko na określonych polach. Jeśli masz pole z długą nieregularną krawędzią i umieścisz znacznik pola w jej pobliżu, linia ścieżki zostanie wygenerowana względem tej krzywizny. WAŻNA UWAGA: Jeśli wygenerowany kurs nie będzie idealny lub nawet zły przez wybraną krawędź lub pole, nie będzie on działał z tą funkcją. Nie będzie również żadnej aktualizacji tego! "/>
     <text name="CP_help_page_courseGeneratorHeadland_title" text="Generator kursu - uwrocia"/>
     <text name="CP_help_page_courseGeneratorCenter_title" text="Generator kursu - środek pola"/>
     <text name="CP_help_page_courseGeneratorIsland_title" text="Generator kursu - przeszkody"/>
     <text name="CP_help_page_courseGeneratorExpert_title" text="Generator kursu - zaawansowane"/>
     <text name="CP_help_page_courseManager_title" text="Menadżer kursu"/>
-    <text name="CP_help_page_courseManagerBase_text" text="Menadżer kursów umożliwia zapisywanie kursów i umożliwia późniejsze ponowne wczytanie zapisanego kursu.
-Jest to bardzo ważne, gdy chcesz, aby wielu pomocników jeździło tym samym kursem dla konwoju (wiele maszyn).
-Ta funkcja umożliwia również zbieranie pokosu pozostawionego przez kombajn lub zgrabiarkę z przyczepą samozbierającą lub prasą.
-"/>
-    <text name="CP_help_page_courseManagerBaseFunctions_text" text="Lokalizacja zapisu plików kursu to: Dokumenty\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Nazwa_mapy.SampleModMap (lub w przypadku map z gry, np. MapUS).
-Menedżer kursu działa inaczej niż ten, do którego przywykłeś w FS19.
-Kursy zapisywane są w folderach, które wyświetlą się po lewej stronie. Oznacza to, że aby rozpocząć zapisywanie kursów, potrzebujesz co najmniej jednego folderu.
-Foldery można po prostu utworzyć, naciskając przycisk u dołu ekranu i wprowadzając nazwę.
-Na razie kursy są zapisywane tylko lokalnie.
-
-Po załadowaniu kursu możesz go zapisać, klikając przycisk Zapisz kurs, a następnie folder. Następnie pojawi się wyskakujące okienko, w którym możesz wpisać nazwę swojego kursu.
-Nazwę i lokalizację można zmienić później.
-Aby usunąć kurs z pojazdu, kliknij przycisk 'Wyczyść aktualny kurs'.
-Aby wczytać kurs, musisz najpierw wybrać folder, kliknąć przycisk wczytaj kurs, a następnie po prostu kliknąć kurs, który chcesz wczytać.
-Kliknięcie w tryb zmiany aktywuje tryb edycji menedżera kursu.
-"/>
-    <text name="CP_help_page_courseManagerEdit_text" text="
-Gdy tryb edycji jest aktywny, masz następujące opcje:
-- Przenoszenie kursu do innego folderu.
-- Usuwanie kursów lub folderu.
-- Zmiana nazw kursów lub folderów.
-"/>
-    <text name="CP_help_page_courseManagerEditFunctions_text" text="
-Aby przenieś kurs:
-   1) Kliknij przycisk przenoszenia na dole ekranu.
-   2) Kliknij kurs, który chcesz przenieść.
-   3) Kliknij folder, do którego chcesz przenieść kurs.
-Aby zmienić nazwę, wystarczy kliknąć przycisk zmiany nazwy, a następnie folder lub kurs. Następnie po prostu wpisz nową nazwę.
-Aby usunąć kurs lub folder, kliknij przycisk Usuń, a następnie folder lub kurs, który chcesz usunąć.
-Foldery muszą być puste, jeśli chcesz je usunąć.
-"/>
+    <text name="CP_help_page_courseManagerBase_text" text="Menadżer kursów umożliwia zapisywanie kursów i umożliwia późniejsze ponowne wczytanie zapisanego kursu. Jest to bardzo ważne, gdy chcesz, aby wielu pomocników jeździło tym samym kursem dla konwoju (wiele maszyn). Ta funkcja umożliwia również zbieranie pokosu pozostawionego przez kombajn lub zgrabiarkę z przyczepą samozbierającą lub prasą. "/>
+    <text name="CP_help_page_courseManagerBaseFunctions_text" text="Lokalizacja zapisu plików kursu to: Dokumenty\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Nazwa_mapy.SampleModMap (lub w przypadku map z gry, np. MapUS). Menedżer kursu działa inaczej niż ten, do którego przywykłeś w FS19. Kursy zapisywane są w folderach, które wyświetlą się po lewej stronie. Oznacza to, że aby rozpocząć zapisywanie kursów, potrzebujesz co najmniej jednego folderu. Foldery można po prostu utworzyć, naciskając przycisk u dołu ekranu i wprowadzając nazwę. Na razie kursy są zapisywane tylko lokalnie.  Po załadowaniu kursu możesz go zapisać, klikając przycisk Zapisz kurs, a następnie folder. Następnie pojawi się wyskakujące okienko, w którym możesz wpisać nazwę swojego kursu. Nazwę i lokalizację można zmienić później. Aby usunąć kurs z pojazdu, kliknij przycisk 'Wyczyść aktualny kurs'. Aby wczytać kurs, musisz najpierw wybrać folder, kliknąć przycisk wczytaj kurs, a następnie po prostu kliknąć kurs, który chcesz wczytać. Kliknięcie w tryb zmiany aktywuje tryb edycji menedżera kursu. "/>
+    <text name="CP_help_page_courseManagerEdit_text" text=" Gdy tryb edycji jest aktywny, masz następujące opcje: - Przenoszenie kursu do innego folderu. - Usuwanie kursów lub folderu. - Zmiana nazw kursów lub folderów. "/>
+    <text name="CP_help_page_courseManagerEditFunctions_text" text=" Aby przenieś kurs:    1) Kliknij przycisk przenoszenia na dole ekranu.    2) Kliknij kurs, który chcesz przenieść.    3) Kliknij folder, do którego chcesz przenieść kurs. Aby zmienić nazwę, wystarczy kliknąć przycisk zmiany nazwy, a następnie folder lub kurs. Następnie po prostu wpisz nową nazwę. Aby usunąć kurs lub folder, kliknij przycisk Usuń, a następnie folder lub kurs, który chcesz usunąć. Foldery muszą być puste, jeśli chcesz je usunąć. "/>
     <text name="CP_help_page_minihud_title" text="Mini HUD"/>
     <text name="CP_help_page_minihud_general_title" text="Informacje ogólne"/>
-    <text name="CP_help_page_minihud_general_text" text="
-A: Przytrzymaj lewy przycisk myszy na nagłówku, aby przeciągnąć HUD do wybranej pozycji. Po prawej stronie wyświetlana jest zainstalowana wersja, kliknięcie myszą na X zamknie HUD.
-B: Kliknij ikonę Courseplay, aby uzyskać dostęp do ustawień globalnych.
-C: W tym miejscu wyświetlana jest nazwa pojazdu. Kliknięcie jej spowoduje przejście do menu ustawień pojazdu.
-D: Symbole te służą do: (1) usunięcia aktualnie załadowanego kursu, (2a) przełączenia sposobu wyświetlania kursu, (2b) jeśli żaden kurs nie jest załadowany, wyświetlany jest przycisk nagrywania, aby nagrać kurs z granicą pola, (3) uruchomienia lub zatrzymania Pomocnika SI.
-E: Ta ikona celu ma różne opcje w zależności od wybranego trybu, otwiera menu AI z pracą i umożliwia umieszczenie znacznika i dodatkowych ustawień dla pracy. Po lewej stronie ikony, gdy trwa praca w terenie, wyświetlany jest pozostały czas kursu.
-F: Kliknij tekst, aby przełączyć dostępne tryby dla bieżących narzędzi.
-G: Ustawienia wyświetlane w tym wierszu zależą od bieżącej pracy. Zostaną one wyjaśnione na poniższych ilustracjach.
-"/>
+    <text name="CP_help_page_minihud_general_text" text=" A: Przytrzymaj lewy przycisk myszy na nagłówku, aby przeciągnąć HUD do wybranej pozycji. Po prawej stronie wyświetlana jest zainstalowana wersja, kliknięcie myszą na X zamknie HUD. B: Kliknij ikonę Courseplay, aby uzyskać dostęp do ustawień globalnych. C: W tym miejscu wyświetlana jest nazwa pojazdu. Kliknięcie jej spowoduje przejście do menu ustawień pojazdu. D: Symbole te służą do: (1) usunięcia aktualnie załadowanego kursu, (2a) przełączenia sposobu wyświetlania kursu, (2b) jeśli żaden kurs nie jest załadowany, wyświetlany jest przycisk nagrywania, aby nagrać kurs z granicą pola, (3) uruchomienia lub zatrzymania Pomocnika SI. E: Ta ikona celu ma różne opcje w zależności od wybranego trybu, otwiera menu AI z pracą i umożliwia umieszczenie znacznika i dodatkowych ustawień dla pracy. Po lewej stronie ikony, gdy trwa praca w terenie, wyświetlany jest pozostały czas kursu. F: Kliknij tekst, aby przełączyć dostępne tryby dla bieżących narzędzi. G: Ustawienia wyświetlane w tym wierszu zależą od bieżącej pracy. Zostaną one wyjaśnione na poniższych ilustracjach. "/>
     <text name="CP_help_page_minihud_fieldwork_title" text="Prace polowe"/>
-    <text name="CP_help_page_minihud_fieldwork_text" text="
-A: Kliknij, aby wybrać miejsce rozpoczęcia pracy. Jeśli załadowany jest kurs z wieloma narzędziami, po prawej stronie można wybrać pas ruchu.
-B: Wyświetla nazwę załadowanego kursu. Jeśli kurs został właśnie wygenerowany, wyświetlany jest komunikat 'kurs tymczasowy'. Po prawej stronie wyświetlane są bieżące/łączne punkty trasy po rozpoczęciu zadania.
-C: Kliknięcie tekstu spowoduje ponowne obliczenie szerokości roboczej lub można ją ustawić ręcznie po prawej stronie, klikając +/- lub za pomocą kółka myszy nad liczbą.
-D: Niektóre narzędzia wymagają przesunięcia w bok. Courseplay obliczy je automatycznie po kliknięciu tekstu lub można je zmienić ręcznie, podobnie jak szerokość roboczą.
-E: Użyj symbolu po prawej stronie, aby skopiować bieżący kurs do schowka. Nazwa skopiowanego kursu zostanie wyświetlona po lewej stronie. Skopiowany kurs można załadować do innego pojazdu, który nie ma jeszcze kursu. Aby usunąć kurs ze schowka, kliknij symbol usuwania.
-"/>
+    <text name="CP_help_page_minihud_fieldwork_text" text=" A: Kliknij, aby wybrać miejsce rozpoczęcia pracy. Jeśli załadowany jest kurs z wieloma narzędziami, po prawej stronie można wybrać pas ruchu. B: Wyświetla nazwę załadowanego kursu. Jeśli kurs został właśnie wygenerowany, wyświetlany jest komunikat 'kurs tymczasowy'. Po prawej stronie wyświetlane są bieżące/łączne punkty trasy po rozpoczęciu zadania. C: Kliknięcie tekstu spowoduje ponowne obliczenie szerokości roboczej lub można ją ustawić ręcznie po prawej stronie, klikając +/- lub za pomocą kółka myszy nad liczbą. D: Niektóre narzędzia wymagają przesunięcia w bok. Courseplay obliczy je automatycznie po kliknięciu tekstu lub można je zmienić ręcznie, podobnie jak szerokość roboczą. E: Użyj symbolu po prawej stronie, aby skopiować bieżący kurs do schowka. Nazwa skopiowanego kursu zostanie wyświetlona po lewej stronie. Skopiowany kurs można załadować do innego pojazdu, który nie ma jeszcze kursu. Aby usunąć kurs ze schowka, kliknij symbol usuwania. "/>
     <text name="CP_help_page_minihud_combineunload_title" text="Rozładunek kombajnu"/>
-    <text name="CP_help_page_minihud_combineunload_text" text="
-A: Wybierz typ pojazdu, który Pomocnik SI ma rozładować. Jest to przydatne, jeśli na tym samym polu pracują różne typy pojazdów, np. kombajn i oczyszczarka (jak ROPA Maus).
-B: Ustaw poziom napełnienia (40% - 100%), z jakim Pomocnik SI powinien dojechać do miejsca rozładunku. Kliknij przycisk +/- lub użyj kółka przewijania nad liczbą, aby ją zmienić.
-C: Czasami pozycja rozładunku pod rurą nie jest idealna. Może to być spowodowane przez przyczepę lub rurę kombajnu, a czasem przez nachylenie pola. W tym miejscu można ręcznie skorygować odległość od kombajnu.
-D: To samo, co powyżej, ale tutaj można dostosować położenie rozładunku w przód/tył względem rury.
-E: Podobnie jak w przypadku kopiowania kursu, w tym miejscu można skopiować pozycje znaczników do innego pojazdu.
-"/>
+    <text name="CP_help_page_minihud_combineunload_text" text=" A: Wybierz typ pojazdu, który Pomocnik SI ma rozładować. Jest to przydatne, jeśli na tym samym polu pracują różne typy pojazdów, np. kombajn i oczyszczarka (jak ROPA Maus). B: Ustaw poziom napełnienia (40% - 100%), z jakim Pomocnik SI powinien dojechać do miejsca rozładunku. Kliknij przycisk +/- lub użyj kółka przewijania nad liczbą, aby ją zmienić. C: Czasami pozycja rozładunku pod rurą nie jest idealna. Może to być spowodowane przez przyczepę lub rurę kombajnu, a czasem przez nachylenie pola. W tym miejscu można ręcznie skorygować odległość od kombajnu. D: To samo, co powyżej, ale tutaj można dostosować położenie rozładunku w przód/tył względem rury. E: Podobnie jak w przypadku kopiowania kursu, w tym miejscu można skopiować pozycje znaczników do innego pojazdu. "/>
     <text name="CP_help_page_minihud_balecollect_title" text="Zbieranie/Owijanie bel"/>
-    <text name="CP_help_page_minihud_balecollect_text" text="
-A: Pozostałe bele na polu.
-B: Typ beli do zebrania/owinięcia.
-C: Przesunięcie między linią środkową ciągnika a linią środkową ramienia załadunkowego. Może być konieczne dostosowanie tej wartości w przypadku większych ciągników (np. z szerszymi oponami).
-"/>
+    <text name="CP_help_page_minihud_balecollect_text" text=" A: Pozostałe bele na polu. B: Typ beli do zebrania/owinięcia. C: Przesunięcie między linią środkową ciągnika a linią środkową ramienia załadunkowego. Może być konieczne dostosowanie tej wartości w przypadku większych ciągników (np. z szerszymi oponami). "/>
     <text name="CP_help_page_minihud_siloloader_title" text="Załadunek pryzmy"/>
-    <text name="CP_help_page_minihud_siloloader_text" text="
-A: Pozostała wielkość pryzmy w litrach.
-B: Szerokość robocza, taka sama jak w przypadku prac polowych.
-C: Courseplay wymaga prawidłowego ustawienia dokładnej wysokości łyżki nad ziemią. Ponieważ wysokość ta może być różna dla każdego narzędzia, można ją sprawdzić i dostosować za pomocą tego ustawienia.
-D: Podobnie jak w przypadku rozładunku, można skopiować pozycje znaczników do innego pojazdu.
-"/>
+    <text name="CP_help_page_minihud_siloloader_text" text=" A: Pozostała wielkość pryzmy w litrach. B: Szerokość robocza, taka sama jak w przypadku prac polowych. C: Courseplay wymaga prawidłowego ustawienia dokładnej wysokości łyżki nad ziemią. Ponieważ wysokość ta może być różna dla każdego narzędzia, można ją sprawdzić i dostosować za pomocą tego ustawienia. D: Podobnie jak w przypadku rozładunku, można skopiować pozycje znaczników do innego pojazdu. "/>
     <text name="CP_help_page_minihud_siloworker_title" text="Zagęszczanie i wyrównywanie"/>
-    <text name="CP_help_page_minihud_siloworker_text" text="
-A: Podobnie jak w przypadku załadunku pryzmy, wysokość lemiesza ma kluczowe znaczenie. Można ją wyregulować tutaj.
-B: Pokazuje postęp zagęszczania. Kliknięcie na niego przełącza opcję zatrzymania kierowcy po osiągnięciu pełnego zagęszczenia.
-C: W tym miejscu można w razie potrzeby zmienić szerokość roboczą.
-D: To ustawienie nakazuje Pomocnikowi SI czekać w silosie lub w wybranej pozycji parkingowej, gdy do silosu zbliża się kierowca.
-"/>
+    <text name="CP_help_page_minihud_siloworker_text" text=" A: Podobnie jak w przypadku załadunku pryzmy, wysokość lemiesza ma kluczowe znaczenie. Można ją wyregulować tutaj. B: Pokazuje postęp zagęszczania. Kliknięcie na niego przełącza opcję zatrzymania kierowcy po osiągnięciu pełnego zagęszczenia. C: W tym miejscu można w razie potrzeby zmienić szerokość roboczą. D: To ustawienie nakazuje Pomocnikowi SI czekać w silosie lub w wybranej pozycji parkingowej, gdy do silosu zbliża się kierowca. "/>
     <text name="CP_help_page_customField_title" text="Nowe pola"/>
-    <text name="CP_help_page_customFieldRecord_text" text="Są dwie możliwości stworzenia nowego pola.
-Pierwsza to użycie nagrywania w HUDzie.
-Rozpocznij nagrywanie i przejedź po krawędziach wokół nowego pola.
-Gdy gotowe, wciśnij przycisk ponownie a zostaniesz zapytany czy zapisać to pole.
-"/>
-    <text name="CP_help_page_customFieldDone_text" text="Zaglądając do menu pomocników SI, zobaczysz nagrany obrys pola.
-Klikając na NAZWĘ, dostaniesz opcję usunięcia go lub zmiany nazwy.
-"/>
-    <text name="CP_help_page_customFieldDraw_text" text="Druga opcja to narysowanie go na mapie w menu pomocników SI.
-Aby rozpocząć rysowanie, naciśnij przycisk w lewym dolnym rogu lub naciśnij odpowiedni klawisz.
-Następnie na górze ekranu pojawi się tekst.
-Zacznij od kliknięcia PPM, aby ustawić pozycję początkową.
-Przytrzymując klawisz Shift, linia zostanie ustawiona prosto pod kątem 90°.
-Po narysowaniu drugiej linii kurs zostanie automatycznie zamknięty. Nadal możesz narysować więcej linii, aby jeszcze bardziej zdefiniować pole.
-Nie musisz rysować ostatniej linii do startu, ponieważ zostanie ona wygenerowana automatycznie prosto do startu.
-"/>
+    <text name="CP_help_page_customFieldRecord_text" text="Są dwie możliwości stworzenia nowego pola. Pierwsza to użycie nagrywania w HUDzie. Rozpocznij nagrywanie i przejedź po krawędziach wokół nowego pola. Gdy gotowe, wciśnij przycisk ponownie a zostaniesz zapytany czy zapisać to pole. "/>
+    <text name="CP_help_page_customFieldDone_text" text="Zaglądając do menu pomocników SI, zobaczysz nagrany obrys pola. Klikając na NAZWĘ, dostaniesz opcję usunięcia go lub zmiany nazwy. "/>
+    <text name="CP_help_page_customFieldDraw_text" text="Druga opcja to narysowanie go na mapie w menu pomocników SI. Aby rozpocząć rysowanie, naciśnij przycisk w lewym dolnym rogu lub naciśnij odpowiedni klawisz. Następnie na górze ekranu pojawi się tekst. Zacznij od kliknięcia PPM, aby ustawić pozycję początkową. Przytrzymując klawisz Shift, linia zostanie ustawiona prosto pod kątem 90°. Po narysowaniu drugiej linii kurs zostanie automatycznie zamknięty. Nadal możesz narysować więcej linii, aby jeszcze bardziej zdefiniować pole. Nie musisz rysować ostatniej linii do startu, ponieważ zostanie ona wygenerowana automatycznie prosto do startu. "/>
     <text name="CP_help_page_multiConvoy_title" text="Wiele maszyn i konwój"/>
-    <text name="CP_help_page_multitoolBasic_text" text="
-Możliwe jest posiadanie do 5 pojazdów pracujących razem na tym samym polu w konwoju (tzw. kurs wielu maszyn).
-Wszystkie kursy dla pojazdu są generowane razem i mogą być przełączane na HUD.
-"/>
-    <text name="CP_help_page_multitoolFunction_text" text="
-Po załadowaniu kursu wielu maszyn należy wybrać pas dla kierowcy.
-Te pasy mają zawsze takie same nazwy:
-lewo(2), lewo(1), środek, prawo(1), prawo(2).
-2 pojazdy będą miały lewy(1) i prawy(1), 4 - lewy(2) i prawy(2).
-Przy 3 lub 5 pojazdach zyskasz również opcję środkową.
-Po wybraniu innego pasa ruchu zmieni się również wizualny kurs. Dzięki temu zawsze będziesz wiedzieć, który kurs jest przeznaczony dla bieżącego pojazdu.
-"/>
-    <text name="CP_help_page_convoyBasic_text" text="
-Konwój działa tylko wtedy, gdy pojazdy mają ten sam kurs wielu maszyn z załadowaną tą samą nazwą.
-Automatycznie utrzymają niewielką odległość od poprzedzającego pojazdu.
-Dodatkowo funkcja konwoju jest również stosowana, gdy na przykład prasa jedzie za kombajnem po tej samej trasie.
-"/>
-    <text name="CP_help_page_convoyFunction_text" text="
-Ustawienie odległości konwoju pojazdu zmienia odległość między pojazdami.
-Odległość wszystkich pojazdów o tej samej nazwie kursu zostanie automatycznie ustawiona na najwyższą wartość ze wszystkich pojazdów w konwoju.
-"/>
+    <text name="CP_help_page_multitoolBasic_text" text=" Możliwe jest posiadanie do 5 pojazdów pracujących razem na tym samym polu w konwoju (tzw. kurs wielu maszyn). Wszystkie kursy dla pojazdu są generowane razem i mogą być przełączane na HUD. "/>
+    <text name="CP_help_page_multitoolFunction_text" text=" Po załadowaniu kursu wielu maszyn należy wybrać pas dla kierowcy. Te pasy mają zawsze takie same nazwy: lewo(2), lewo(1), środek, prawo(1), prawo(2). 2 pojazdy będą miały lewy(1) i prawy(1), 4 - lewy(2) i prawy(2). Przy 3 lub 5 pojazdach zyskasz również opcję środkową. Po wybraniu innego pasa ruchu zmieni się również wizualny kurs. Dzięki temu zawsze będziesz wiedzieć, który kurs jest przeznaczony dla bieżącego pojazdu. "/>
+    <text name="CP_help_page_convoyBasic_text" text=" Konwój działa tylko wtedy, gdy pojazdy mają ten sam kurs wielu maszyn z załadowaną tą samą nazwą. Automatycznie utrzymają niewielką odległość od poprzedzającego pojazdu. Dodatkowo funkcja konwoju jest również stosowana, gdy na przykład prasa jedzie za kombajnem po tej samej trasie. "/>
+    <text name="CP_help_page_convoyFunction_text" text=" Ustawienie odległości konwoju pojazdu zmienia odległość między pojazdami. Odległość wszystkich pojazdów o tej samej nazwie kursu zostanie automatycznie ustawiona na najwyższą wartość ze wszystkich pojazdów w konwoju. "/>
     <text name="CP_help_page_wrapCollect_title" text="Zbieranie i owijanie bel"/>
-    <text name="CP_help_page_wrapCollectBasic_text" text="
-Zbieranie i owijanie bel można wykonać na dwa różne sposoby.
-Pierwszym z nich jest załadowanie tego samego kursu, który był używany w prasie i umożliwienie przyczepie zbierającej lub owijarce przejechanie tego kursu.
-Jednak może to być trudne, ponieważ niektóre bele uwielbiają toczyć się lub znikać ze ścieżki.
-W tym momencie nasz tryb Zbieranie/Owijanie bel może pomóc, ponieważ nie wymaga kursu.
-Pozostań na polu i po prostu uruchom kierowcę z HUDa ze Zbieraniem/Owijaniem bel lub użyj mapy SI, aby wysłać go na pole, aby rozpocząć pracę.
-"/>
-    <text name="CP_help_page_wrapBasic_text" text="
-Owijanie bel jest bardzo proste. Załaduj kurs do prasy i zacznij jak każdą inną pracę polową lub bez kursu,
-zacznij od zbieranie/owijanie bel z HUDa lub menu SI.
-"/>
-    <text name="CP_help_page_wrapFunction_text" text="
-Podczas korzystania z kursu pomocnik jedzie z ustawionym przesunięciem, dzięki czemu podbieracz owijarek znajduje się w środku kursu.
-Bez kursu Courseplay skanuje pole w poszukiwaniu nieowiniętych bel i używa wyszukiwania ścieżki jazdy, aby znaleźć sposób na najlepsze dojechanie do najbliższej beli do owinięcia.
-Automatyczne cofanie, jeśli przed pojazdem znajduje się bela lub jeśli znajdujemy się zbyt blisko granicy pola, powinno zapobiec wypadkom.
-"/>
-    <text name="CP_help_page_collectBasic_text" text="
-Zbieranie bel działa podobnie, z kursem lub bez.
-Gdy przyczepa jest pełna, zatrzyma pracę i poinformuje użytkownika, że należy go rozładować. Jeśli masz zainstalowany AutoDrive, możesz go użyć do automatycznego rozładunku.
-"/>
+    <text name="CP_help_page_wrapCollectBasic_text" text=" Zbieranie i owijanie bel można wykonać na dwa różne sposoby. Pierwszym z nich jest załadowanie tego samego kursu, który był używany w prasie i umożliwienie przyczepie zbierającej lub owijarce przejechanie tego kursu. Jednak może to być trudne, ponieważ niektóre bele uwielbiają toczyć się lub znikać ze ścieżki. W tym momencie nasz tryb Zbieranie/Owijanie bel może pomóc, ponieważ nie wymaga kursu. Pozostań na polu i po prostu uruchom kierowcę z HUDa ze Zbieraniem/Owijaniem bel lub użyj mapy SI, aby wysłać go na pole, aby rozpocząć pracę. "/>
+    <text name="CP_help_page_wrapBasic_text" text=" Owijanie bel jest bardzo proste. Załaduj kurs do prasy i zacznij jak każdą inną pracę polową lub bez kursu, zacznij od zbieranie/owijanie bel z HUDa lub menu SI. "/>
+    <text name="CP_help_page_wrapFunction_text" text=" Podczas korzystania z kursu pomocnik jedzie z ustawionym przesunięciem, dzięki czemu podbieracz owijarek znajduje się w środku kursu. Bez kursu Courseplay skanuje pole w poszukiwaniu nieowiniętych bel i używa wyszukiwania ścieżki jazdy, aby znaleźć sposób na najlepsze dojechanie do najbliższej beli do owinięcia. Automatyczne cofanie, jeśli przed pojazdem znajduje się bela lub jeśli znajdujemy się zbyt blisko granicy pola, powinno zapobiec wypadkom. "/>
+    <text name="CP_help_page_collectBasic_text" text=" Zbieranie bel działa podobnie, z kursem lub bez. Gdy przyczepa jest pełna, zatrzyma pracę i poinformuje użytkownika, że należy go rozładować. Jeśli masz zainstalowany AutoDrive, możesz go użyć do automatycznego rozładunku. "/>
     <text name="CP_help_page_symetricLaneChange_title" text="Zmiana pasa"/>
-    <text name="CP_help_page_symetricLaneChangeBasic_text" text="
-Zmiana pasa jest stosowana w kursach z wieloma maszynami i informuje kierowcę, którym pasem ma jechać po nawróceniu.
-Z aktywną funkcją zmiany pasa, pojazd zmienia stronę.
-Jest to trochę trudne do zrozumienia, więc spójrzmy na dwa przykłady.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text="
-Jeśli zmiana pasów jest wyłączona, pojazd pozostaje po lewej lub prawej stronie.
-W ten sposób nie dojdzie do konfliktu z żadnym innym pomocnikiem.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text="
-Jeśli zmiana pasów jest aktywne, np. dla dwóch pojazdów, pojazdu A po lewej i pojazd B po prawej, po zawróceniu pasy zostaną zmienione.
-Oznacza to, że A znajduje się po prawej stronie, a B po lewej.
-Zaletą jest to, że wszystkie pojazdy mają taką samą szerokość nawrotu, a zatem taką samą odległość do przejechania.
-W przypadku kombajnów to ustawienie jest ważne, ponieważ zapewnia, że rura wyładowcza pozostaje na skoszonej części i nie sięga do innego pasa.
-Wadą jest to, że pojazdy mają szansę zderzyć się ze sobą, gdy jadą na wprost siebie na sąsiednich pasach.
-"/>
+    <text name="CP_help_page_symetricLaneChangeBasic_text" text=" Zmiana pasa jest stosowana w kursach z wieloma maszynami i informuje kierowcę, którym pasem ma jechać po nawróceniu. Z aktywną funkcją zmiany pasa, pojazd zmienia stronę. Jest to trochę trudne do zrozumienia, więc spójrzmy na dwa przykłady. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text=" Jeśli zmiana pasów jest wyłączona, pojazd pozostaje po lewej lub prawej stronie. W ten sposób nie dojdzie do konfliktu z żadnym innym pomocnikiem. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text=" Jeśli zmiana pasów jest aktywne, np. dla dwóch pojazdów, pojazdu A po lewej i pojazd B po prawej, po zawróceniu pasy zostaną zmienione. Oznacza to, że A znajduje się po prawej stronie, a B po lewej. Zaletą jest to, że wszystkie pojazdy mają taką samą szerokość nawrotu, a zatem taką samą odległość do przejechania. W przypadku kombajnów to ustawienie jest ważne, ponieważ zapewnia, że rura wyładowcza pozostaje na skoszonej części i nie sięga do innego pasa. Wadą jest to, że pojazdy mają szansę zderzyć się ze sobą, gdy jadą na wprost siebie na sąsiednich pasach. "/>
     <text name="CP_help_page_infoPanel_title" text="Panel informacyjny"/>
-    <text name="CP_help_page_infoPanelBasic_text" text="
-To jest nasz panel informacyjny, można go przesuwać za pomocą myszki, podobnie jak nasz mini HUD.
-Oprócz nazwy i wersji naszego modu, pokazuje również informacje o statusie kierowców CP.
-Podczas najeżdżania na komunikat o stanie zostanie wyświetlona nazwa pojazdu.
-Klikając na nią, możesz wskoczyć bezpośrednio do pojazdu.
-"/>
-    <text name="CP_help_page_infoPanelMsg_text" text="
-Informacje są następujące:
-- Utknął
-- Zablokowany przez obiekt
-- Powinien zostać zatankowany
-- Musi zostać zatankowany
-- Musi zostać naprawiony
-- Musi zostać załadowany
-- Musi zostać rozładowany
-- Zakończył pracę
-- Brak pieniędzy
-- Oczekuje na koniec opadów
-"/>
+    <text name="CP_help_page_infoPanelBasic_text" text=" To jest nasz panel informacyjny, można go przesuwać za pomocą myszki, podobnie jak nasz mini HUD. Oprócz nazwy i wersji naszego modu, pokazuje również informacje o statusie kierowców CP. Podczas najeżdżania na komunikat o stanie zostanie wyświetlona nazwa pojazdu. Klikając na nią, możesz wskoczyć bezpośrednio do pojazdu. "/>
+    <text name="CP_help_page_infoPanelMsg_text" text=" Informacje są następujące: - Utknął - Zablokowany przez obiekt - Powinien zostać zatankowany - Musi zostać zatankowany - Musi zostać naprawiony - Musi zostać załadowany - Musi zostać rozładowany - Zakończył pracę - Brak pieniędzy - Oczekuje na koniec opadów "/>
     <text name="CP_help_page_vineWork_title" text="Praca na winorośli"/>
-    <text name="CP_help_page_vineWorkConditions_text" text="Praca na winorośli jest nieco bardziej skomplikowana niż praca na normalnym polu.
-Aby uzyskać najlepszy wynik, wszystkie winorośle powinny znajdować się obok siebie w domyślnej siatce.
-Koniec i początek każdej winorośli również powinny mieć w przybliżeniu taką samą długość.
-Jeśli pnącza znajdują się na istniejącym polu, możesz otworzyć generator w bezpośredni sposób, jak zwykle.
-Jeśli nie znajdują się na polu, musisz przejść przez menu SI i umieścić znacznik pola na pnączach.
-"/>
-    <text name="CP_help_page_vineWorkGenerator_text" text="Generator do winorośli ma mniej opcji.
-W zależności od narzędzia musisz wybrać pracę na pnączach lub obok pnączy.
-Np. domyślny kombajn musi prowadzić i pracować na winorośli.
-      Sekator musi jechać w lewo od winorośli, ale pracuje na winorośli, więc musisz wybrać pracę na winorośli, ale jechać z przesunięciem.
-      Opryskiwacze muszą jechać obok winorośli i pominąć jeden rząd, ponieważ opryskuje z lewej i prawej strony.
-"/>
-    <text name="CP_help_page_vineWorkHarvester_text" text="Kurs prac na winoroślach powinien powstać na winorośli, ponieważ musi on jechać i pracować na winoroślach.
-"/>
-    <text name="CP_help_page_vineWorkPruner_text" text="Sekator działa na winoroślach, więc kurs musi być generowany na winoroślach.
-Maszyna ma domyślne przesunięcie dla ciągnika, więc ciągnik jedzie między winoroślami.
-"/>
-    <text name="CP_help_page_vineWorkSprayer_text" text="Opryskiwacz pracuje obok winorośli, więc musi jechać w lewo lub w prawo od winorośli.
-Ponieważ opryskiwacz może pracować jednocześnie na lewej i prawej winorośli, możemy pominąć rząd.
-"/>
+    <text name="CP_help_page_vineWorkConditions_text" text="Praca na winorośli jest nieco bardziej skomplikowana niż praca na normalnym polu. Aby uzyskać najlepszy wynik, wszystkie winorośle powinny znajdować się obok siebie w domyślnej siatce. Koniec i początek każdej winorośli również powinny mieć w przybliżeniu taką samą długość. Jeśli pnącza znajdują się na istniejącym polu, możesz otworzyć generator w bezpośredni sposób, jak zwykle. Jeśli nie znajdują się na polu, musisz przejść przez menu SI i umieścić znacznik pola na pnączach. "/>
+    <text name="CP_help_page_vineWorkGenerator_text" text="Generator do winorośli ma mniej opcji. W zależności od narzędzia musisz wybrać pracę na pnączach lub obok pnączy. Np. domyślny kombajn musi prowadzić i pracować na winorośli.       Sekator musi jechać w lewo od winorośli, ale pracuje na winorośli, więc musisz wybrać pracę na winorośli, ale jechać z przesunięciem.       Opryskiwacze muszą jechać obok winorośli i pominąć jeden rząd, ponieważ opryskuje z lewej i prawej strony. "/>
+    <text name="CP_help_page_vineWorkHarvester_text" text="Kurs prac na winoroślach powinien powstać na winorośli, ponieważ musi on jechać i pracować na winoroślach. "/>
+    <text name="CP_help_page_vineWorkPruner_text" text="Sekator działa na winoroślach, więc kurs musi być generowany na winoroślach. Maszyna ma domyślne przesunięcie dla ciągnika, więc ciągnik jedzie między winoroślami. "/>
+    <text name="CP_help_page_vineWorkSprayer_text" text="Opryskiwacz pracuje obok winorośli, więc musi jechać w lewo lub w prawo od winorośli. Ponieważ opryskiwacz może pracować jednocześnie na lewej i prawej winorośli, możemy pominąć rząd. "/>
     <text name="CP_help_page_editor_title" text="Edytor kursu"/>
-    <text name="CP_help_page_editorGeneral_text" text="
-Edytor kursów może służyć do edycji kursów i własnych pól.
-Załadowane kursy zostaną automatycznie zapisane/nadpisane po zamknięciu edytora.
-
-1) Edycję własnego pola można wykonać za pomocą wybranego pola na stronie menu SI.
-2) Edycję kursu można przeprowadzić w menedżerze kursu. 
-   Tam możesz edytować zapisany kurs, ale upewnij się, że wyczyściłeś aktualnie załadowany kurs z pojazdu.
-
-Edycja kursu powinna być wykonywana tylko wtedy, gdy generator kursów nie może stworzyć wystarczająco dobrego kursu.
-Nieprawidłowa edycja może powodować problemy dla kierowcy CP, ponieważ punkty trasy mają ukryte atrybuty.
-"/>
-    <text name="CP_help_page_editorBasic_text" text="
-W ramach kategorii podstawowej znajdują się:
-1) Pędzel ruchu przesuwa uniesiony punkt trasy do pozycji pędzla.
-2) Pędzel umieszczania może wstawiać punkty trasy przed lub za wybranym punktem trasy.
-
-Usuwanie punktów trasy można wykonać za pomocą czerwonego przycisku usuwania.
-"/>
-    <text name="CP_help_page_editorAdvanced_text" text="
-W kategorii zaawansowanej znajdują się:
-1) Pędzel do przenoszenia wielu punktów pomiędzy wybranymi punktami trasy.
-2) Pędzel do wstawiania krzywej punktów trasy pomiędzy wybranymi punktami trasy.
-3) Pędzel do ustawienia atrybutu zawracania dla punktu trasy (tylko dla kurs, a nie własnych pól).
-"/>
+    <text name="CP_help_page_editorGeneral_text" text=" Edytor kursów może służyć do edycji kursów i własnych pól. Załadowane kursy zostaną automatycznie zapisane/nadpisane po zamknięciu edytora.  1) Edycję własnego pola można wykonać za pomocą wybranego pola na stronie menu SI. 2) Edycję kursu można przeprowadzić w menedżerze kursu.     Tam możesz edytować zapisany kurs, ale upewnij się, że wyczyściłeś aktualnie załadowany kurs z pojazdu.  Edycja kursu powinna być wykonywana tylko wtedy, gdy generator kursów nie może stworzyć wystarczająco dobrego kursu. Nieprawidłowa edycja może powodować problemy dla kierowcy CP, ponieważ punkty trasy mają ukryte atrybuty. "/>
+    <text name="CP_help_page_editorBasic_text" text=" W ramach kategorii podstawowej znajdują się: 1) Pędzel ruchu przesuwa uniesiony punkt trasy do pozycji pędzla. 2) Pędzel umieszczania może wstawiać punkty trasy przed lub za wybranym punktem trasy.  Usuwanie punktów trasy można wykonać za pomocą czerwonego przycisku usuwania. "/>
+    <text name="CP_help_page_editorAdvanced_text" text=" W kategorii zaawansowanej znajdują się: 1) Pędzel do przenoszenia wielu punktów pomiędzy wybranymi punktami trasy. 2) Pędzel do wstawiania krzywej punktów trasy pomiędzy wybranymi punktami trasy. 3) Pędzel do ustawienia atrybutu zawracania dla punktu trasy (tylko dla kurs, a nie własnych pól). "/>
     <text name="CP_help_page_unloader_title" text="Rozładunek kombajnu"/>
-    <text name="CP_help_page_unloaderGeneral_text" text="
-Tryb rozładunku w Courseplay działa z kombajnami i kombajnami półzawieszanymi sterowanymi przez pomocnika Courseplay.
-!! Nie działa z sieczkarniami !!
-Możesz użyć pojedynczej przyczepy lub wozu przeładunkowego, aby rozładować kombajn.
-Aby opróżnić przyczepy, możesz użyć Pomocnika SI z gry lub AutoDrive.
-Uruchomienie rozładunku wymaga kilku rzeczy:
-- Musisz mieć podłączoną jedną przyczepę lub wóz przeładunkowy. Zestaw przyczep nie jest obsługiwany.
-- Użyj ikony 'celu' na HUD, aby wybrać koszone pole. Rozładowane zostaną wszystkie kombajny sterowane przez pomocnika Courseplay pracujące na tym polu.
-- Musisz być na polu lub w odległości 20 metrów od niego by móc aktywować rozładunek.
-
-Dostępnych jest tylko kilka ustawień, które możesz zmienić:
-- Możesz ustawić poziom napełnienia, przy którym pomocnik będzie uważał podłączoną przyczepę za pełną. Ma to na celu uniknięcie czekania na kombajn z prawie pełną przyczepą.
-- Możesz użyć przesunięć w HUD, aby dostosować pozycję pomocnika rozładowującego pod rurą kombajnu.
-"/>
+    <text name="CP_help_page_unloaderGeneral_text" text=" Tryb rozładunku w Courseplay działa z kombajnami i kombajnami półzawieszanymi sterowanymi przez pomocnika Courseplay. !! Nie działa z sieczkarniami !! Możesz użyć pojedynczej przyczepy lub wozu przeładunkowego, aby rozładować kombajn. Aby opróżnić przyczepy, możesz użyć Pomocnika SI z gry lub AutoDrive. Uruchomienie rozładunku wymaga kilku rzeczy: - Musisz mieć podłączoną jedną przyczepę lub wóz przeładunkowy. Zestaw przyczep nie jest obsługiwany. - Użyj ikony 'celu' na HUD, aby wybrać koszone pole. Rozładowane zostaną wszystkie kombajny sterowane przez pomocnika Courseplay pracujące na tym polu. - Musisz być na polu lub w odległości 20 metrów od niego by móc aktywować rozładunek.  Dostępnych jest tylko kilka ustawień, które możesz zmienić: - Możesz ustawić poziom napełnienia, przy którym pomocnik będzie uważał podłączoną przyczepę za pełną. Ma to na celu uniknięcie czekania na kombajn z prawie pełną przyczepą. - Możesz użyć przesunięć w HUD, aby dostosować pozycję pomocnika rozładowującego pod rurą kombajnu. "/>
     <text name="CP_help_page_unloaderTrailer_title" text="Używanie przyczep"/>
-    <text name="CP_help_page_unloaderTrailer_text" text="
-Jeśli używasz zwykłej przyczepy do rozładunku, istnieją dwa sposoby transportu zbiorów do silosu lub punktu sprzedaży: Pomocnik SI z gry lub AutoDrive.
-Możesz użyć menu AI i utworzyć zadanie, a następnie aktywować funkcję Pomocnika SI i cel rozładunku na dole listy lub aktywując ikonę koła na HUD.
-W tym drugim przypadku musisz wybrać punkt rozładunku po tym, jak ikona koła zmieni kolor na niebieski.
-
-Opróżnianie przyczepy za pomocą AutoDrive działa tak samo, jak korzystanie z przyczepy samozbierającej, sprawdź samouczki AutoDrive w Internecie.
-"/>
+    <text name="CP_help_page_unloaderTrailer_text" text=" Jeśli używasz zwykłej przyczepy do rozładunku, istnieją dwa sposoby transportu zbiorów do silosu lub punktu sprzedaży: Pomocnik SI z gry lub AutoDrive. Możesz użyć menu AI i utworzyć zadanie, a następnie aktywować funkcję Pomocnika SI i cel rozładunku na dole listy lub aktywując ikonę koła na HUD. W tym drugim przypadku musisz wybrać punkt rozładunku po tym, jak ikona koła zmieni kolor na niebieski.  Opróżnianie przyczepy za pomocą AutoDrive działa tak samo, jak korzystanie z przyczepy samozbierającej, sprawdź samouczki AutoDrive w Internecie. "/>
     <text name="CP_help_page_unloaderAuger_title" text="Używanie wozów przeładunkowych"/>
-    <text name="CP_help_page_unloaderAuger_text" text="
-Wozy przeładunkowe są bardzo proste w użyciu.
-Podobnie jak w przypadku przyczep, za pomocą ikony celu wybierasz pole, na którym chcesz rozładować kombajn.
-Aby aktywować rozładunek, umieść zestaw ponownie na polu lub w odległości 20 metrów od pola.
-Jeśli wóz przeładunkowy jest pełen, automatycznie szuka przyczepy na polu lub w jego pobliżu, aby się do niego przeładować.
-W przypadku, gdy przyczepa jest pełna, a wóz przeładunkowy nadal nie jest pusty, szuka innej przyczepy do rozładunku.
-Jeśli nie ma w pobliżu żadnej wolnej przyczepy, będzie on nadal rozładowywał kombajn.
-"/>
+    <text name="CP_help_page_unloaderAuger_text" text=" Wozy przeładunkowe są bardzo proste w użyciu. Podobnie jak w przypadku przyczep, za pomocą ikony celu wybierasz pole, na którym chcesz rozładować kombajn. Aby aktywować rozładunek, umieść zestaw ponownie na polu lub w odległości 20 metrów od pola. Jeśli wóz przeładunkowy jest pełen, automatycznie szuka przyczepy na polu lub w jego pobliżu, aby się do niego przeładować. W przypadku, gdy przyczepa jest pełna, a wóz przeładunkowy nadal nie jest pusty, szuka innej przyczepy do rozładunku. Jeśli nie ma w pobliżu żadnej wolnej przyczepy, będzie on nadal rozładowywał kombajn. "/>
     <text name="CP_help_page_unloaderFieldUnload_title" text="Rozładunek na polu"/>
-    <text name="CP_help_page_unloaderFieldUnload_text" text="
-Pozycja rozładunku może zostać wybrana poprzez znacznik rozładunku.
-Pozycja ta musi być na tym samym polu lub blisko jego krawędzi.
-Jeżeli znacznik jest ustawiony na istniejącej pryzmie, wtedy zostanie ona użyta do rozładunku.
-Kierunek znacznika ustala kierunek rozładunku.
-Dodatkowo można wybrać stronę kiprowania przyczepy.
-"/>
+    <text name="CP_help_page_unloaderFieldUnload_text" text=" Pozycja rozładunku może zostać wybrana poprzez znacznik rozładunku. Pozycja ta musi być na tym samym polu lub blisko jego krawędzi. Jeżeli znacznik jest ustawiony na istniejącej pryzmie, wtedy zostanie ona użyta do rozładunku. Kierunek znacznika ustala kierunek rozładunku. Dodatkowo można wybrać stronę kiprowania przyczepy. "/>
     <text name="CP_help_page_bunker_title" text="Pracownik silosu bunkrowego"/>
-    <text name="CP_help_page_bunkerGeneral_text" text="
-Courseplay jest w stanie zagęszczać lub wyrównywać sieczkę w silosie bunkrowym lub wpychać ją do silosu klinowego.
-Zagęszczanie jest możliwe bez specjalnego narzędzia, za pomocą walca, obciążnika lub samego pojazdu.
-Do wyrównywania służą specjalne narzędzia (np. Fliegl Duo).
-W przypadku silosów klinowych stosuje się lemiesz, który popycha sieczkę na tył silosu.
-"/>
-    <text name="CP_help_page_bunkerBasic_text" text="
-Jeśli pojazd ma zamocowany roztrząsacz lub lemiesz, wstępnie wybrany jest tryb Silos. Tylko z obciążnikiem lub wałem przechodzisz przez punkt początkowy, aż pojawi się tryb.
-Oprócz szerokości roboczej można również wybrać kierunek, w którym pomocnik powinien wjechać do silosu. Z założonym lemieszem, kierunek jest wybierany automatycznie.
-Użyj ikony 'celu' na HUD, aby wybrać silos na mapie AI. Jeśli zostanie zaznaczone, zostanie pokazane z niebieskimi liniami i podświetli się na biało.
-Pozycję parkowania ustawia się za pomocą znacznika &quot;pozycja parkowania&quot; którego można również użyć, aby pojechać tam z pomocnikiem SI przed rozpoczęciem właściwej pracy.
-"/>
+    <text name="CP_help_page_bunkerGeneral_text" text=" Courseplay jest w stanie zagęszczać lub wyrównywać sieczkę w silosie bunkrowym lub wpychać ją do silosu klinowego. Zagęszczanie jest możliwe bez specjalnego narzędzia, za pomocą walca, obciążnika lub samego pojazdu. Do wyrównywania służą specjalne narzędzia (np. Fliegl Duo). W przypadku silosów klinowych stosuje się lemiesz, który popycha sieczkę na tył silosu. "/>
+    <text name="CP_help_page_bunkerBasic_text" text=" Jeśli pojazd ma zamocowany roztrząsacz lub lemiesz, wstępnie wybrany jest tryb Silos. Tylko z obciążnikiem lub wałem przechodzisz przez punkt początkowy, aż pojawi się tryb. Oprócz szerokości roboczej można również wybrać kierunek, w którym pomocnik powinien wjechać do silosu. Z założonym lemieszem, kierunek jest wybierany automatycznie. Użyj ikony 'celu' na HUD, aby wybrać silos na mapie AI. Jeśli zostanie zaznaczone, zostanie pokazane z niebieskimi liniami i podświetli się na biało. Pozycję parkowania ustawia się za pomocą znacznika &quot;pozycja parkowania&quot; którego można również użyć, aby pojechać tam z pomocnikiem SI przed rozpoczęciem właściwej pracy. "/>
     <text name="CP_help_page_siloLoader_title" text="Załadunek pryzmy"/>
-    <text name="CP_help_page_siloLoaderGeneral_text" text="
-W tym trybie możliwy jest załadunek pryzmy na polu lub w jego pobliżu.
-Dodatkowo można załadować pryzmę z silosu bunkrowego.
-Załadunkowy możne zostać rozładowany poprzez rozładunkowego Courseplay.
-"/>
-    <text name="CP_help_page_siloLoaderBasic_text" text="Aby rozpocząć załadunek, punkt załadunkowy musi zostać ustawiony w menu SI.
-Znacznik wykrywa pryzmę lub silos i podświetla to na mapie.
-Teraz możesz rozpocząć pracę pomocnika.
-"/>
+    <text name="CP_help_page_siloLoaderGeneral_text" text=" W tym trybie możliwy jest załadunek pryzmy na polu lub w jego pobliżu. Dodatkowo można załadować pryzmę z silosu bunkrowego. Załadunkowy możne zostać rozładowany poprzez rozładunkowego Courseplay. "/>
+    <text name="CP_help_page_siloLoaderBasic_text" text="Aby rozpocząć załadunek, punkt załadunkowy musi zostać ustawiony w menu SI. Znacznik wykrywa pryzmę lub silos i podświetla to na mapie. Teraz możesz rozpocząć pracę pomocnika. "/>
     <text name="CP_help_page_shovelLoader_title" text="Ładowarka"/>
-    <text name="CP_help_page_shovelLoaderGeneral_text" text="
-W tym trybie można pracować ładowarką kołową oraz ciągnikami z ładowaczem czołowym.
-Za pomocą podczepionej łyżki można zebrać ładunek z ziemi lub silosu bunkrowego.
-Zebrany ładunek może zostać automatycznie wyładowany na pobliską przyczepę lub wybrany punkt rozładunku, np. BGA.
-Łyżka zostanie automatycznie ustawiona we właściwe pozycje: do załadunku, rozładunku itd.
-W przypadku, gdy tryb nie jest bezpośrednio widoczny na HUDzie, możesz przełączyć &quot;Pozycję początkową&quot; aż tryb ładowarki się pojawi.
-
-Ikony celu na HUDzie można użyć do otwarcia mapy AI w celu wybrania celów ładowania i rozładowywania.
-HUD pokazuje również pozostałą zawartość pryzmy lub silosu, gdy pomocnik pracuje.
-Jeśli celem załadunku jest silos bunkrowy, może być konieczne dostosowanie szerokości roboczej, aby uniknąć uderzenia w boczne ściany silosu.
-
-Ustawienie przesunięcia wysokości służy do regulacji wysokości nad poziomem gruntu, ponieważ nie dla wszystkich łyżek można obliczyć to poprawnie.
-Należy sprawdzić, czy jeśli łyżka jest w pozycji do załadunku, kierowca może swobodnie skręcać oraz czy łyżka nie jest zbyt wysoko co uniemożliwia podebrania ładunku z gruntu.
-Jeśli zmienisz wartość przesunięcia, łyżka automatycznie ustawi się w pozycji załadunku, aby zobrazować wpływ wprowadzonej zmiany.
-Aby zresetować przesunięcie, kliknij tekst ustawień w HUD. Wartość można regulować w zakresie od +1 do -1 z dokładnością do kroku co 0,1.
-
-Łyżki z chwytakiem do kiszonki otwierają się i zamykają automatycznie podczas załadunku i rozładunku.
-Łyżka do rozdrabniania buraków cukrowych również jest w pełni obsługiwana.
-"/>
-    <text name="CP_help_page_shovelLoaderBasic_text" text="Aby uruchomić kierowcę ładowarki kołowej, musisz ustawić pozycje załadunku i rozładunku, klikając ikonę celu na HUDzie.
-Pozycja ładowania działa identycznie jak ta z trybu &quot;Załadunek pryzmy&quot;. Wokół pryzmy zostanie utworzony niebieski kwadrat.
-
-Pozycja rozładunku zależy od tego, czy chcesz rozładować towar na przyczepę, czy w punkcie rozładunku.
-W przypadku wybrania rozładunku do przyczepy należy w menu AI wybrać obszar, w którym przyczepa będzie zaparkowana.
-Pomocnik podjedzie do dowolnej zaparkowanej przyczepy w okolicy. Kierunek znacznika nie ma w tym przypadku znaczenia.
-Jeśli chcesz rozładować do punktu rozładunku, musisz przełączyć cel, a następnie oznaczyć trigger pozycją rozładunku.
-"/>
-    <text name="CP_help_page_shovelLoaderTrigger_text" text="Wybór triggeru na pierwszy rzut oka wydaje się nieco skomplikowany, ale w rzeczywistości jest naprawdę łatwy.
-Każdy budynek może mieć więcej niż jeden trigger, więc musisz wybrać ten, do którego chcesz się rozładować.
-Wszystkie dostępne triggery zostaną pokazane z pomarańczowym krzyżykiem na mapie AI.
-Aby wybrać jedno, umieść środek okrągłego znacznika na środku krzyża.
-Kierunek strzałki mówi pomocnikowi, z której strony podejdzie do triggera w celu rozładunku.
-Twój wybór powinien wyglądać podobnie do tego zdjęcia.
-"/>
+    <text name="CP_help_page_shovelLoaderGeneral_text" text=" W tym trybie można pracować ładowarką kołową oraz ciągnikami z ładowaczem czołowym. Za pomocą podczepionej łyżki można zebrać ładunek z ziemi lub silosu bunkrowego. Zebrany ładunek może zostać automatycznie wyładowany na pobliską przyczepę lub wybrany punkt rozładunku, np. BGA. Łyżka zostanie automatycznie ustawiona we właściwe pozycje: do załadunku, rozładunku itd. W przypadku, gdy tryb nie jest bezpośrednio widoczny na HUDzie, możesz przełączyć &quot;Pozycję początkową&quot; aż tryb ładowarki się pojawi.  Ikony celu na HUDzie można użyć do otwarcia mapy AI w celu wybrania celów ładowania i rozładowywania. HUD pokazuje również pozostałą zawartość pryzmy lub silosu, gdy pomocnik pracuje. Jeśli celem załadunku jest silos bunkrowy, może być konieczne dostosowanie szerokości roboczej, aby uniknąć uderzenia w boczne ściany silosu.  Ustawienie przesunięcia wysokości służy do regulacji wysokości nad poziomem gruntu, ponieważ nie dla wszystkich łyżek można obliczyć to poprawnie. Należy sprawdzić, czy jeśli łyżka jest w pozycji do załadunku, kierowca może swobodnie skręcać oraz czy łyżka nie jest zbyt wysoko co uniemożliwia podebrania ładunku z gruntu. Jeśli zmienisz wartość przesunięcia, łyżka automatycznie ustawi się w pozycji załadunku, aby zobrazować wpływ wprowadzonej zmiany. Aby zresetować przesunięcie, kliknij tekst ustawień w HUD. Wartość można regulować w zakresie od +1 do -1 z dokładnością do kroku co 0,1.  Łyżki z chwytakiem do kiszonki otwierają się i zamykają automatycznie podczas załadunku i rozładunku. Łyżka do rozdrabniania buraków cukrowych również jest w pełni obsługiwana. "/>
+    <text name="CP_help_page_shovelLoaderBasic_text" text="Aby uruchomić kierowcę ładowarki kołowej, musisz ustawić pozycje załadunku i rozładunku, klikając ikonę celu na HUDzie. Pozycja ładowania działa identycznie jak ta z trybu &quot;Załadunek pryzmy&quot;. Wokół pryzmy zostanie utworzony niebieski kwadrat.  Pozycja rozładunku zależy od tego, czy chcesz rozładować towar na przyczepę, czy w punkcie rozładunku. W przypadku wybrania rozładunku do przyczepy należy w menu AI wybrać obszar, w którym przyczepa będzie zaparkowana. Pomocnik podjedzie do dowolnej zaparkowanej przyczepy w okolicy. Kierunek znacznika nie ma w tym przypadku znaczenia. Jeśli chcesz rozładować do punktu rozładunku, musisz przełączyć cel, a następnie oznaczyć trigger pozycją rozładunku. "/>
+    <text name="CP_help_page_shovelLoaderTrigger_text" text="Wybór triggeru na pierwszy rzut oka wydaje się nieco skomplikowany, ale w rzeczywistości jest naprawdę łatwy. Każdy budynek może mieć więcej niż jeden trigger, więc musisz wybrać ten, do którego chcesz się rozładować. Wszystkie dostępne triggery zostaną pokazane z pomarańczowym krzyżykiem na mapie AI. Aby wybrać jedno, umieść środek okrągłego znacznika na środku krzyża. Kierunek strzałki mówi pomocnikowi, z której strony podejdzie do triggera w celu rozładunku. Twój wybór powinien wyglądać podobnie do tego zdjęcia. "/>
     <!---->
     <!--Input bindings-->
     <!---->
@@ -1058,9 +693,9 @@ Twój wybór powinien wyglądać podobnie do tego zdjęcia.
     <text name="CP_siloAreaEditor_remove" text="Remove point"/>
     <text name="CP_siloAreaEditor_front" text="Front side"/>
     <text name="CP_siloAreaEditor_back" text="Back side"/>
-    <text name="CP_siloAreaEditor_draft" text="Test draft – vehicle detection unchanged"/>
+    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
     <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
-    <text name="CP_siloAreaEditor_confirm" text="Keep draft"/>
+    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
     <text name="CP_siloAreaEditor_side" text="Front / back"/>
     <text name="CP_siloAreaEditor_disable" text="Disable area"/>
     <text name="CP_siloAreaEditor_enable" text="Enable area"/>

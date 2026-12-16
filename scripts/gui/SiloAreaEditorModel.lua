@@ -1,4 +1,4 @@
---- Detached editor draft. No changes to the live unloader polygons.
+--- Detached edits; only confirmation changes the silo detection areas.
 SiloAreaEditorModel = CpObject()
 
 function SiloAreaEditorModel.copy(points)
@@ -12,7 +12,7 @@ end
 
 function SiloAreaEditorModel:init(silo)
     self.silo = silo
-    local draft = silo.cpUnloaderAreaEditorDraft or {}
+    local draft = (silo.silo and silo.silo.cpUnloaderAreas) or silo.cpUnloaderAreaEditorDraft or {}
     self.areas = {
         front=self.copy(draft.front or silo:getFrontArea()),
         back=self.copy(draft.back or silo:getBackArea())
@@ -21,6 +21,9 @@ function SiloAreaEditorModel:init(silo)
     self.enabled = {}
     for side,points in pairs(self.areas) do
         self.enabled[side] = #points > 0 and not (draft.enabled and draft.enabled[side] == false)
+    end
+    if draft.back==nil and silo.SIDE_MODES and silo.siloMode~=silo.SIDE_MODES.OPEN then
+        self.enabled.back=false
     end
     self.side = 'front'
 end
@@ -95,20 +98,16 @@ function SiloAreaEditorModel.valid(points)
 end
 
 function SiloAreaEditorModel:isValid()
-    local hasArea=false
     for side,points in pairs(self.areas) do
         if self.enabled[side] then
             if #points==0 or not self.valid(points) then return false end
-            hasArea=true
         end
     end
-    return hasArea
+    return true
 end
 
 function SiloAreaEditorModel:confirm()
     if not self:isValid() then return false end
-    -- Deliberately separate from getFrontArea/getBackArea and nearbyUnloaders.
-    self.silo.cpUnloaderAreaEditorDraft={front=self.copy(self.areas.front),back=self.copy(self.areas.back),
-        enabled={front=self.enabled.front,back=self.enabled.back}}
-    return true
+    return CpSiloUnloaderAreas.request(self.silo,{front=self.copy(self.areas.front),back=self.copy(self.areas.back),
+        enabled={front=self.enabled.front,back=self.enabled.back}})
 end

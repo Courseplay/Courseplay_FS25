@@ -463,10 +463,7 @@
     <text name="CP_courseManager_folder_dialog" text="Název složky:"/>
     <text name="CP_courseManager_course_dialog" text="Název trasy:"/>
     <text name="CP_courseManager_deleteWarning" text="Jste si jistí, že chcete smazat (%s)?"/>
-    <text name="CP_courseManager_editCourseWarning" text="Editace trasy může způsobit problémy řidičům.
-Tento nástroj byste měli používat pouze tehdy, když generátor trasy nedokáže vytvořit dostatečně dobrou trasu.
-Trasa se automaticky uloží při zavření editoru a přepíše vybranou trasu.
-"/>
+    <text name="CP_courseManager_editCourseWarning" text="Editace trasy může způsobit problémy řidičům. Tento nástroj byste měli používat pouze tehdy, když generátor trasy nedokáže vytvořit dostatečně dobrou trasu. Trasa se automaticky uloží při zavření editoru a přepíše vybranou trasu. "/>
     <text name="CP_courseManager_deleteError" text="Složka není prázdná (%s)!"/>
     <text name="CP_courseManager_entryExistAlreadyError" text="Soubor již v cílové složce existuje (%s)!"/>
     <text name="CP_courseManager_noAccessError" text="Ke složce není přístup (%s)!"/>
@@ -570,482 +567,98 @@ Trasa se automaticky uloží při zavření editoru a přepíše vybranou trasu.
     <text name="CP_help_subTitle" text="Modifikace pro Farming Simulator 25 "/>
     <text name="CP_help_page_blank" text=""/>
     <text name="CP_help_page_General_title" text="Všeobecné informace"/>
-    <text name="CP_help_page_GeneralBase_text" text="
-Courseplay vám umožňuje generovat polní práce s dalšími funkcemi, například: souvratě.
-Umožňuje také použití lisů a sběracích vozů, které lze poslat na stejnou trať jako sekačku nebo kombajn z dřívějška.
-Další funkcí je sbírání nebo balení balíků na poli.
-Novinkou této iterace CP je práce s révou.
-Trasy polních prací lze nastavit v režimu více nástrojů, který umožňuje použití až 5 řidičů pracujících v konvoji na stejném poli.
-Je také možné nechat sklízecí mlátičku automaticky vyložit do vleku na poli/v blízkosti pole.
-Pro hru lze přiřadit vlastní ohraničení pole, která se použijí například: v případě louky, která není rozpoznána jako normální pole.
-Konečně CP má rozhraní pro Autodrive, které umožňuje doplnění secího stroje v nedalekém sile nebo vyložení secího vozu a tak dále.
-Pro více informací navštivte náš github: https://github.com/Courseplay/Courseplay_FS25.
-Zde můžete získat pomoc nebo nahlásit jakýkoli problém, se kterým jste se setkali.
-Nakonec děkujeme všem překladatelům a naší komunitě za nahlášení chyb, poskytnutí zpětné vazby a nových nápadů.
-Co je expertní režim:
-Když je expertní režim deaktivován, máte přístup pouze k některým nastavením.
-Ostatní nastavení jsou skrytá a nastavena na výchozí hodnoty, což funguje ve většině situací.
-Tímto způsobem se snažíme uživatelům pomoci se snadněji dostat do Courseplay, aniž by byli zahlceni všemi nastaveními.
-"/>
+    <text name="CP_help_page_GeneralBase_text" text=" Courseplay vám umožňuje generovat polní práce s dalšími funkcemi, například: souvratě. Umožňuje také použití lisů a sběracích vozů, které lze poslat na stejnou trať jako sekačku nebo kombajn z dřívějška. Další funkcí je sbírání nebo balení balíků na poli. Novinkou této iterace CP je práce s révou. Trasy polních prací lze nastavit v režimu více nástrojů, který umožňuje použití až 5 řidičů pracujících v konvoji na stejném poli. Je také možné nechat sklízecí mlátičku automaticky vyložit do vleku na poli/v blízkosti pole. Pro hru lze přiřadit vlastní ohraničení pole, která se použijí například: v případě louky, která není rozpoznána jako normální pole. Konečně CP má rozhraní pro Autodrive, které umožňuje doplnění secího stroje v nedalekém sile nebo vyložení secího vozu a tak dále. Pro více informací navštivte náš github: https://github.com/Courseplay/Courseplay_FS25. Zde můžete získat pomoc nebo nahlásit jakýkoli problém, se kterým jste se setkali. Nakonec děkujeme všem překladatelům a naší komunitě za nahlášení chyb, poskytnutí zpětné vazby a nových nápadů. Co je expertní režim: Když je expertní režim deaktivován, máte přístup pouze k některým nastavením. Ostatní nastavení jsou skrytá a nastavena na výchozí hodnoty, což funguje ve většině situací. Tímto způsobem se snažíme uživatelům pomoci se snadněji dostat do Courseplay, aniž by byli zahlceni všemi nastaveními. "/>
     <text name="CP_help_page_extendedJobMenu_title" text="Rozšířené menu AI"/>
-    <text name="CP_help_page_startJobMenuBase_text" text="
-Nejprve musíte v nabídce AI vybrat vozidlo pro generování trasy práce v terénu nebo získání přístupu k nastavení vozidla a správci tras.
-Aktuálně načtená trasa se zobrazí na mapě.
-Globální nastavení jsou vždy viditelná.
-Pro generování trasy a zahájení úloh na trase budete muset vytvořit úlohu CP: Polní práce nebo CP: ovíjení/sběr balíků, podobně jako pomocníků Giants.
-"/>
-    <text name="CP_help_page_startJobMenuFunctions_text" text="
-Abyste mohli začít s první zakázkou CP, musíte vybrat vozidlo a správný nástroj, který je pro tuto zakázku vhodný.
-Poté kliknutím na vytvořit úlohu můžete vybrat CP: Polní práce pro nástroje pro práci v terénu nebo CP: ovíjení/sběr
-s připojeným ovíječem nebo sběračem balíků.
-"/>
-    <text name="CP_help_page_readyJobMenuBase_text" text="
-S vybranou úlohou CP musíte umístit pozici pole na pole pro generování trasy nebo pro použití vyhledávače balíků na poli.
-Pozice také zhruba řídí počáteční bod vaší trasy.
-Chcete-li využít pomocníka Giants pro jízdu na pole, pak je také potřeba nastavit cílovou pozici blízko výchozího bodu hřiště.
-Nastavení odsazení jízdního pruhu se používá pouze v případě, že chcete, aby na stejném poli pracovalo více pomocníků. Za tímto účelem se podívejte na samostatnou stránku nabídky nápovědy níže.
-"/>
-    <text name="CP_help_page_readyJobMenuFunctions_text" text="
-Když je poloha pole umístěna správně na pole, uvidíte na mapě nakreslenou hranici pole.
-Pokud vytváříte úlohu CP: Polní práce, získáte přístup k nastavení generátoru tras.
-"/>
-    <text name="CP_help_page_JobMenuExtras_text" text="
-Nyní je možné pustit řidiče přímo z nabídky. Pomocník Giants dojede na cílovou pozici a odtud automaticky převezme úlohu CP.
-Alternativně můžete také pustit řidiče z HUD, pokud jste blízko pole s vozidlem nebo pomocí režimu AutoDrive ke spuštění úlohy CP blízko pole.
-"/>
+    <text name="CP_help_page_startJobMenuBase_text" text=" Nejprve musíte v nabídce AI vybrat vozidlo pro generování trasy práce v terénu nebo získání přístupu k nastavení vozidla a správci tras. Aktuálně načtená trasa se zobrazí na mapě. Globální nastavení jsou vždy viditelná. Pro generování trasy a zahájení úloh na trase budete muset vytvořit úlohu CP: Polní práce nebo CP: ovíjení/sběr balíků, podobně jako pomocníků Giants. "/>
+    <text name="CP_help_page_startJobMenuFunctions_text" text=" Abyste mohli začít s první zakázkou CP, musíte vybrat vozidlo a správný nástroj, který je pro tuto zakázku vhodný. Poté kliknutím na vytvořit úlohu můžete vybrat CP: Polní práce pro nástroje pro práci v terénu nebo CP: ovíjení/sběr s připojeným ovíječem nebo sběračem balíků. "/>
+    <text name="CP_help_page_readyJobMenuBase_text" text=" S vybranou úlohou CP musíte umístit pozici pole na pole pro generování trasy nebo pro použití vyhledávače balíků na poli. Pozice také zhruba řídí počáteční bod vaší trasy. Chcete-li využít pomocníka Giants pro jízdu na pole, pak je také potřeba nastavit cílovou pozici blízko výchozího bodu hřiště. Nastavení odsazení jízdního pruhu se používá pouze v případě, že chcete, aby na stejném poli pracovalo více pomocníků. Za tímto účelem se podívejte na samostatnou stránku nabídky nápovědy níže. "/>
+    <text name="CP_help_page_readyJobMenuFunctions_text" text=" Když je poloha pole umístěna správně na pole, uvidíte na mapě nakreslenou hranici pole. Pokud vytváříte úlohu CP: Polní práce, získáte přístup k nastavení generátoru tras. "/>
+    <text name="CP_help_page_JobMenuExtras_text" text=" Nyní je možné pustit řidiče přímo z nabídky. Pomocník Giants dojede na cílovou pozici a odtud automaticky převezme úlohu CP. Alternativně můžete také pustit řidiče z HUD, pokud jste blízko pole s vozidlem nebo pomocí režimu AutoDrive ke spuštění úlohy CP blízko pole. "/>
     <text name="CP_help_page_courseGeneratorBasic_title" text="Základy generování tras"/>
-    <text name="CP_help_page_courseGeneratorBase_text" text="
-Každá trasa pro práce v terénu je generován generátorem tras. Jedná se o mocný nástroj, který vám umožní přizpůsobit vygenerovanou trasu vašim potřebám.
-Pokud s tím začínáte, měli byste pravděpodobně začít pouze změnou nastavení velikosti souvratě.
-Poté můžete vždy změnit ostatní hodnoty a kliknout na vygenerovat trasu a podívat se, jaký dopad mají určité hodnoty na trasu.
-Nejlepším způsobem, jak si na to zvyknout, je experimentování a kontrola, jaký dopad má různá nastavení na různých polích.
-"/>
-    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text="
-Základy:
-Prvních pár hodnot, které zde vidíte, jsou skutečné základy.
-- Pracovní šířka: Většina nástrojů zjistí přesnou pracovní šířku a vy se o toto nastavení nemusíte vůbec starat. Jeho úprava bude mít dopad na vaši celkovou trasu.
-- Více nástrojů: Toto nastavení se používá, když chcete, aby na vaší trati pracovalo více než jen jedno vozidlo. Protože je to trochu složitější, existuje pro to samostatné téma nápovědy.
-- Počet souvratí: Nejlepší způsob, jak udržet svá vozidla na poli při otáčení na konci každého řádku, je přidat souvratě.
-Počet souvratí vynásobený pracovní šířkou by měl odpovídat alespoň celkové délce vašeho vozidla plus připojený nástroj.
-Středové možnosti:
-- Střed pole: Existují různé režimy, jak by měl vzor středu pole vypadat. Klasický a nejpoužívanější je nahoru/dolů.
-Spirála, Kruh a Záhon mají oproti ostatním své specifické výhody. Režim Záhon například dovolí kombajnu po většinu času mít vysunutou rouru, aby je bylo možné jej snáze vyložit.
-- Směr řádku nahoru/dolů: automaticky většinou najde nejlepší směr, ale někdy se nejdelší hrana hodí lépe. Pokud nejste spokojeni ani s jedním, zvolte ruční a nastavte směr ručně.
-- Řádky k přeskočení: Toto je velmi užitečná možnost pro urychlení vaší práce, protože nástroje nebudou muset couvat, aby přešly na další řádek.
-- Řádky v režim 'záhon': Toto má vliv pouze tehdy, když je střed pole nastaven na 'Záhon' a sdělí generátoru, kolik řádků by měl mít každý záhon. Čím více řádků, tím méně záhonů bude vygenerováno.
-- Úhel řádku nahoru/dolů: Když je směr řádku nahoru/dolů nastaven na ruční, toto nastavení určí směr generování.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadland_text" text="
-Nastavení souvrati se zobrazí pouze tehdy, když nastavíte alespoň 1 v poli 'Počet souvratí'.
-Získáte možnosti, kde začít, nastavení rohů, směr a překrytí.
-Velmi se doporučují souvratě, aby se zabránilo tomu, že nástroje opustí pole při otáčení.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text="
-- Začátek práce: Jak je uvedeno v rozšířené nabídce AI, poloha pole se používá k nastavení počáteční nebo koncové polohy pro trasu práce na poli.
-Když je nastaven start na souvrati, říká, kde by měl být start. Když se změní na začátek na řádcích, řekne, kde má práci ukončit.
-- Souvraťové rohy: Zaoblený bude mít jednoduché vyhlazení přes rohy. To funguje pro všechny nástroje, ale povede to k drobným neopracovaným místům v rozích.
-S pocouvnutím se dají zmenšit, ale nikdy nezmizí. Pocouvnutí vygeneruje otočení na základě úhlu hranice pole.
-Zaoblený vezme v úvahu aktuálně vybraný poloměr zatáčky, aby byl pro daný nástroj nejlepší zaoblený roh.
-- Směr souvrati: ve směru nebo proti směru hodinových ručiček. To může být důležité pro kombajny a sklízeče, v závislosti na tom, na které straně je výsypová roura nebo dopravní pás.
-- Souvraťový přesah: Kolik % by měly mít všechny souvratě. První se nebude překrývat s hranicí pole, ale vnitřní se budou překrývat se svou sousední.
-"/>
-    <text name="CP_help_page_courseGeneratorCenter_text" text="
-Pro střed pole jsou k dispozici různé strategie pro práci. Většinou je zvolený nástroj důvodem pro výběr konkrétní strategie před ostatními. Dostupné strategie byly vytvořeny na základě zpětné vazby a informací od naší komunity.
-Jednoduchá strategie nahoru dolů funguje téměř vždy pro jakýkoli nástroj. Může však být lepší zvolit jinou, například při sklizni kombajnem, režim záhon je lepší způsob, jak udržet rouru mimo plodinu pro efektivnější vykládání.
-U sekání může být lepší řešením režim kruh pro méně úzké zatáčky, aby se usnadnila práce vykladači.
-Spirála je lepším řešením pro tažený kombajn s odsazením, aby nářadí zůstalo v plodině a traktor mimo něj.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text="
-- Střed pole: Existují různé režimy, jak by měl vypadat vzor středu pole. Klasický a nejpoužívanější je nahoru/dolů.
-Spirála, kruh a záhon mají oproti ostatním své specifické výhody. Například u kruh bude trubka kombajnu většinu času směřovat ven z plodin, aby se snadněji vykládaly.
-- Směr na středu: Funguje to stejně jako u směru na souvrati, ale lze jej nyní nastavit nezávisle.
-- Rovnoměrná šířka řádku: Pokud má střed pole celkovou šířku, kterou nelze rovnoměrně rozdělit na pracovní šířku nástroje, bude mít 1. nebo poslední řádek úzký zbytek práce. Aby se tomu zabránilo, šířka každého řádku se zmenší, aby byla rovnoměrně rozdělena na všechny řádky.
-- Směr řádku: automatický režim většinou najde nejlepší směr, ale někdy se lépe hodí nejdelší okraj. Pokud nejste spokojeni ani s jedním z nich, zvolte ruční a nastavte směr ručně.
-- Úhel řádku: Pokud je směr řádků nastaven na ruční, zobrazí se toto nastavení, které generátoru udává směr řádků.
-
-Tato nastavení se zobrazují pouze pro konkrétní nastavení, která jste provedli dříve:
-- Řádky k přeskočení: Zobrazí se, když je střed pole nastaven na &quot;nahoru/dolů&quot;. Jedná se o velmi užitečnou volbu pro urychlení práce, protože nástroje nebudou muset couvat, aby se otočily do dalšího řádku.
-- Řádky na záhonu: Zobrazí se, když je střed pole nastaven na &quot;záhon&quot;. Tato položka má vliv pouze tehdy, když je střed pole nastaven na záhon, a říká generátoru, kolik řádků má mít každý záhon. Čím více řádků, tím méně záhonů bude vygenerováno.
-- Spirála zevnitř: Zobrazí se, když je střed pole nastaven na &quot;spirála&quot;.
-- Počet obkroužení: Zobrazí se, když je střed pole nastaven na &quot;kruh&quot;.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text="
-nahoru/dolů
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text="
-záhon
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text="
-spirála
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text="
-kruh
-"/>
-    <text name="CP_help_page_courseGeneratorIsland_text" text="
-Objíždění ostrova je nyní možné pouze při jeho úplném objíždění.
-I v novém generátoru jsou limity pro ostrov příliš blízko hranice pole.
-O tom, zda je ostrov příliš blízko, nebo ne, rozhoduje pracovní šířka nástroje.
-Stejně jako to, kolik souvratí se vejde mezi ostrov a hranici pole.
-"/>
-    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text="
-- Obkroužení ostrova: Zapne nebo vypne obkroužení ostrova, pokud je ostrov nalezen. Nefunguje pro vlastní pole!
-- Souvrati ostrova: Počet obkroužení ostrova lze nyní nastavit nezávisle na nastavení souvratí.
-- Směr souvrati ostrova: V jakém směru řidič objíždí ostrov, aby nedocházelo k podivným změnám směru jízdy. To může být složité nastavit, protože to závisí na poli a zbytku trati.
-"/>
-    <text name="CP_help_page_courseGeneratorExpert_text" text="
-Některá nastavení jsou viditelná pouze v případě, že v globálním nastavení courseplay nastavíte expertní režim na aktivní.
-Než si začnete hrát s těmito nastaveními, měli byste se ujistit, že víte, co základní nastavení dělají.
-Některá expertní nastavení fungují správně pouze za určitých podmínek.
-
-- Více nástrojů: Toto nastavení se používá, pokud chcete, aby na kurzu pracovalo více než jen jedno vozidlo. Protože je to trochu složitější, je pro to samostatné téma nápovědy.
-- Okraj pole: Toto nastavení umožňuje posunout okraj pole dovnitř nebo ven z původního okraje.
-- Úzké pole: Vytváří souvratě pouze na dvou krátkých okrajích pole. V takovém případě není možné udržet vozidlo na poli na nejdelších okrajích na souvrati.
-- Překrytí souvrati: Vždy se použije výchozí hodnota. Tuto hodnotu lze změnit pomocí tohoto nastavení. Překrytí bude uvnitř pole a nebude překrývat hranice pole.
-- Použijte okraj základní čáry: Zcela nová funkce, která funguje pouze na určitých polích. Pokud máte pole s dlouhým radiálním okrajem a umístíte značku pole do jeho blízkosti, bude středová čára kopírovat tento okraj.
-DŮLEŽITÉ UPOZORNĚNÍ: Pokud by vygenerovaný průběh nebyl dokonalý nebo dokonce špatný, vybraná hrana nebo pole nebude s touto funkcí fungovat. Nebude k dispozici ani aktualizace pro tuto funkci!
-"/>
+    <text name="CP_help_page_courseGeneratorBase_text" text=" Každá trasa pro práce v terénu je generován generátorem tras. Jedná se o mocný nástroj, který vám umožní přizpůsobit vygenerovanou trasu vašim potřebám. Pokud s tím začínáte, měli byste pravděpodobně začít pouze změnou nastavení velikosti souvratě. Poté můžete vždy změnit ostatní hodnoty a kliknout na vygenerovat trasu a podívat se, jaký dopad mají určité hodnoty na trasu. Nejlepším způsobem, jak si na to zvyknout, je experimentování a kontrola, jaký dopad má různá nastavení na různých polích. "/>
+    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text=" Základy: Prvních pár hodnot, které zde vidíte, jsou skutečné základy. - Pracovní šířka: Většina nástrojů zjistí přesnou pracovní šířku a vy se o toto nastavení nemusíte vůbec starat. Jeho úprava bude mít dopad na vaši celkovou trasu. - Více nástrojů: Toto nastavení se používá, když chcete, aby na vaší trati pracovalo více než jen jedno vozidlo. Protože je to trochu složitější, existuje pro to samostatné téma nápovědy. - Počet souvratí: Nejlepší způsob, jak udržet svá vozidla na poli při otáčení na konci každého řádku, je přidat souvratě. Počet souvratí vynásobený pracovní šířkou by měl odpovídat alespoň celkové délce vašeho vozidla plus připojený nástroj. Středové možnosti: - Střed pole: Existují různé režimy, jak by měl vzor středu pole vypadat. Klasický a nejpoužívanější je nahoru/dolů. Spirála, Kruh a Záhon mají oproti ostatním své specifické výhody. Režim Záhon například dovolí kombajnu po většinu času mít vysunutou rouru, aby je bylo možné jej snáze vyložit. - Směr řádku nahoru/dolů: automaticky většinou najde nejlepší směr, ale někdy se nejdelší hrana hodí lépe. Pokud nejste spokojeni ani s jedním, zvolte ruční a nastavte směr ručně. - Řádky k přeskočení: Toto je velmi užitečná možnost pro urychlení vaší práce, protože nástroje nebudou muset couvat, aby přešly na další řádek. - Řádky v režim 'záhon': Toto má vliv pouze tehdy, když je střed pole nastaven na 'Záhon' a sdělí generátoru, kolik řádků by měl mít každý záhon. Čím více řádků, tím méně záhonů bude vygenerováno. - Úhel řádku nahoru/dolů: Když je směr řádku nahoru/dolů nastaven na ruční, toto nastavení určí směr generování. "/>
+    <text name="CP_help_page_courseGeneratorHeadland_text" text=" Nastavení souvrati se zobrazí pouze tehdy, když nastavíte alespoň 1 v poli 'Počet souvratí'. Získáte možnosti, kde začít, nastavení rohů, směr a překrytí. Velmi se doporučují souvratě, aby se zabránilo tomu, že nástroje opustí pole při otáčení. "/>
+    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text=" - Začátek práce: Jak je uvedeno v rozšířené nabídce AI, poloha pole se používá k nastavení počáteční nebo koncové polohy pro trasu práce na poli. Když je nastaven start na souvrati, říká, kde by měl být start. Když se změní na začátek na řádcích, řekne, kde má práci ukončit. - Souvraťové rohy: Zaoblený bude mít jednoduché vyhlazení přes rohy. To funguje pro všechny nástroje, ale povede to k drobným neopracovaným místům v rozích. S pocouvnutím se dají zmenšit, ale nikdy nezmizí. Pocouvnutí vygeneruje otočení na základě úhlu hranice pole. Zaoblený vezme v úvahu aktuálně vybraný poloměr zatáčky, aby byl pro daný nástroj nejlepší zaoblený roh. - Směr souvrati: ve směru nebo proti směru hodinových ručiček. To může být důležité pro kombajny a sklízeče, v závislosti na tom, na které straně je výsypová roura nebo dopravní pás. - Souvraťový přesah: Kolik % by měly mít všechny souvratě. První se nebude překrývat s hranicí pole, ale vnitřní se budou překrývat se svou sousední. "/>
+    <text name="CP_help_page_courseGeneratorCenter_text" text=" Pro střed pole jsou k dispozici různé strategie pro práci. Většinou je zvolený nástroj důvodem pro výběr konkrétní strategie před ostatními. Dostupné strategie byly vytvořeny na základě zpětné vazby a informací od naší komunity. Jednoduchá strategie nahoru dolů funguje téměř vždy pro jakýkoli nástroj. Může však být lepší zvolit jinou, například při sklizni kombajnem, režim záhon je lepší způsob, jak udržet rouru mimo plodinu pro efektivnější vykládání. U sekání může být lepší řešením režim kruh pro méně úzké zatáčky, aby se usnadnila práce vykladači. Spirála je lepším řešením pro tažený kombajn s odsazením, aby nářadí zůstalo v plodině a traktor mimo něj. "/>
+    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text=" - Střed pole: Existují různé režimy, jak by měl vypadat vzor středu pole. Klasický a nejpoužívanější je nahoru/dolů. Spirála, kruh a záhon mají oproti ostatním své specifické výhody. Například u kruh bude trubka kombajnu většinu času směřovat ven z plodin, aby se snadněji vykládaly. - Směr na středu: Funguje to stejně jako u směru na souvrati, ale lze jej nyní nastavit nezávisle. - Rovnoměrná šířka řádku: Pokud má střed pole celkovou šířku, kterou nelze rovnoměrně rozdělit na pracovní šířku nástroje, bude mít 1. nebo poslední řádek úzký zbytek práce. Aby se tomu zabránilo, šířka každého řádku se zmenší, aby byla rovnoměrně rozdělena na všechny řádky. - Směr řádku: automatický režim většinou najde nejlepší směr, ale někdy se lépe hodí nejdelší okraj. Pokud nejste spokojeni ani s jedním z nich, zvolte ruční a nastavte směr ručně. - Úhel řádku: Pokud je směr řádků nastaven na ruční, zobrazí se toto nastavení, které generátoru udává směr řádků.  Tato nastavení se zobrazují pouze pro konkrétní nastavení, která jste provedli dříve: - Řádky k přeskočení: Zobrazí se, když je střed pole nastaven na &quot;nahoru/dolů&quot;. Jedná se o velmi užitečnou volbu pro urychlení práce, protože nástroje nebudou muset couvat, aby se otočily do dalšího řádku. - Řádky na záhonu: Zobrazí se, když je střed pole nastaven na &quot;záhon&quot;. Tato položka má vliv pouze tehdy, když je střed pole nastaven na záhon, a říká generátoru, kolik řádků má mít každý záhon. Čím více řádků, tím méně záhonů bude vygenerováno. - Spirála zevnitř: Zobrazí se, když je střed pole nastaven na &quot;spirála&quot;. - Počet obkroužení: Zobrazí se, když je střed pole nastaven na &quot;kruh&quot;. "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text=" nahoru/dolů "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text=" záhon "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text=" spirála "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text=" kruh "/>
+    <text name="CP_help_page_courseGeneratorIsland_text" text=" Objíždění ostrova je nyní možné pouze při jeho úplném objíždění. I v novém generátoru jsou limity pro ostrov příliš blízko hranice pole. O tom, zda je ostrov příliš blízko, nebo ne, rozhoduje pracovní šířka nástroje. Stejně jako to, kolik souvratí se vejde mezi ostrov a hranici pole. "/>
+    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text=" - Obkroužení ostrova: Zapne nebo vypne obkroužení ostrova, pokud je ostrov nalezen. Nefunguje pro vlastní pole! - Souvrati ostrova: Počet obkroužení ostrova lze nyní nastavit nezávisle na nastavení souvratí. - Směr souvrati ostrova: V jakém směru řidič objíždí ostrov, aby nedocházelo k podivným změnám směru jízdy. To může být složité nastavit, protože to závisí na poli a zbytku trati. "/>
+    <text name="CP_help_page_courseGeneratorExpert_text" text=" Některá nastavení jsou viditelná pouze v případě, že v globálním nastavení courseplay nastavíte expertní režim na aktivní. Než si začnete hrát s těmito nastaveními, měli byste se ujistit, že víte, co základní nastavení dělají. Některá expertní nastavení fungují správně pouze za určitých podmínek.  - Více nástrojů: Toto nastavení se používá, pokud chcete, aby na kurzu pracovalo více než jen jedno vozidlo. Protože je to trochu složitější, je pro to samostatné téma nápovědy. - Okraj pole: Toto nastavení umožňuje posunout okraj pole dovnitř nebo ven z původního okraje. - Úzké pole: Vytváří souvratě pouze na dvou krátkých okrajích pole. V takovém případě není možné udržet vozidlo na poli na nejdelších okrajích na souvrati. - Překrytí souvrati: Vždy se použije výchozí hodnota. Tuto hodnotu lze změnit pomocí tohoto nastavení. Překrytí bude uvnitř pole a nebude překrývat hranice pole. - Použijte okraj základní čáry: Zcela nová funkce, která funguje pouze na určitých polích. Pokud máte pole s dlouhým radiálním okrajem a umístíte značku pole do jeho blízkosti, bude středová čára kopírovat tento okraj. DŮLEŽITÉ UPOZORNĚNÍ: Pokud by vygenerovaný průběh nebyl dokonalý nebo dokonce špatný, vybraná hrana nebo pole nebude s touto funkcí fungovat. Nebude k dispozici ani aktualizace pro tuto funkci! "/>
     <text name="CP_help_page_courseGeneratorHeadland_title" text="Generátor tras souvratí"/>
     <text name="CP_help_page_courseGeneratorCenter_title" text="Generátor tras středu pole"/>
     <text name="CP_help_page_courseGeneratorIsland_title" text="Generátor tras ostrova"/>
     <text name="CP_help_page_courseGeneratorExpert_title" text="Expertní generátor tras"/>
     <text name="CP_help_page_courseManager_title" text="Správce tras"/>
-    <text name="CP_help_page_courseManagerBase_text" text="
-Správce tras vám umožňuje ukládat trasy a umožňuje vám uloženou trasu později znovu načíst.
-To je opravdu důležité, když chcete, aby více pracovníků použilo stejnou trasu (konvoj).
-Tato funkce vám také umožňuje sebrat řádek, který za sebou zanechal kombajn nebo řádkovač se sběracím vozem nebo lisem.
-Umístění pro uložení souborů tras je: ..\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Mapname.SampleModMap (nebo např. MapUS).
-Správce tras funguje jinak, než na co jste zvyklí ve FS19.
-Trasy se ukládají do složek, které se zobrazí vlevo. To znamená, že k ukládání tras budete potřebovat alespoň jednu složku.
-Složky lze jednoduše vytvořit tlačítkem v dolní části obrazovky a zadáním názvu.
-Trasy jsou nyní ukládány pouze lokálně.
-"/>
-    <text name="CP_help_page_courseManagerBaseFunctions_text" text="
-Když máte trasu načtenou, můžete ji uložit kliknutím na tlačítko uložit trasu a poté na složku. Poté se objeví vyskakovací okno, kde můžete zadat název vaší trasy.
-Název a umístění lze později změnit.
-Chcete-li odstranit trasu ze svého vozidla, klikněte na tlačítko „Vymazat aktuální trasu“.
-Pro načtení trasy byste museli nejprve vybrat složku, kliknout na tlačítko načíst trasu a poté jednoduše kliknout na trasu, kterou chcete načíst.
-Kliknutím na režim Upravit aktivujete režim úprav správce tras.
-"/>
-    <text name="CP_help_page_courseManagerEdit_text" text="
-Když je režim úprav aktivní, máte tyto možnosti:
-- Přesunutí trasy do jiného adresáře.
-- Mazání tras nebo adresářů.
-- Přejmenování tras nebo adresářů.
-"/>
-    <text name="CP_help_page_courseManagerEditFunctions_text" text="
-Pro přesun trasy:
-   1) Klikněte na tlačítko pro přesun ve spodní části obrazovky.
-   2) Klikněte na trasu, kterou chcete přesunout.
-   3) Klikněte na adresář, kam chcete trasu přesunout.
-Pro přejmenování stačí kliknout na tlačítko přejmenovat a poté na adresář nebo trasu. Poté stačí zadat nový název.
-Pro smazání trasy nebo adresáře klikněte na tlačítko smazat a poté na složku nebo trasu, který chcete smazat.
-Adresáře musí být prázdné, pokud je chcete smazat.
-"/>
+    <text name="CP_help_page_courseManagerBase_text" text=" Správce tras vám umožňuje ukládat trasy a umožňuje vám uloženou trasu později znovu načíst. To je opravdu důležité, když chcete, aby více pracovníků použilo stejnou trasu (konvoj). Tato funkce vám také umožňuje sebrat řádek, který za sebou zanechal kombajn nebo řádkovač se sběracím vozem nebo lisem. Umístění pro uložení souborů tras je: ..\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Mapname.SampleModMap (nebo např. MapUS). Správce tras funguje jinak, než na co jste zvyklí ve FS19. Trasy se ukládají do složek, které se zobrazí vlevo. To znamená, že k ukládání tras budete potřebovat alespoň jednu složku. Složky lze jednoduše vytvořit tlačítkem v dolní části obrazovky a zadáním názvu. Trasy jsou nyní ukládány pouze lokálně. "/>
+    <text name="CP_help_page_courseManagerBaseFunctions_text" text=" Když máte trasu načtenou, můžete ji uložit kliknutím na tlačítko uložit trasu a poté na složku. Poté se objeví vyskakovací okno, kde můžete zadat název vaší trasy. Název a umístění lze později změnit. Chcete-li odstranit trasu ze svého vozidla, klikněte na tlačítko „Vymazat aktuální trasu“. Pro načtení trasy byste museli nejprve vybrat složku, kliknout na tlačítko načíst trasu a poté jednoduše kliknout na trasu, kterou chcete načíst. Kliknutím na režim Upravit aktivujete režim úprav správce tras. "/>
+    <text name="CP_help_page_courseManagerEdit_text" text=" Když je režim úprav aktivní, máte tyto možnosti: - Přesunutí trasy do jiného adresáře. - Mazání tras nebo adresářů. - Přejmenování tras nebo adresářů. "/>
+    <text name="CP_help_page_courseManagerEditFunctions_text" text=" Pro přesun trasy:    1) Klikněte na tlačítko pro přesun ve spodní části obrazovky.    2) Klikněte na trasu, kterou chcete přesunout.    3) Klikněte na adresář, kam chcete trasu přesunout. Pro přejmenování stačí kliknout na tlačítko přejmenovat a poté na adresář nebo trasu. Poté stačí zadat nový název. Pro smazání trasy nebo adresáře klikněte na tlačítko smazat a poté na složku nebo trasu, který chcete smazat. Adresáře musí být prázdné, pokud je chcete smazat. "/>
     <text name="CP_help_page_minihud_title" text="Mini HUD"/>
     <text name="CP_help_page_minihud_general_title" text="Obecné"/>
-    <text name="CP_help_page_minihud_general_text" text="
-A: Podržením levého tlačítka myši na titulku přetáhněte HUD do požadované polohy. Na pravé straně se zobrazí nainstalovaná verze a kliknutím myši se HUD zavře křížkem.
-B: Kliknutím na ikonu Courseplay získáte přístup k obecným nastavením.
-C: V této poloze se zobrazí název vozidla. Kliknutím na něj se dostanete do nabídky nastavení vozidla.
-D: Tyto symboly slouží k: (1) odstranit aktuálně načtenou trasu, (2a) přepnout způsob zobrazení trasy, (2b) pokud není načtena žádná trasa, zobrazí se tlačítko pro záznam trasy na hranici pole, (3) spustit nebo zastavit pomocníka.
-E: Tato ikona cíle má různé možnosti v závislosti na zvoleném režimu, otevírá nabídku AI s úlohou a umožňuje umístit značku a další nastavení úlohy. Na levé straně ikony se při spuštěné terénní práci zobrazuje zbývající čas trasy.
-F: Kliknutím na text přepnete dostupné režimy pro aktuální nástroje.
-G: Nastavení zobrazená pod tímto řádkem závisí na aktuální úloze. Budou vysvětlena na následujících obrázcích.
-"/>
+    <text name="CP_help_page_minihud_general_text" text=" A: Podržením levého tlačítka myši na titulku přetáhněte HUD do požadované polohy. Na pravé straně se zobrazí nainstalovaná verze a kliknutím myši se HUD zavře křížkem. B: Kliknutím na ikonu Courseplay získáte přístup k obecným nastavením. C: V této poloze se zobrazí název vozidla. Kliknutím na něj se dostanete do nabídky nastavení vozidla. D: Tyto symboly slouží k: (1) odstranit aktuálně načtenou trasu, (2a) přepnout způsob zobrazení trasy, (2b) pokud není načtena žádná trasa, zobrazí se tlačítko pro záznam trasy na hranici pole, (3) spustit nebo zastavit pomocníka. E: Tato ikona cíle má různé možnosti v závislosti na zvoleném režimu, otevírá nabídku AI s úlohou a umožňuje umístit značku a další nastavení úlohy. Na levé straně ikony se při spuštěné terénní práci zobrazuje zbývající čas trasy. F: Kliknutím na text přepnete dostupné režimy pro aktuální nástroje. G: Nastavení zobrazená pod tímto řádkem závisí na aktuální úloze. Budou vysvětlena na následujících obrázcích. "/>
     <text name="CP_help_page_minihud_fieldwork_title" text="Polní práce"/>
-    <text name="CP_help_page_minihud_fieldwork_text" text="
-A: Klepnutím na tlačítko vyberte místo, kde má být práce zahájena. Pokud je načtena trasa s více nástroji, můžete na pravé straně vybrat jízdní pruh.
-B: Zobrazí název načtené trasy. Pokud jste trasu právě vygenerovali, zobrazí se Dočasná trasa. Na pravé straně se po spuštění úlohy zobrazí aktuální/celkové body trasy.
-C: Kliknutím na text se přepočítá pracovní šířka, nebo ji můžete nastavit ručně vpravo kliknutím na +/- nebo kolečkem myši nad číslem.
-D: Některé nástroje potřebují odsazení do strany. Courseplay jej vypočítá automaticky při kliknutí na text nebo jej můžete změnit ručně stejně jako pracovní šířku.
-E: Symbol na pravé straně slouží ke zkopírování aktuální trasy do schránky. Název zkopírované trasy se pak zobrazí vlevo. Zkopírovanou trasu můžete načíst do jiného vozidla, které zatím žádnou trasu nemá. Chcete-li trasu ze schránky odstranit, klikněte na symbol pro odstranění.
-"/>
+    <text name="CP_help_page_minihud_fieldwork_text" text=" A: Klepnutím na tlačítko vyberte místo, kde má být práce zahájena. Pokud je načtena trasa s více nástroji, můžete na pravé straně vybrat jízdní pruh. B: Zobrazí název načtené trasy. Pokud jste trasu právě vygenerovali, zobrazí se Dočasná trasa. Na pravé straně se po spuštění úlohy zobrazí aktuální/celkové body trasy. C: Kliknutím na text se přepočítá pracovní šířka, nebo ji můžete nastavit ručně vpravo kliknutím na +/- nebo kolečkem myši nad číslem. D: Některé nástroje potřebují odsazení do strany. Courseplay jej vypočítá automaticky při kliknutí na text nebo jej můžete změnit ručně stejně jako pracovní šířku. E: Symbol na pravé straně slouží ke zkopírování aktuální trasy do schránky. Název zkopírované trasy se pak zobrazí vlevo. Zkopírovanou trasu můžete načíst do jiného vozidla, které zatím žádnou trasu nemá. Chcete-li trasu ze schránky odstranit, klikněte na symbol pro odstranění. "/>
     <text name="CP_help_page_minihud_combineunload_title" text="Vykládka kombajnu"/>
-    <text name="CP_help_page_minihud_combineunload_text" text="
-A: Vyberte, jaký typ vozidla má pracovník vyložit. To je užitečné, pokud na stejném poli pracují různé typy, například kombajn a nakladač, jako je ROPA Maus.
-B: Nastavte úroveň naplnění (40 % - 100 %), při které má pracovník dojet na místo vykládky. Pro změnu klikněte na +/- nebo použijte rolovací kolečko nad číslem.
-C: Někdy není poloha odvozce pod rourou ideální. To může být způsobeno přívěsem nebo rourou sklízecí mlátičky, někdy je to způsobeno sklonem pole. Zde můžete vzdálenost ke kombajnu ručně korigovat.
-D: Stejné jako výše, ale zde můžete nastavit polohu vykládacího zařízení vzhledem k rouře dopředu nebo dozadu.
-E: Podobně jako při kopírování trasy můžete i zde zkopírovat načtenou trasu do jiného vozidla.
-"/>
+    <text name="CP_help_page_minihud_combineunload_text" text=" A: Vyberte, jaký typ vozidla má pracovník vyložit. To je užitečné, pokud na stejném poli pracují různé typy, například kombajn a nakladač, jako je ROPA Maus. B: Nastavte úroveň naplnění (40 % - 100 %), při které má pracovník dojet na místo vykládky. Pro změnu klikněte na +/- nebo použijte rolovací kolečko nad číslem. C: Někdy není poloha odvozce pod rourou ideální. To může být způsobeno přívěsem nebo rourou sklízecí mlátičky, někdy je to způsobeno sklonem pole. Zde můžete vzdálenost ke kombajnu ručně korigovat. D: Stejné jako výše, ale zde můžete nastavit polohu vykládacího zařízení vzhledem k rouře dopředu nebo dozadu. E: Podobně jako při kopírování trasy můžete i zde zkopírovat načtenou trasu do jiného vozidla. "/>
     <text name="CP_help_page_minihud_balecollect_title" text="Sběr/ovíjení balíků"/>
-    <text name="CP_help_page_minihud_balecollect_text" text="
-A: Zbývající balíky na poli.
-B: Typ balíků ke sběru/ovíjení.
-C: Posun mezi osou traktoru a osou ramene nakladače. U větších traktorů (např. se širšími pneumatikami) může být nutné tento parametr upravit.
-"/>
+    <text name="CP_help_page_minihud_balecollect_text" text=" A: Zbývající balíky na poli. B: Typ balíků ke sběru/ovíjení. C: Posun mezi osou traktoru a osou ramene nakladače. U větších traktorů (např. se širšími pneumatikami) může být nutné tento parametr upravit. "/>
     <text name="CP_help_page_minihud_siloloader_title" text="Plnění silážní jámy"/>
-    <text name="CP_help_page_minihud_siloloader_text" text="
-A: Zbývající objem hromady v litrech.
-B: Pracovní šířka, stejná jako u práce v terénu.
-C: Pro Courseplay je třeba správně nastavit přesnou výšku lžíce nad zemí. Protože tato výška může být pro každý nástroj jiná, můžete ji zkontrolovat a upravit pomocí tohoto nastavení.
-D: Stejně jako u vykládacího zařízení můžete i zde zkopírovat načtenou trasu do jiného vozidla.
-"/>
+    <text name="CP_help_page_minihud_siloloader_text" text=" A: Zbývající objem hromady v litrech. B: Pracovní šířka, stejná jako u práce v terénu. C: Pro Courseplay je třeba správně nastavit přesnou výšku lžíce nad zemí. Protože tato výška může být pro každý nástroj jiná, můžete ji zkontrolovat a upravit pomocí tohoto nastavení. D: Stejně jako u vykládacího zařízení můžete i zde zkopírovat načtenou trasu do jiného vozidla. "/>
     <text name="CP_help_page_minihud_siloworker_title" text="Práce v silážní jámě"/>
-    <text name="CP_help_page_minihud_siloworker_text" text="
-A: Podobně jako u Plnění silážní jámy je rozhodující výška nahrnovače. Zde ji můžete nastavit.
-B: Zobrazuje průběh zhutňování. Kliknutím na něj se přepne možnost zastavení pracovníka po dosažení úplného zhutnění.
-C: Zde můžete v případě potřeby změnit pracovní šířku.
-D: Toto nastavení říká pracovníkovi, že má čekat v sile nebo na zvoleném parkovacím místě, když se k silu blíží vykladač.
-"/>
+    <text name="CP_help_page_minihud_siloworker_text" text=" A: Podobně jako u Plnění silážní jámy je rozhodující výška nahrnovače. Zde ji můžete nastavit. B: Zobrazuje průběh zhutňování. Kliknutím na něj se přepne možnost zastavení pracovníka po dosažení úplného zhutnění. C: Zde můžete v případě potřeby změnit pracovní šířku. D: Toto nastavení říká pracovníkovi, že má čekat v sile nebo na zvoleném parkovacím místě, když se k silu blíží vykladač. "/>
     <text name="CP_help_page_customField_title" text="Vlastní pole"/>
-    <text name="CP_help_page_customFieldRecord_text" text="
-Vlastní pole lze vytvořit dvěma způsoby.
-Prvním z nich je použití funkce záznamu HUD.
-Spusťte záznam a zaznamenejte hranici pole.
-Po dokončení znovu stiskněte tlačítko a budete dotázáni, zda jej chcete uložit.
-"/>
-    <text name="CP_help_page_customFieldDone_text" text="
-Když se podíváte na nabídku AI, uvidíte hranici zaznamenaného pole.
-Kliknutím na Název získáte možnost jej buď smazat, nebo přejmenovat.
-"/>
-    <text name="CP_help_page_customFieldDraw_text" text="
-Druhou možností je nakreslit vlastní pole na mapu v nabídce CP AI.
-Chcete-li spustit kreslení, stiskněte tlačítko v levém dolním rohu nebo stiskněte odpovídající klávesu.
-Poté se v horní části obrazovky zobrazí text.
-Začněte kliknutím pravým tlačítkem myši pro nastavení počáteční pozice.
-Podržením klávesy Shift se čára narovná v úhlech 90°.
-Další kliknutí vytvoří čáry k předchozímu kliknutí.
-Jakmile nakreslíte druhou čáru, pole se automaticky uzavře. Stále můžete nakreslit další čáry, abyste pole ještě více vymezili.
-Poslední linii nemusíte kreslit až na začátek, protože se automaticky vygeneruje přímo na začátek.
-"/>
+    <text name="CP_help_page_customFieldRecord_text" text=" Vlastní pole lze vytvořit dvěma způsoby. Prvním z nich je použití funkce záznamu HUD. Spusťte záznam a zaznamenejte hranici pole. Po dokončení znovu stiskněte tlačítko a budete dotázáni, zda jej chcete uložit. "/>
+    <text name="CP_help_page_customFieldDone_text" text=" Když se podíváte na nabídku AI, uvidíte hranici zaznamenaného pole. Kliknutím na Název získáte možnost jej buď smazat, nebo přejmenovat. "/>
+    <text name="CP_help_page_customFieldDraw_text" text=" Druhou možností je nakreslit vlastní pole na mapu v nabídce CP AI. Chcete-li spustit kreslení, stiskněte tlačítko v levém dolním rohu nebo stiskněte odpovídající klávesu. Poté se v horní části obrazovky zobrazí text. Začněte kliknutím pravým tlačítkem myši pro nastavení počáteční pozice. Podržením klávesy Shift se čára narovná v úhlech 90°. Další kliknutí vytvoří čáry k předchozímu kliknutí. Jakmile nakreslíte druhou čáru, pole se automaticky uzavře. Stále můžete nakreslit další čáry, abyste pole ještě více vymezili. Poslední linii nemusíte kreslit až na začátek, protože se automaticky vygeneruje přímo na začátek. "/>
     <text name="CP_help_page_multiConvoy_title" text="Více strojů a konvoj"/>
-    <text name="CP_help_page_multitoolBasic_text" text="
-Je možné mít až 5 vozidel spolupracujících na stejném poli (také nazývané jako konvoj).
-"/>
-    <text name="CP_help_page_multitoolFunction_text" text="
-Po načtení trasy s více stroji budete muset vybrat dráhu pro řidiče.
-Tyto pruhy se vždy jmenují stejně:
-vlevo (2), vlevo (1), uprostřed, vpravo (1), vpravo (2).
-2 vozidla budou mít levou (1) a pravou (1), 4 budou mít levou (2) a pravou (2).
-Se 3 nebo 5 vozidly získáte také středovou variantu.
-"/>
-    <text name="CP_help_page_convoyBasic_text" text="
-Konvoj funguje pouze v případě, že vozidla mají nahranou stejnou trasu s více stroji se stejným názvem.
-Automaticky budou udržovat malý odstup od vozidla před vámi.
-Kromě toho se funkce konvoje také uplatní, když například lis jede za kombajnem na stejné trase.
-"/>
-    <text name="CP_help_page_convoyFunction_text" text="
-Nastavení vzdálenosti konvoje vozidel mění vzdálenost mezi vozidly.
-Vzdálenost všech vozidel se stejným názvem trasy bude automaticky nastavena na nejvyšší hodnotu ze všech vozidel v konvoji.
-"/>
+    <text name="CP_help_page_multitoolBasic_text" text=" Je možné mít až 5 vozidel spolupracujících na stejném poli (také nazývané jako konvoj). "/>
+    <text name="CP_help_page_multitoolFunction_text" text=" Po načtení trasy s více stroji budete muset vybrat dráhu pro řidiče. Tyto pruhy se vždy jmenují stejně: vlevo (2), vlevo (1), uprostřed, vpravo (1), vpravo (2). 2 vozidla budou mít levou (1) a pravou (1), 4 budou mít levou (2) a pravou (2). Se 3 nebo 5 vozidly získáte také středovou variantu. "/>
+    <text name="CP_help_page_convoyBasic_text" text=" Konvoj funguje pouze v případě, že vozidla mají nahranou stejnou trasu s více stroji se stejným názvem. Automaticky budou udržovat malý odstup od vozidla před vámi. Kromě toho se funkce konvoje také uplatní, když například lis jede za kombajnem na stejné trase. "/>
+    <text name="CP_help_page_convoyFunction_text" text=" Nastavení vzdálenosti konvoje vozidel mění vzdálenost mezi vozidly. Vzdálenost všech vozidel se stejným názvem trasy bude automaticky nastavena na nejvyšší hodnotu ze všech vozidel v konvoji. "/>
     <text name="CP_help_page_wrapCollect_title" text="Ovíjení a sběr balíků"/>
-    <text name="CP_help_page_wrapCollectBasic_text" text="
-Ovíjení a sběr balíků lze provádět dvěma různými způsoby.
-Prvním z nich je načíst stejnou dráhu, kterou jste použili pro svůj lis a nechat ovíječku nebo sběrač jet v této dráze.
-To však může být složité, protože některé balíky se rády kutálejí nebo sjedou z trasy.
-V tomto okamžiku může pomoci náš typ úlohy zabalit a vyzvednou, protože nepotřebuje trasu.
-Zůstaňte na poli a jednoduše nastartujte řidiče z HUD s ovíjením/sbíráním balíků nebo použijte AI mapu a pošlete ho na pole, aby začal pracovat.
-"/>
-    <text name="CP_help_page_wrapBasic_text" text="
-Ovíjení balíků je velmi jednoduché. Načtěte trasu svého lisu a začněte jako jakákoli jiná práce v terénu, nebo bez trasy,
-spusťte jej ovíjením/sběrem balíků z HUD nebo nabídky AI.
-"/>
-    <text name="CP_help_page_wrapFunction_text" text="
-Při použití trasy jede pomocník s přednastaveným odsazením, takže sběrač je uprostřed trasy.
-Bez trasy Courseplay prohledá pole, zda neobsahuje nezabalené balíky, a pomocí pathfinderu najde způsob, jak
-vyhledat nejbližší balík k ovíjení.
-Automatické couvání, pokud je balík před vozidlem nebo pokud jsme příliš blízko hranice pole, by mělo zabránit nehodám.
-"/>
-    <text name="CP_help_page_collectBasic_text" text="
-Sběr balíků funguje stejně, s trasou nebo bez ní.
-Když je sběrač plný, zastaví práci a oznámí uživateli, že je třeba vyložit. Pokud máte
-nainstalován AutoDrive, můžete jej použít k automatickému spuštění vykládky sběrače balíků.
-"/>
+    <text name="CP_help_page_wrapCollectBasic_text" text=" Ovíjení a sběr balíků lze provádět dvěma různými způsoby. Prvním z nich je načíst stejnou dráhu, kterou jste použili pro svůj lis a nechat ovíječku nebo sběrač jet v této dráze. To však může být složité, protože některé balíky se rády kutálejí nebo sjedou z trasy. V tomto okamžiku může pomoci náš typ úlohy zabalit a vyzvednou, protože nepotřebuje trasu. Zůstaňte na poli a jednoduše nastartujte řidiče z HUD s ovíjením/sbíráním balíků nebo použijte AI mapu a pošlete ho na pole, aby začal pracovat. "/>
+    <text name="CP_help_page_wrapBasic_text" text=" Ovíjení balíků je velmi jednoduché. Načtěte trasu svého lisu a začněte jako jakákoli jiná práce v terénu, nebo bez trasy, spusťte jej ovíjením/sběrem balíků z HUD nebo nabídky AI. "/>
+    <text name="CP_help_page_wrapFunction_text" text=" Při použití trasy jede pomocník s přednastaveným odsazením, takže sběrač je uprostřed trasy. Bez trasy Courseplay prohledá pole, zda neobsahuje nezabalené balíky, a pomocí pathfinderu najde způsob, jak vyhledat nejbližší balík k ovíjení. Automatické couvání, pokud je balík před vozidlem nebo pokud jsme příliš blízko hranice pole, by mělo zabránit nehodám. "/>
+    <text name="CP_help_page_collectBasic_text" text=" Sběr balíků funguje stejně, s trasou nebo bez ní. Když je sběrač plný, zastaví práci a oznámí uživateli, že je třeba vyložit. Pokud máte nainstalován AutoDrive, můžete jej použít k automatickému spuštění vykládky sběrače balíků. "/>
     <text name="CP_help_page_symetricLaneChange_title" text="Symetrická změna jízdního pruhu"/>
-    <text name="CP_help_page_symetricLaneChangeBasic_text" text="
-Symetrická změna jízdního pruhu se používá v trasách s více stroji a říká řidiči, ve kterém pruhu má jet po odbočení.
-To je trochu těžké pochopit, takže se podívejme na dva příklady.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text="
-Když je symetrická změna jízdního pruhu vypnuta, vozidlo zůstane ve svém posunutém jízdním pruhu.
-To znamená, že vždy jede vlevo nebo vpravo z trasy.
-Tím je zajištěno, že pomocníci nejedou vedle sebe.
-Nebude hrozit konflikt s jiným řidičem.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text="
-Pokud je zapnuta symetrická změna jízdního pruhu, dojde k záměně levého a pravého pruhu (nezobrazeno na HUD).
-Vozidla se mohou vzájemně střetávat, když jedou proti sobě.
-Jaká je potom výhoda symetrické změny pruhu?
-Pokud se podíváte na pořadí jízdních pruhů zleva doprava, bude to jasné:
-Bez symetrické změny: vlevo, vpravo, vlevo, vpravo - je to skoro jako přeskakování jízdního pruhu.
-Se symetrickou změnou: vlevo, vpravo, vpravo, vlevo - zleva doprava, jeden jízdní pruh za druhým.
-V příkladu s kombajnem to znamená, že žádný kombajn nebude mít plodinu nalevo a napravo od své dráhy.
-"/>
+    <text name="CP_help_page_symetricLaneChangeBasic_text" text=" Symetrická změna jízdního pruhu se používá v trasách s více stroji a říká řidiči, ve kterém pruhu má jet po odbočení. To je trochu těžké pochopit, takže se podívejme na dva příklady. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text=" Když je symetrická změna jízdního pruhu vypnuta, vozidlo zůstane ve svém posunutém jízdním pruhu. To znamená, že vždy jede vlevo nebo vpravo z trasy. Tím je zajištěno, že pomocníci nejedou vedle sebe. Nebude hrozit konflikt s jiným řidičem. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text=" Pokud je zapnuta symetrická změna jízdního pruhu, dojde k záměně levého a pravého pruhu (nezobrazeno na HUD). Vozidla se mohou vzájemně střetávat, když jedou proti sobě. Jaká je potom výhoda symetrické změny pruhu? Pokud se podíváte na pořadí jízdních pruhů zleva doprava, bude to jasné: Bez symetrické změny: vlevo, vpravo, vlevo, vpravo - je to skoro jako přeskakování jízdního pruhu. Se symetrickou změnou: vlevo, vpravo, vpravo, vlevo - zleva doprava, jeden jízdní pruh za druhým. V příkladu s kombajnem to znamená, že žádný kombajn nebude mít plodinu nalevo a napravo od své dráhy. "/>
     <text name="CP_help_page_infoPanel_title" text="Informační panel"/>
-    <text name="CP_help_page_infoPanelBasic_text" text="
-Toto je náš informační panel, lze s ním pohybovat pomocí kurzoru myši, stejně jako náš Mini HUD.
-Kromě názvu a verze našeho Modu také zobrazuje stavové informace o ovladačích CP.
-Při najetí na stavovou zprávu se zobrazí název vozidla.
-Kliknutím na něj můžete skočit přímo do vozidla.
-"/>
-    <text name="CP_help_page_infoPanelMsg_text" text="
-Informace jsou následující:
-- Pomocník se zasekl
-- Je blokován objektem
-- Měl by se natankovat
-- Je třeba doplnit palivo
-- Potřebuje opravit
-- Je třeba doplnit
-- Je třeba vyložit
-- Práce dokončena
-- Nedostatek peněz
-- Čeká, až skončí déšť
-"/>
+    <text name="CP_help_page_infoPanelBasic_text" text=" Toto je náš informační panel, lze s ním pohybovat pomocí kurzoru myši, stejně jako náš Mini HUD. Kromě názvu a verze našeho Modu také zobrazuje stavové informace o ovladačích CP. Při najetí na stavovou zprávu se zobrazí název vozidla. Kliknutím na něj můžete skočit přímo do vozidla. "/>
+    <text name="CP_help_page_infoPanelMsg_text" text=" Informace jsou následující: - Pomocník se zasekl - Je blokován objektem - Měl by se natankovat - Je třeba doplnit palivo - Potřebuje opravit - Je třeba doplnit - Je třeba vyložit - Práce dokončena - Nedostatek peněz - Čeká, až skončí déšť "/>
     <text name="CP_help_page_vineWork_title" text="Vinice"/>
-    <text name="CP_help_page_vineWorkConditions_text" text="
-Práce na vinici je o něco složitější než práce na normálním poli.
-Chcete-li dosáhnout nejlepšího výsledku, měly by být všechny řádky vinice vedle sebe ve výchozí mřížce.
-Konec a začátek každé révy by měly být také přibližně stejně dlouhé.
-Pokud jsou vinice na stávajícím poli, můžete generátor otevřít přímo jako obvykle.
-Pokud nejsou na poli, musíte přejít přes nabídku AI a umístit značku pole na vinici.
-"/>
-    <text name="CP_help_page_vineWorkGenerator_text" text="
-Generátor pro vinnou révu má méně možností.
-V závislosti na nástroji si musíte vybrat, zda budete pracovat na vinicích nebo vedle nich.
-Např. výchozí harvestor potřebuje řídit a pracovat na révě.
-      Prořezávač potřebuje jet vlevo od révy, ale pracuje na révě, takže si musíte vybrat, že budete pracovat na révě, ale řídit s odsazením.
-      Postřikovače musí jet vedle révy a musí přeskočit jednu řadu, protože stříká doleva a doprava.
-"/>
-    <text name="CP_help_page_vineWorkHarvester_text" text="
-Na vinicích musí být vytvořena trasa pro vinice, protože umožní práci na vinicích.
-"/>
-    <text name="CP_help_page_vineWorkPruner_text" text="
-Prořezávač pracuje na vinicích, takže trasa musí být generována na vinicích.
-Nástroje jsou dodávány s odsazením pro traktor, takže traktor jezdí mezi révou.
-"/>
-    <text name="CP_help_page_vineWorkSprayer_text" text="
-Postřikovač pracuje vedle vinné révy, takže musí od vinné révy jet buď vlevo, nebo vpravo.
-Vzhledem k tomu, že postřikovač může pracovat na levé i pravé révě současně, můžeme řadu přeskočit.
-"/>
+    <text name="CP_help_page_vineWorkConditions_text" text=" Práce na vinici je o něco složitější než práce na normálním poli. Chcete-li dosáhnout nejlepšího výsledku, měly by být všechny řádky vinice vedle sebe ve výchozí mřížce. Konec a začátek každé révy by měly být také přibližně stejně dlouhé. Pokud jsou vinice na stávajícím poli, můžete generátor otevřít přímo jako obvykle. Pokud nejsou na poli, musíte přejít přes nabídku AI a umístit značku pole na vinici. "/>
+    <text name="CP_help_page_vineWorkGenerator_text" text=" Generátor pro vinnou révu má méně možností. V závislosti na nástroji si musíte vybrat, zda budete pracovat na vinicích nebo vedle nich. Např. výchozí harvestor potřebuje řídit a pracovat na révě.       Prořezávač potřebuje jet vlevo od révy, ale pracuje na révě, takže si musíte vybrat, že budete pracovat na révě, ale řídit s odsazením.       Postřikovače musí jet vedle révy a musí přeskočit jednu řadu, protože stříká doleva a doprava. "/>
+    <text name="CP_help_page_vineWorkHarvester_text" text=" Na vinicích musí být vytvořena trasa pro vinice, protože umožní práci na vinicích. "/>
+    <text name="CP_help_page_vineWorkPruner_text" text=" Prořezávač pracuje na vinicích, takže trasa musí být generována na vinicích. Nástroje jsou dodávány s odsazením pro traktor, takže traktor jezdí mezi révou. "/>
+    <text name="CP_help_page_vineWorkSprayer_text" text=" Postřikovač pracuje vedle vinné révy, takže musí od vinné révy jet buď vlevo, nebo vpravo. Vzhledem k tomu, že postřikovač může pracovat na levé i pravé révě současně, můžeme řadu přeskočit. "/>
     <text name="CP_help_page_editor_title" text="Editor tras"/>
-    <text name="CP_help_page_editorGeneral_text" text="
-Editor tras lze použít k úpravě tras a vlastních polí.
-Po zavření editoru budou načtené trasy automaticky uloženy/přepsány.
-1) Úpravu vlastního pole lze provést pomocí vybraného pole na stránce nabídky ai.
-2) Editaci trasy lze provést ve správci trasy.
-Zde můžete upravit uloženou trasu, ale ujistěte se, že jste vymazali aktuálně načtenou trasu z vozidla.
-Úpravy by samozřejmě měly být prováděny pouze tehdy, když generátor tras nemůže vytvořit dostatečně dobrou trasu.
-Nesprávná úprava může způsobit problémy ovladači cp, protože trasové body mají skryté atributy.
-"/>
-    <text name="CP_help_page_editorBasic_text" text="
-V základní kategorii jsou:
-1) Pohyblivý štětec přesune visící navigační bod do polohy štětce.
-2) Vkládací štětec může vkládat trasové body před nebo za vybraný trasový bod.
-Mazání trasových bodů lze provést červeným tlačítkem mazání.
-"/>
-    <text name="CP_help_page_editorAdvanced_text" text="
-Pod pokročilou kategorií jsou:
-1) Štětec pro přesun více trasových bodů mezi vybrané trasové body.
-2) Štětec pro vložení křivky trasových bodů mezi vybrané trasové body.
-3) Štětec pro nastavení atributu otočení trasového bodu (pouze s trasou a ne vlastním polem).
-"/>
+    <text name="CP_help_page_editorGeneral_text" text=" Editor tras lze použít k úpravě tras a vlastních polí. Po zavření editoru budou načtené trasy automaticky uloženy/přepsány. 1) Úpravu vlastního pole lze provést pomocí vybraného pole na stránce nabídky ai. 2) Editaci trasy lze provést ve správci trasy. Zde můžete upravit uloženou trasu, ale ujistěte se, že jste vymazali aktuálně načtenou trasu z vozidla. Úpravy by samozřejmě měly být prováděny pouze tehdy, když generátor tras nemůže vytvořit dostatečně dobrou trasu. Nesprávná úprava může způsobit problémy ovladači cp, protože trasové body mají skryté atributy. "/>
+    <text name="CP_help_page_editorBasic_text" text=" V základní kategorii jsou: 1) Pohyblivý štětec přesune visící navigační bod do polohy štětce. 2) Vkládací štětec může vkládat trasové body před nebo za vybraný trasový bod. Mazání trasových bodů lze provést červeným tlačítkem mazání. "/>
+    <text name="CP_help_page_editorAdvanced_text" text=" Pod pokročilou kategorií jsou: 1) Štětec pro přesun více trasových bodů mezi vybrané trasové body. 2) Štětec pro vložení křivky trasových bodů mezi vybrané trasové body. 3) Štětec pro nastavení atributu otočení trasového bodu (pouze s trasou a ne vlastním polem). "/>
     <text name="CP_help_page_unloader_title" text="Odvoz od kombajnu"/>
-    <text name="CP_help_page_unloaderGeneral_text" text="
-Režim vykládky Courseplay funguje s kombajny a taženými kombajny řízenými Courseplay.
-Nefunguje se řezačkami.
-K vyložení kombajnu můžete použít buď běžný vlek, nebo překládací vůz.
-K vyprázdnění vleků můžete použít Giants Helper nebo AutoDrive.
-Spuštění odvozce vyžaduje několik věcí:
-- Musíte mít připojený jeden vlek nebo překládací vůz. Více vleček není podporováno.
-- Pomocí ikony cíle na HUD vyberte pole, které se sklízí. Odvozce vyloží všechny harvestory řízené Courseplay pracující na daném poli.
-- Abyste mohli spustit odvozce, musíte být na poli nebo do 20 metrů od pole.
-Odvozci mají pouze několik nastavení, která můžete vyladit:
-- Můžete nastavit úroveň naplnění, při které se odvozce bude považovat za plný. Tímto 
-se vyhnete čekání na zavolání kombajnu s téměř plným vlekem.
-- Pomocí offsetů v HUD můžete upravit polohu vykladače pod výsypovou rourou sklízeče.
-"/>
+    <text name="CP_help_page_unloaderGeneral_text" text=" Režim vykládky Courseplay funguje s kombajny a taženými kombajny řízenými Courseplay. Nefunguje se řezačkami. K vyložení kombajnu můžete použít buď běžný vlek, nebo překládací vůz. K vyprázdnění vleků můžete použít Giants Helper nebo AutoDrive. Spuštění odvozce vyžaduje několik věcí: - Musíte mít připojený jeden vlek nebo překládací vůz. Více vleček není podporováno. - Pomocí ikony cíle na HUD vyberte pole, které se sklízí. Odvozce vyloží všechny harvestory řízené Courseplay pracující na daném poli. - Abyste mohli spustit odvozce, musíte být na poli nebo do 20 metrů od pole. Odvozci mají pouze několik nastavení, která můžete vyladit: - Můžete nastavit úroveň naplnění, při které se odvozce bude považovat za plný. Tímto  se vyhnete čekání na zavolání kombajnu s téměř plným vlekem. - Pomocí offsetů v HUD můžete upravit polohu vykladače pod výsypovou rourou sklízeče. "/>
     <text name="CP_help_page_unloaderTrailer_title" text="Použití vleků"/>
-    <text name="CP_help_page_unloaderTrailer_text" text="
-Pokud k vykládce používáte vlek, existují dva způsoby, jak dopravit sklizeň do sila nebo do prodejního místa: pomocník Giants
-nebo AutoDrive.
-Můžete buď použít nabídku AI a vytvořit úlohu, poté aktivací funkce Giants helper a uvolnit cíl na
-dolní části seznamu nebo aktivací ikony kolečka na HUD.
-V druhém případě musíte vybrat vykládací stanici poté, co se ikona kolečka změní na modrou.
-Vyprázdnění vleku pomocí AutoDrive funguje stejně jako použití nakládacího vozu, podívejte se na AutoDrive návody na internetu.
-"/>
+    <text name="CP_help_page_unloaderTrailer_text" text=" Pokud k vykládce používáte vlek, existují dva způsoby, jak dopravit sklizeň do sila nebo do prodejního místa: pomocník Giants nebo AutoDrive. Můžete buď použít nabídku AI a vytvořit úlohu, poté aktivací funkce Giants helper a uvolnit cíl na dolní části seznamu nebo aktivací ikony kolečka na HUD. V druhém případě musíte vybrat vykládací stanici poté, co se ikona kolečka změní na modrou. Vyprázdnění vleku pomocí AutoDrive funguje stejně jako použití nakládacího vozu, podívejte se na AutoDrive návody na internetu. "/>
     <text name="CP_help_page_unloaderAuger_title" text="Použití překládacích vozů"/>
-    <text name="CP_help_page_unloaderAuger_text" text="
-Použití překládacích vozů je velmi jednoduché.
-Stejně jako u vleků si pomocí ikony cíle vyberete pole, na kterém chcete vyložit kombajn nebo sklízeč.
-Chcete-li spustit vykladač, umístěte jej znovu na pole nebo do 20 metrů od pole.
-Pokud je překládací vůz plný, automaticky hledá vlek na poli nebo v jeho blízkosti, aby se do něj vyložil.
-V případě, že je vlek plný a překládací vůz stále není prázdný, bude hledat jiný vlek k vyložení.
-Není-li k dispozici žádný vlek, bude pokračovat ve vykládání kombajnu.
-"/>
+    <text name="CP_help_page_unloaderAuger_text" text=" Použití překládacích vozů je velmi jednoduché. Stejně jako u vleků si pomocí ikony cíle vyberete pole, na kterém chcete vyložit kombajn nebo sklízeč. Chcete-li spustit vykladač, umístěte jej znovu na pole nebo do 20 metrů od pole. Pokud je překládací vůz plný, automaticky hledá vlek na poli nebo v jeho blízkosti, aby se do něj vyložil. V případě, že je vlek plný a překládací vůz stále není prázdný, bude hledat jiný vlek k vyložení. Není-li k dispozici žádný vlek, bude pokračovat ve vykládání kombajnu. "/>
     <text name="CP_help_page_unloaderFieldUnload_title" text="Vykládání na poli"/>
-    <text name="CP_help_page_unloaderFieldUnload_text" text="
-Polohu vykládky lze zvolit pomocí značky vyložení.
-Pozice musí být na stejném poli nebo blízko okraje pole.
-Pokud značka ukazuje na již existující hromadu,
-pak se tato hromada používá k vyložení.
-Směr značky se používá pro směr vykládky.
-Navíc pro vleky je třeba zvolit vykládací stranu.
-"/>
+    <text name="CP_help_page_unloaderFieldUnload_text" text=" Polohu vykládky lze zvolit pomocí značky vyložení. Pozice musí být na stejném poli nebo blízko okraje pole. Pokud značka ukazuje na již existující hromadu, pak se tato hromada používá k vyložení. Směr značky se používá pro směr vykládky. Navíc pro vleky je třeba zvolit vykládací stranu. "/>
     <text name="CP_help_page_bunker_title" text="Pracovník v silážní jámě"/>
-    <text name="CP_help_page_bunkerGeneral_text" text="
-Courseplay je schopen dusat nebo nahrnovat řezanku v silážní jámě.
-Zhutňování je možné bez speciálního nářadí, s válcem, závažím nebo jen vozidlem.
-Pro tyto práce existují speciální nástroje. (např. der Fliegl DUO).
-V uzavřených silážních jámách se používá radlice k nahrnování řezanky na zadní stranu sila.
-"/>
-    <text name="CP_help_page_bunkerBasic_text" text="
-Pokud má vozidlo připevněnu radlici, je předvolen režim Silo. S připojeným závažím nebo váleci
-přepínáte počáteční bod, dokud se neobjeví režim.
-Kromě pracovní šířky můžete také zvolit směr, kterým má řidič zajíždět do sila. S připevněnou radlicí,
-se směr volí automaticky.
-Pomocí ikony cíle na HUD vyberte silo na mapě AI. Pokud se zobrazí s modrými čarami a rozsvítí se bíle, je vybráno.
-Parkovací poloha se nastavuje pomocí značky &quot;parkovací pozice&quot;; se kterou lze také jezdit s pomocníkem Giants
-před zahájením skutečné práce.
-"/>
+    <text name="CP_help_page_bunkerGeneral_text" text=" Courseplay je schopen dusat nebo nahrnovat řezanku v silážní jámě. Zhutňování je možné bez speciálního nářadí, s válcem, závažím nebo jen vozidlem. Pro tyto práce existují speciální nástroje. (např. der Fliegl DUO). V uzavřených silážních jámách se používá radlice k nahrnování řezanky na zadní stranu sila. "/>
+    <text name="CP_help_page_bunkerBasic_text" text=" Pokud má vozidlo připevněnu radlici, je předvolen režim Silo. S připojeným závažím nebo váleci přepínáte počáteční bod, dokud se neobjeví režim. Kromě pracovní šířky můžete také zvolit směr, kterým má řidič zajíždět do sila. S připevněnou radlicí, se směr volí automaticky. Pomocí ikony cíle na HUD vyberte silo na mapě AI. Pokud se zobrazí s modrými čarami a rozsvítí se bíle, je vybráno. Parkovací poloha se nastavuje pomocí značky &quot;parkovací pozice&quot;; se kterou lze také jezdit s pomocníkem Giants před zahájením skutečné práce. "/>
     <text name="CP_help_page_siloLoader_title" text="Odvoz do/ze silážní jámy"/>
-    <text name="CP_help_page_siloLoaderGeneral_text" text="
-S touto funkcí je možné nabírat z hromady na poli nebo v jeho blízkosti.
-Navíc je možné nabírat siláž z jámy.
-Nakladač může být vyložen pomocí CP.
-"/>
-    <text name="CP_help_page_siloLoaderBasic_text" text="
-Chcete-li spustit nakládací značku v nabídce AI, je třeba ji nastavit.
-Značka detekuje hromady nebo silážní jámy a zvýrazňuje je na mapě.
-Nyní je možné spustit pracovníka.
-"/>
+    <text name="CP_help_page_siloLoaderGeneral_text" text=" S touto funkcí je možné nabírat z hromady na poli nebo v jeho blízkosti. Navíc je možné nabírat siláž z jámy. Nakladač může být vyložen pomocí CP. "/>
+    <text name="CP_help_page_siloLoaderBasic_text" text=" Chcete-li spustit nakládací značku v nabídce AI, je třeba ji nastavit. Značka detekuje hromady nebo silážní jámy a zvýrazňuje je na mapě. Nyní je možné spustit pracovníka. "/>
     <text name="CP_help_page_shovelLoader_title" text="Pracovník kolového nakladače"/>
-    <text name="CP_help_page_shovelLoaderGeneral_text" text="
-Tento režim umožňuje použití kolových nakladačů a traktorů s čelním nakladačem. 
-S připojenou lžící lze vybírat hromadu ze země nebo nakládat ze silážní jámy.
-Náplň lze automaticky vyložit do blízkého přívěsu nebo na vybranou vykládací stanici, jako je BGA.
-Lopata se automaticky přesune do správných pozic pro nakládku, vykládku atd.
-V případě, že režim není přímo viditelný na hud, můžete přepínat &quot;startovací pozici&quot;, dokud se režim lopaty nezobrazí.
-
-Ikona cíle na hud může být použita k otevření mapy AI pro výběr nakládacích a vykládacích cílů.
-Hud také zobrazuje zbývající úroveň naplnění hromady nebo silážní jámy, zatímco pomocník pracuje.
-Pokud je cílem nakládky silážní jáma, může být nutné upravit šířku práce, aby nedošlo k nárazu do bočních stěn sila.
-
-Nastavení výškového posunu slouží k úpravě výšky nad zemí, protože ne všechny lžíce lze vypočítat správně. 
-Toto nastavení je třeba zkontrolovat, pokud je lžíce pro nakládání příliš nízko a řidič se již nemůže otočit, nebo je lžíce příliš vysoko a úroveň náplně chybí k zemi.
-Pokud se hodnota změní, lžíce se automaticky přesune do nakládací polohy, aby se projevil vliv posunu.
-Chcete-li posun vynulovat, musíte kliknout na text nastavení v hud. Hodnotu lze nastavit v rozmezí od +1 do -1 po 0,1 setinách.
-
-Lžíce s drapákem na siláž se při nakládání a vykládání automaticky otevírají a zavírají.
-Lžíce na drcení cukrové řepy je také zcela funkční.
-"/>
-    <text name="CP_help_page_shovelLoaderBasic_text" text="
-Chcete-li spustit pomocný kolový nakladač, musíte nastavit pozice pro nakládání a vykládání kliknutím na ikonu cíle v hud.
-Pozice nakládání funguje stejně jako pozice z režimu nakladače. Kolem haldy se vytvoří modrý čtverec.
-
-Pozice vykládky závisí na tom, zda chcete vykládat do přívěsu nebo do vykládací stanice.
-Pokud je vybrána vykládka do přívěsu, je třeba v nabídce AI vybrat oblast, kde bude přívěs zaparkován.
-Pomocník zajede k jakémukoli zaparkovanému přívěsu v této oblasti. Směr značky nemá žádný skutečný význam.
-Pokud chcete vykládat do vykládacího stanoviště, musíte přepnout cíl a poté označit triger s polohou vykládky.
-"/>
-    <text name="CP_help_page_shovelLoaderTrigger_text" text="
-Výběr trigeru vypadá na první pohled trochu složitě, ale ve skutečnosti je to opravdu snadné.
-Každá budova může mít více než jeden triger, takže si musíte vybrat ten, na který chcete vykládat.
-Všechny dostupné trigery se na mapě AI zobrazí oranžovým křížkem.
-Chcete-li některý z nich vybrat, umístěte střed kulaté značky na střed křížku.
-Směr šipky udává pomocníkovi, ze kterého směru se má přiblížit k trigeru pro vyložení.
-Nyní by váš výběr měl vypadat podobně jako na obrázku.
-"/>
+    <text name="CP_help_page_shovelLoaderGeneral_text" text=" Tento režim umožňuje použití kolových nakladačů a traktorů s čelním nakladačem.  S připojenou lžící lze vybírat hromadu ze země nebo nakládat ze silážní jámy. Náplň lze automaticky vyložit do blízkého přívěsu nebo na vybranou vykládací stanici, jako je BGA. Lopata se automaticky přesune do správných pozic pro nakládku, vykládku atd. V případě, že režim není přímo viditelný na hud, můžete přepínat &quot;startovací pozici&quot;, dokud se režim lopaty nezobrazí.  Ikona cíle na hud může být použita k otevření mapy AI pro výběr nakládacích a vykládacích cílů. Hud také zobrazuje zbývající úroveň naplnění hromady nebo silážní jámy, zatímco pomocník pracuje. Pokud je cílem nakládky silážní jáma, může být nutné upravit šířku práce, aby nedošlo k nárazu do bočních stěn sila.  Nastavení výškového posunu slouží k úpravě výšky nad zemí, protože ne všechny lžíce lze vypočítat správně.  Toto nastavení je třeba zkontrolovat, pokud je lžíce pro nakládání příliš nízko a řidič se již nemůže otočit, nebo je lžíce příliš vysoko a úroveň náplně chybí k zemi. Pokud se hodnota změní, lžíce se automaticky přesune do nakládací polohy, aby se projevil vliv posunu. Chcete-li posun vynulovat, musíte kliknout na text nastavení v hud. Hodnotu lze nastavit v rozmezí od +1 do -1 po 0,1 setinách.  Lžíce s drapákem na siláž se při nakládání a vykládání automaticky otevírají a zavírají. Lžíce na drcení cukrové řepy je také zcela funkční. "/>
+    <text name="CP_help_page_shovelLoaderBasic_text" text=" Chcete-li spustit pomocný kolový nakladač, musíte nastavit pozice pro nakládání a vykládání kliknutím na ikonu cíle v hud. Pozice nakládání funguje stejně jako pozice z režimu nakladače. Kolem haldy se vytvoří modrý čtverec.  Pozice vykládky závisí na tom, zda chcete vykládat do přívěsu nebo do vykládací stanice. Pokud je vybrána vykládka do přívěsu, je třeba v nabídce AI vybrat oblast, kde bude přívěs zaparkován. Pomocník zajede k jakémukoli zaparkovanému přívěsu v této oblasti. Směr značky nemá žádný skutečný význam. Pokud chcete vykládat do vykládacího stanoviště, musíte přepnout cíl a poté označit triger s polohou vykládky. "/>
+    <text name="CP_help_page_shovelLoaderTrigger_text" text=" Výběr trigeru vypadá na první pohled trochu složitě, ale ve skutečnosti je to opravdu snadné. Každá budova může mít více než jeden triger, takže si musíte vybrat ten, na který chcete vykládat. Všechny dostupné trigery se na mapě AI zobrazí oranžovým křížkem. Chcete-li některý z nich vybrat, umístěte střed kulaté značky na střed křížku. Směr šipky udává pomocníkovi, ze kterého směru se má přiblížit k trigeru pro vyložení. Nyní by váš výběr měl vypadat podobně jako na obrázku. "/>
     <!---->
     <!--Input bindings-->
     <!---->
@@ -1080,9 +693,9 @@ Nyní by váš výběr měl vypadat podobně jako na obrázku.
     <text name="CP_siloAreaEditor_remove" text="Remove point"/>
     <text name="CP_siloAreaEditor_front" text="Front side"/>
     <text name="CP_siloAreaEditor_back" text="Back side"/>
-    <text name="CP_siloAreaEditor_draft" text="Test draft – vehicle detection unchanged"/>
+    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
     <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
-    <text name="CP_siloAreaEditor_confirm" text="Keep draft"/>
+    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
     <text name="CP_siloAreaEditor_side" text="Front / back"/>
     <text name="CP_siloAreaEditor_disable" text="Disable area"/>
     <text name="CP_siloAreaEditor_enable" text="Enable area"/>

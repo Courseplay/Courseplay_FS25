@@ -651,7 +651,8 @@ end
 
 function CpBunkerSilo:updateUnloaders(dt)
 	--- Searches for new unloaders in the unloader area and remove unloaders, that left.
-	if self.numControllers > 0 and g_updateLoopIndex % 7 == 0 then 
+	if self.numControllers > 0 and (self.unloaderAreasDirty or g_updateLoopIndex % 7 == 0) then 
+		self.unloaderAreasDirty=false
 		for _, vehicle in pairs(g_currentMission.vehicleSystem.vehicles) do
 			local isValid = false
 			if self:isValidUnloader(vehicle) then 
@@ -679,19 +680,42 @@ function CpBunkerSilo:updateUnloaders(dt)
 	end
 end
 
---- Is the unloader in the silo or in front of the silo.
---- For silos without a back wall also check the back area of the silo.
-function CpBunkerSilo:isUnloaderInSilo(x, z)
-	return self:isPointInSilo(x, z) or 
-			self:isPointInArea(x, z, self:getFrontArea())
-			or self.siloMode == self.SIDE_MODES.OPEN and self:isPointInArea(x, z, self:getBackArea()) 
+--- Only unloader detection uses custom areas. Keep the default geometry getters
+--- unchanged for driving, the editor's reset action and other silo modes.
+function CpBunkerSilo:getUnloaderDetectionArea(side)
+    local data=self.silo.cpUnloaderAreas
+    if data then
+        if data.enabled[side] then return data[side] end
+        return nil
+    end
+    if side=='front' then return self:getFrontArea() end
+    if self.siloMode==self.SIDE_MODES.OPEN then return self:getBackArea() end
+    return nil
+end
+
+function CpBunkerSilo:isUnloaderInSilo(x,z)
+    -- Never disable detection inside the actual silo, even if both outside
+    -- areas are disabled. The compactor must still yield to arriving trailers.
+    if self:isPointInSilo(x,z) then return true end
+    for _,side in ipairs({'front','back'}) do
+        local area=self:getUnloaderDetectionArea(side)
+        if area and self:isPointInArea(x,z,area) then return true end
+    end
+    return false
 end
 
 function CpBunkerSilo:drawUnloaderArea()
-	self:drawArea(self:getFrontArea())
-	if self.siloMode == self.SIDE_MODES.OPEN then
-		self:drawArea(self:getBackArea())
-	end
+    for _,side in ipairs({'front','back'}) do
+        local area=self:getUnloaderDetectionArea(side)
+        if area then
+            for i,p in ipairs(area) do
+                local q=area[i%#area+1]
+                local py=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+2
+                local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+2
+                DebugUtil.drawDebugLine(p.x,py,p.z,q.x,qy,q.z,1,0,0)
+            end
+        end
+    end
 end
 
 function CpBunkerSilo:getDebugData()

@@ -1,4 +1,4 @@
---- First-stage local 3D editor. Drafts belong to the silo wrapper, never a vehicle.
+--- Silo-owned detection areas. Editing stays local until the user confirms.
 CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText', STATE='areaStateText', TOGGLE='toggleAreaButton', RESET='resetAreaButton'}}
 local CpSiloAreaEditor_mt=Class(CpSiloAreaEditor,ScreenElement)
 

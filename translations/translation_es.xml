@@ -463,10 +463,7 @@
     <text name="CP_courseManager_folder_dialog" text="Nombre de Carpeta:"/>
     <text name="CP_courseManager_course_dialog" text="Nombre de ruta:"/>
     <text name="CP_courseManager_deleteWarning" text="¿Estás seguro, quieres borrar la ruta (%s)?"/>
-    <text name="CP_courseManager_editCourseWarning" text="La edición del curso puede crear problemas para los conductores de CP.
-Solo debe usar esta herramienta cuando el generador de cursos no pueda crear un curso lo suficientemente bueno.
-El curso se guarda automáticamente al cerrar el editor y anula el curso seleccionado.
-"/>
+    <text name="CP_courseManager_editCourseWarning" text="La edición del curso puede crear problemas para los conductores de CP. Solo debe usar esta herramienta cuando el generador de cursos no pueda crear un curso lo suficientemente bueno. El curso se guarda automáticamente al cerrar el editor y anula el curso seleccionado. "/>
     <text name="CP_courseManager_deleteError" text="¡La carpeta (%s) no está vacía!"/>
     <text name="CP_courseManager_entryExistAlreadyError" text="¡Esa ruta ya existe en la carpeta destino (%s)!"/>
     <text name="CP_courseManager_noAccessError" text="¡Sin acceso a la carpeta (%s)!"/>
@@ -570,526 +567,98 @@ El curso se guarda automáticamente al cerrar el editor y anula el curso selecci
     <text name="CP_help_subTitle" text="Una Modificación para Farming Simulator 25"/>
     <text name="CP_help_page_blank" text=""/>
     <text name="CP_help_page_General_title" text="Información General"/>
-    <text name="CP_help_page_GeneralBase_text" text="
-CoursePlay te permite generar cursos en los campos con características adicionales, por ejemplo: Cabeceras.
-También habilita el uso de Empacadoras y remolques de Forraje, que pueden ser enviados en el mismo curso, detrás de una Segadora o Cosechadora.
-Otra característica importante es la recolección o envoltura de pacas en el campo.
-Courseplay también puede trabajar en arrozales y viñedos.
-Los cursos de trabajo pueden ser configurados en el modo Multi-Herramientas, que permite el uso de hasta 5 conductores en convoy en el mismo campo.
-También es posible hacer que la cosechadora se descargue en un remolque en/cerca del campo automáticamente.
-Se pueden asignar bordes de campo personalizados para usar en el campo, por ejemplo: en el caso de un prado, que no se reconoce como un campo normal.
-Finalmente CP tiene una interfaz para AutoDrive, lo que permite recargar una sembradora en un silo cercano o descargar un vagón de forraje, etc.
-Los descargadores de cosechadoras pueden crear un montón cerca del campo con la fruta cargada.
-En Farming Simulator 25, Courseplay tiene su propio menú, al que puedes acceder a través de diferentes botones en el HUD.
-
-Para más información visite nuestro enlace en GitHub: https://github.com/Courseplay/Courseplay_FS25
-Ahí puedes obtener ayuda o reportar cualquier problema que haya experimentado.
-Finalmente, agradecemos a todos los traductores y a nuestra comunidad por informar errores, brindar comentarios y nuevas ideas.
-
-Qué es el Modo Experto:
-Cuando el Modo Experto es desactivado, solo tienes acceso a algunas configuraciones.
-Las otras configuraciones están ocultas y configuradas en valores predeterminados, lo que funciona en la mayoría de las situaciones.
-De esa forma, tratamos de ayudar a los usuarios a que se familiaricen más fácilmente con Courseplay sin sentirse abrumados por todas las configuraciones.
-"/>
+    <text name="CP_help_page_GeneralBase_text" text=" CoursePlay te permite generar cursos en los campos con características adicionales, por ejemplo: Cabeceras. También habilita el uso de Empacadoras y remolques de Forraje, que pueden ser enviados en el mismo curso, detrás de una Segadora o Cosechadora. Otra característica importante es la recolección o envoltura de pacas en el campo. Courseplay también puede trabajar en arrozales y viñedos. Los cursos de trabajo pueden ser configurados en el modo Multi-Herramientas, que permite el uso de hasta 5 conductores en convoy en el mismo campo. También es posible hacer que la cosechadora se descargue en un remolque en/cerca del campo automáticamente. Se pueden asignar bordes de campo personalizados para usar en el campo, por ejemplo: en el caso de un prado, que no se reconoce como un campo normal. Finalmente CP tiene una interfaz para AutoDrive, lo que permite recargar una sembradora en un silo cercano o descargar un vagón de forraje, etc. Los descargadores de cosechadoras pueden crear un montón cerca del campo con la fruta cargada. En Farming Simulator 25, Courseplay tiene su propio menú, al que puedes acceder a través de diferentes botones en el HUD.  Para más información visite nuestro enlace en GitHub: https://github.com/Courseplay/Courseplay_FS25 Ahí puedes obtener ayuda o reportar cualquier problema que haya experimentado. Finalmente, agradecemos a todos los traductores y a nuestra comunidad por informar errores, brindar comentarios y nuevas ideas.  Qué es el Modo Experto: Cuando el Modo Experto es desactivado, solo tienes acceso a algunas configuraciones. Las otras configuraciones están ocultas y configuradas en valores predeterminados, lo que funciona en la mayoría de las situaciones. De esa forma, tratamos de ayudar a los usuarios a que se familiaricen más fácilmente con Courseplay sin sentirse abrumados por todas las configuraciones. "/>
     <text name="CP_help_page_extendedJobMenu_title" text="Menú IA Extendido"/>
-    <text name="CP_help_page_startJobMenuBase_text" text="
-Los ajustes de ayuda ahora se encuentran en nuestro nuevo menú &quot;Ajustes de Ayudante&quot;.
-Funciona de forma muy similar al antiguo menú de IA.
-Selecciona un vehículo en el menú de IA para crear un trabajo, en función de las herramientas adjuntas o del vehículo seleccionado.
-Además del mapa y los ajustes de trabajo, encontrarás los ajustes para el generador de recorridos y el generador de recorridos de vid en la parte superior. Solo se puede acceder a ellos con una herramienta válida cuando estás creando un trabajo.
-Para generar un recorrido e iniciar los trabajos de Courseplay, tendrás que crear el trabajo CP: Trabajo de Campo con una herramienta o un vehículo válidos.
-Sugerencia: Para obtener un acceso más rápido, puedes hacer clic en &quot;sin ruta&quot; en el HUD. Esto te llevará al menú con un trabajo ya creado para el vehículo.
-"/>
-    <text name="CP_help_page_startJobMenuFunctions_text" text="
-Para comenzar con su primer trabajo de CP, deberá seleccionar un vehículo y un posible implemento válido que sea compatible con el trabajo.
-Luego, al hacer clic en crear trabajo, puede seleccionar un trabajo de CP para la herramienta o el vehículo seleccionados.
-"/>
-    <text name="CP_help_page_readyJobMenuBase_text" text="
-Con un trabajo de CP seleccionado, deberá colocar la posición del campo en un campo para generar el curso o usar el buscador de pacas en él.
-La posición también controla aproximadamente el punto de inicio de su curso.
-Si desea utilizar el asistente de Giants para conducir al campo, también debe establecer la posición de destino cerca del punto de inicio del recorrido.
-La configuración de desplazamiento de carril solo se usa si desea tener varios ayudantes trabajando en el mismo campo. Para esto, consulte la página del menú de ayuda separada a continuación.
-Consejo: Si ya estás parado en el campo cuando haces clic en &quot;sin ruta&quot; para ingresar al menú, los marcadores ya están colocados.
-"/>
-    <text name="CP_help_page_readyJobMenuFunctions_text" text="
-Cuando la posición del campo se coloca correctamente en un campo, verá el borde del campo dibujado en el mapa.
-Si está creando un CP: Trabajo de Campo, obtendrá acceso a la configuración del generador de cursos.
-"/>
-    <text name="CP_help_page_JobMenuExtras_text" text="
-Ahora es posible iniciar el controlador directamente desde el menú. El ayudante de Giants conducirá hasta la posición de destino y desde allí el trabajo de CP se hará cargo automáticamente.
-Alternativamente, también puede iniciar el controlador desde el HUD si está cerca del campo con el vehículo o si usa el Mod AutoDrive para entregar el trabajo de CP cerca del campo.
-"/>
+    <text name="CP_help_page_startJobMenuBase_text" text=" Los ajustes de ayuda ahora se encuentran en nuestro nuevo menú &quot;Ajustes de Ayudante&quot;. Funciona de forma muy similar al antiguo menú de IA. Selecciona un vehículo en el menú de IA para crear un trabajo, en función de las herramientas adjuntas o del vehículo seleccionado. Además del mapa y los ajustes de trabajo, encontrarás los ajustes para el generador de recorridos y el generador de recorridos de vid en la parte superior. Solo se puede acceder a ellos con una herramienta válida cuando estás creando un trabajo. Para generar un recorrido e iniciar los trabajos de Courseplay, tendrás que crear el trabajo CP: Trabajo de Campo con una herramienta o un vehículo válidos. Sugerencia: Para obtener un acceso más rápido, puedes hacer clic en &quot;sin ruta&quot; en el HUD. Esto te llevará al menú con un trabajo ya creado para el vehículo. "/>
+    <text name="CP_help_page_startJobMenuFunctions_text" text=" Para comenzar con su primer trabajo de CP, deberá seleccionar un vehículo y un posible implemento válido que sea compatible con el trabajo. Luego, al hacer clic en crear trabajo, puede seleccionar un trabajo de CP para la herramienta o el vehículo seleccionados. "/>
+    <text name="CP_help_page_readyJobMenuBase_text" text=" Con un trabajo de CP seleccionado, deberá colocar la posición del campo en un campo para generar el curso o usar el buscador de pacas en él. La posición también controla aproximadamente el punto de inicio de su curso. Si desea utilizar el asistente de Giants para conducir al campo, también debe establecer la posición de destino cerca del punto de inicio del recorrido. La configuración de desplazamiento de carril solo se usa si desea tener varios ayudantes trabajando en el mismo campo. Para esto, consulte la página del menú de ayuda separada a continuación. Consejo: Si ya estás parado en el campo cuando haces clic en &quot;sin ruta&quot; para ingresar al menú, los marcadores ya están colocados. "/>
+    <text name="CP_help_page_readyJobMenuFunctions_text" text=" Cuando la posición del campo se coloca correctamente en un campo, verá el borde del campo dibujado en el mapa. Si está creando un CP: Trabajo de Campo, obtendrá acceso a la configuración del generador de cursos. "/>
+    <text name="CP_help_page_JobMenuExtras_text" text=" Ahora es posible iniciar el controlador directamente desde el menú. El ayudante de Giants conducirá hasta la posición de destino y desde allí el trabajo de CP se hará cargo automáticamente. Alternativamente, también puede iniciar el controlador desde el HUD si está cerca del campo con el vehículo o si usa el Mod AutoDrive para entregar el trabajo de CP cerca del campo. "/>
     <text name="CP_help_page_courseGeneratorBasic_title" text="Conceptos básicos del generador de cursos"/>
-    <text name="CP_help_page_courseGeneratorBase_text" text="
-El generador de cursos de Courseplay es una herramienta sofisticada que puede generar cursos de trabajo de campo personalizados para cada trabajo posible.
-Tiene muchas configuraciones y puede llevar algún tiempo familiarizarse con él. Si es nuevo en Courseplay, probablemente debería comenzar a jugar con la cantidad de cabeceras primero y luego aventurarse en las configuraciones más avanzadas.
-Después de cambiar un parámetro, presione Generar para ver qué impacto tiene la configuración. La mejor manera de explorar todas las posibilidades que ofrece el generador es experimentar con él.
-"/>
-    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text="
-Conceptos básicos:
-Los primeros valores que verá aquí son datos muy básicos.
-- Ancho de trabajo: Courseplay detecta automáticamente el ancho de trabajo para la mayoría de las herramientas, por lo que no tendrá que preocuparse por esto,
-pero si la detección automática falla, puede configurarlo manualmente. Esta configuración tiene un impacto en el curso general.
-- Margen del campo: los valores positivos reducen el tamaño del campo para agregar un margen alrededor del área trabajada en caso de que haya obstáculos cerca del borde del campo.
-Los valores negativos amplían el área trabajada más allá del límite del campo para cubrir los bordes del campo que no se detectan perfectamente.
-- Número de cabeceras: la mejor manera de mantener sus vehículos en el campo mientras gira al final de cada hilera es agregar cabeceras.
-El número de cabeceras multiplicado por el ancho de trabajo debe ser al menos la longitud total de su vehículo más la herramienta adjunta.
-- Comenzar a trabajar en: como se mencionó en el menú AI extendido, la posición del campo se usa para establecer la posición de inicio o finalización para
-el curso de trabajo de campo. Desea comenzar a trabajar en la cabecera al cosechar y trabajar hacia el medio del campo.
-El arado, la siembra y el cultivo deben comenzar en el centro del campo y trabajar hacia la cabecera.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadland_text" text="
-La configuración de cabeceras solo aparecerá cuando haya establecido al menos 1 en Número de cabeceras.
-Obtiene opciones sobre dónde comenzar, configuración de esquinas, dirección y superposición.
-Las cabeceras son muy recomendables para evitar que las herramientas salgan del campo al girar.
-"/>
-    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text="
-- Afilar las esquinas de las cabeceras: afila las esquinas de las cabeceras que no están redondeadas. Obligará al vehículo a hacer un
-giro en la cabecera siempre que la curvatura de la cabecera sea menor que el radio de giro del vehículo.
-- Número de esquinas redondeadas: número de cabeceras, contando desde la más externa, que tendrán esquinas redondeadas. Las esquinas redondeadas se basan en el radio de giro del vehículo, por lo que para estas cabeceras, el vehículo no realizará una maniobra de giro en las esquinas.
-- Radio de esquina: establece el radio para las esquinas redondeadas. Si sabe que una herramienta de trabajo siguiente tiene un radio mínimo de 10, puede establecer este valor en 10 para el curso.
-- Dirección de cabeceras: en el sentido de las agujas del reloj o en el sentido contrario a las agujas del reloj. Esto puede ser importante para las cosechadoras de granos y otros tipos de cosechadoras, según el lado en el que se encuentre la tubería o la cinta transportadora.
-- Superposición de cabeceras: cuánto se superpone un cabecera con el siguiente. Esto es para evitar perder fruta en algunos casos.
-"/>
-    <text name="CP_help_page_courseGeneratorCenter_text" text="
-El generador proporciona varios patrones diferentes para generar el recorrido del centro del campo. El mejor patrón
-generalmente se determina según el trabajo y los implementos seleccionados. Los patrones se crearon en función de los comentarios y la información de
-nuestra comunidad.
-El patrón simple de arriba hacia abajo funciona casi siempre para cualquier herramienta. Otros patrones pueden mejorar la eficiencia, como el uso del patrón
-Tierras cuando se cosecha con una cosechadora, que mantendrá la tubería fuera de la fruta para una descarga más rápida.
-Para las picadoras, la pista de carreras puede ser una mejor opción para giros más amplios que faciliten el trabajo del descargador.
-El espiral es la mejor opción para las cosechadoras remolcadas con un desplazamiento para mantener la herramienta en la fruta y el tractor afuera.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text="
-- Centro del campo: existen diferentes modos para determinar cómo debe verse el patrón del centro del campo. El clásico y más utilizado es arriba/abajo.
-Los modos Espiral, Pista y Tierras tienen sus propias ventajas específicas sobre los demás. Por ejemplo, Tierras tendrán la tubería de la cosechadora apuntando hacia afuera de la fruta la mayor parte del tiempo para facilitar su descarga.
-- Dirección del centro: para los patrones Epiral y Tierras, puede configurar aquí la dirección, de manera similar a la dirección de la cabecera.
-- Ancho de fila uniforme: si el centro de un campo tiene un ancho total que no se puede dividir uniformemente sobre el ancho de trabajo de la herramienta, la primera o la última fila serán más angosta. Puede utilizar esta configuración para evitar esto y hacer que cada fila tenga el mismo ancho (que será menor que el ancho de trabajo).
-- Dirección de la fila: la opción automática generalmente encuentra la mejor dirección, pero a veces el borde más largo encaja mejor. Si no está satisfecho con ninguno de los dos, elija la opción manual y configure la dirección manualmente.
-- Ángulo de la fila: cuando la dirección de la fila se configura en manual, aparece esta configuración y le indicará al generador la dirección de las filas.
-
-Estas configuraciones aparecen solo para configuraciones específicas que haya realizado anteriormente:
-- Filas para omitir: aparece cuando el centro del campo está configurado en &quot;arriba/abajo&quot;. Esta es una opción muy útil para acelerar su trabajo, ya que las herramientas no tendrán que retroceder para pasar a la siguiente fila.
-- Filas por terreno: aparece cuando el centro del campo está configurado en &quot;Tierras&quot;. Esto solo tiene impacto cuando el centro del campo está configurado en Tierras y le indicará al generador cuántas filas debe tener cada terreno. Cuantas más filas, menos terrenos se generarán.
-- Espiral desde el interior: aparece cuando el centro del campo está configurado en &quot;
-Espiral&quot;.
-- Número de círculos: aparece cuando el centro del campo está configurado en &quot;Pista&quot;.
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text="
-arriba/abajo
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text="
-campos
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text="
-espiral
-"/>
-    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text="
-pista
-"/>
-    <text name="CP_help_page_courseGeneratorIsland_text" text="
-Courseplay generará cabeceras alrededor de las islas cuando el desvío de islas esté habilitada, por lo que cuando el campo se encuentre por primera vez con una isla,
-hará al menos un círculo completo alrededor de ella. Puede establecer la cantidad de cabeceras (y, por lo tanto, la cantidad de círculos) alrededor de la isla
-si necesita más espacio para que los vehículos giren en la isla. Tenga en cuenta que el generador puede decidir generar menos cabeceras si la isla está demasiado cerca del límite del campo
-"/>
-    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text="
-- Desvío de isla: activa o desactiva el desvío de la isla, si se encuentra una isla. ¡Esto no funciona para campos personalizados!
-- Cabeceras de isla: la cantidad de vueltas alrededor de la isla ahora se puede configurar independientemente de la configuración de la cabecera.
-- Dirección de la cabecera de isla: en qué dirección conduce el conductor alrededor de la isla, para no tener cambios de dirección extraños. Esto puede ser complicado de configurar, ya que depende del campo y del resto del recorrido.
-"/>
-    <text name="CP_help_page_courseGeneratorExpert_text" text="
-Algunas configuraciones solo son visibles si activas el modo experto en la configuración global del curso.
-Antes de probar esas configuraciones, debes asegurarte de saber qué hacen las configuraciones básicas.
-Algunas configuraciones expertas solo funcionan correctamente en determinadas condiciones.
-
-- Herramientas múltiples: esta configuración se utiliza cuando quieres que más de un vehículo trabaje en tu campo. Como esto se vuelve un poco más complicado, hay un tema de ayuda independiente para ello.
-- Margen del campo: esta configuración te permite mover el borde del campo hacia adentro o hacia afuera del borde original.
-- Campo estrecho: crea la cabecera solo en dos bordes cortos del campo. En ese caso, no es posible mantener tu vehículo en el campo en los bordes más largos de la cabecera.
-- Superposición de cabecera: hay un valor predeterminado que siempre se usará. Este valor se puede cambiar con esta configuración. La superposición se realizará dentro del campo y no se superpondrá al borde del campo.
-- Usar borde de línea base: una característica completamente nueva, que solo funciona en campos específicos. Si tiene un campo con un borde radial largo y coloca el marcador de campo cerca de él, la línea central seguirá ese borde.
-NOTA IMPORTANTE: Si el campo generado no es perfecto o incluso es malo, el borde seleccionado o el campo no funcionarán con esta función. ¡Tampoco habrá una actualización para esto!
-"/>
+    <text name="CP_help_page_courseGeneratorBase_text" text=" El generador de cursos de Courseplay es una herramienta sofisticada que puede generar cursos de trabajo de campo personalizados para cada trabajo posible. Tiene muchas configuraciones y puede llevar algún tiempo familiarizarse con él. Si es nuevo en Courseplay, probablemente debería comenzar a jugar con la cantidad de cabeceras primero y luego aventurarse en las configuraciones más avanzadas. Después de cambiar un parámetro, presione Generar para ver qué impacto tiene la configuración. La mejor manera de explorar todas las posibilidades que ofrece el generador es experimentar con él. "/>
+    <text name="CP_help_page_courseGeneratorBaseFunctions_text" text=" Conceptos básicos: Los primeros valores que verá aquí son datos muy básicos. - Ancho de trabajo: Courseplay detecta automáticamente el ancho de trabajo para la mayoría de las herramientas, por lo que no tendrá que preocuparse por esto, pero si la detección automática falla, puede configurarlo manualmente. Esta configuración tiene un impacto en el curso general. - Margen del campo: los valores positivos reducen el tamaño del campo para agregar un margen alrededor del área trabajada en caso de que haya obstáculos cerca del borde del campo. Los valores negativos amplían el área trabajada más allá del límite del campo para cubrir los bordes del campo que no se detectan perfectamente. - Número de cabeceras: la mejor manera de mantener sus vehículos en el campo mientras gira al final de cada hilera es agregar cabeceras. El número de cabeceras multiplicado por el ancho de trabajo debe ser al menos la longitud total de su vehículo más la herramienta adjunta. - Comenzar a trabajar en: como se mencionó en el menú AI extendido, la posición del campo se usa para establecer la posición de inicio o finalización para el curso de trabajo de campo. Desea comenzar a trabajar en la cabecera al cosechar y trabajar hacia el medio del campo. El arado, la siembra y el cultivo deben comenzar en el centro del campo y trabajar hacia la cabecera. "/>
+    <text name="CP_help_page_courseGeneratorHeadland_text" text=" La configuración de cabeceras solo aparecerá cuando haya establecido al menos 1 en Número de cabeceras. Obtiene opciones sobre dónde comenzar, configuración de esquinas, dirección y superposición. Las cabeceras son muy recomendables para evitar que las herramientas salgan del campo al girar. "/>
+    <text name="CP_help_page_courseGeneratorHeadlandFunctions_text" text=" - Afilar las esquinas de las cabeceras: afila las esquinas de las cabeceras que no están redondeadas. Obligará al vehículo a hacer un giro en la cabecera siempre que la curvatura de la cabecera sea menor que el radio de giro del vehículo. - Número de esquinas redondeadas: número de cabeceras, contando desde la más externa, que tendrán esquinas redondeadas. Las esquinas redondeadas se basan en el radio de giro del vehículo, por lo que para estas cabeceras, el vehículo no realizará una maniobra de giro en las esquinas. - Radio de esquina: establece el radio para las esquinas redondeadas. Si sabe que una herramienta de trabajo siguiente tiene un radio mínimo de 10, puede establecer este valor en 10 para el curso. - Dirección de cabeceras: en el sentido de las agujas del reloj o en el sentido contrario a las agujas del reloj. Esto puede ser importante para las cosechadoras de granos y otros tipos de cosechadoras, según el lado en el que se encuentre la tubería o la cinta transportadora. - Superposición de cabeceras: cuánto se superpone un cabecera con el siguiente. Esto es para evitar perder fruta en algunos casos. "/>
+    <text name="CP_help_page_courseGeneratorCenter_text" text=" El generador proporciona varios patrones diferentes para generar el recorrido del centro del campo. El mejor patrón generalmente se determina según el trabajo y los implementos seleccionados. Los patrones se crearon en función de los comentarios y la información de nuestra comunidad. El patrón simple de arriba hacia abajo funciona casi siempre para cualquier herramienta. Otros patrones pueden mejorar la eficiencia, como el uso del patrón Tierras cuando se cosecha con una cosechadora, que mantendrá la tubería fuera de la fruta para una descarga más rápida. Para las picadoras, la pista de carreras puede ser una mejor opción para giros más amplios que faciliten el trabajo del descargador. El espiral es la mejor opción para las cosechadoras remolcadas con un desplazamiento para mantener la herramienta en la fruta y el tractor afuera. "/>
+    <text name="CP_help_page_courseGeneratorCenterFunctions_text" text=" - Centro del campo: existen diferentes modos para determinar cómo debe verse el patrón del centro del campo. El clásico y más utilizado es arriba/abajo. Los modos Espiral, Pista y Tierras tienen sus propias ventajas específicas sobre los demás. Por ejemplo, Tierras tendrán la tubería de la cosechadora apuntando hacia afuera de la fruta la mayor parte del tiempo para facilitar su descarga. - Dirección del centro: para los patrones Epiral y Tierras, puede configurar aquí la dirección, de manera similar a la dirección de la cabecera. - Ancho de fila uniforme: si el centro de un campo tiene un ancho total que no se puede dividir uniformemente sobre el ancho de trabajo de la herramienta, la primera o la última fila serán más angosta. Puede utilizar esta configuración para evitar esto y hacer que cada fila tenga el mismo ancho (que será menor que el ancho de trabajo). - Dirección de la fila: la opción automática generalmente encuentra la mejor dirección, pero a veces el borde más largo encaja mejor. Si no está satisfecho con ninguno de los dos, elija la opción manual y configure la dirección manualmente. - Ángulo de la fila: cuando la dirección de la fila se configura en manual, aparece esta configuración y le indicará al generador la dirección de las filas.  Estas configuraciones aparecen solo para configuraciones específicas que haya realizado anteriormente: - Filas para omitir: aparece cuando el centro del campo está configurado en &quot;arriba/abajo&quot;. Esta es una opción muy útil para acelerar su trabajo, ya que las herramientas no tendrán que retroceder para pasar a la siguiente fila. - Filas por terreno: aparece cuando el centro del campo está configurado en &quot;Tierras&quot;. Esto solo tiene impacto cuando el centro del campo está configurado en Tierras y le indicará al generador cuántas filas debe tener cada terreno. Cuantas más filas, menos terrenos se generarán. - Espiral desde el interior: aparece cuando el centro del campo está configurado en &quot; Espiral&quot;. - Número de círculos: aparece cuando el centro del campo está configurado en &quot;Pista&quot;. "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleUpdown_text" text=" arriba/abajo "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleLands_text" text=" campos "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleSpiral_text" text=" espiral "/>
+    <text name="CP_help_page_courseGeneratorCenterExampleRacetrack_text" text=" pista "/>
+    <text name="CP_help_page_courseGeneratorIsland_text" text=" Courseplay generará cabeceras alrededor de las islas cuando el desvío de islas esté habilitada, por lo que cuando el campo se encuentre por primera vez con una isla, hará al menos un círculo completo alrededor de ella. Puede establecer la cantidad de cabeceras (y, por lo tanto, la cantidad de círculos) alrededor de la isla si necesita más espacio para que los vehículos giren en la isla. Tenga en cuenta que el generador puede decidir generar menos cabeceras si la isla está demasiado cerca del límite del campo "/>
+    <text name="CP_help_page_courseGeneratorIslandFunctions_text" text=" - Desvío de isla: activa o desactiva el desvío de la isla, si se encuentra una isla. ¡Esto no funciona para campos personalizados! - Cabeceras de isla: la cantidad de vueltas alrededor de la isla ahora se puede configurar independientemente de la configuración de la cabecera. - Dirección de la cabecera de isla: en qué dirección conduce el conductor alrededor de la isla, para no tener cambios de dirección extraños. Esto puede ser complicado de configurar, ya que depende del campo y del resto del recorrido. "/>
+    <text name="CP_help_page_courseGeneratorExpert_text" text=" Algunas configuraciones solo son visibles si activas el modo experto en la configuración global del curso. Antes de probar esas configuraciones, debes asegurarte de saber qué hacen las configuraciones básicas. Algunas configuraciones expertas solo funcionan correctamente en determinadas condiciones.  - Herramientas múltiples: esta configuración se utiliza cuando quieres que más de un vehículo trabaje en tu campo. Como esto se vuelve un poco más complicado, hay un tema de ayuda independiente para ello. - Margen del campo: esta configuración te permite mover el borde del campo hacia adentro o hacia afuera del borde original. - Campo estrecho: crea la cabecera solo en dos bordes cortos del campo. En ese caso, no es posible mantener tu vehículo en el campo en los bordes más largos de la cabecera. - Superposición de cabecera: hay un valor predeterminado que siempre se usará. Este valor se puede cambiar con esta configuración. La superposición se realizará dentro del campo y no se superpondrá al borde del campo. - Usar borde de línea base: una característica completamente nueva, que solo funciona en campos específicos. Si tiene un campo con un borde radial largo y coloca el marcador de campo cerca de él, la línea central seguirá ese borde. NOTA IMPORTANTE: Si el campo generado no es perfecto o incluso es malo, el borde seleccionado o el campo no funcionarán con esta función. ¡Tampoco habrá una actualización para esto! "/>
     <text name="CP_help_page_courseGeneratorHeadland_title" text="Generador de Cursos: Cabecera"/>
     <text name="CP_help_page_courseGeneratorCenter_title" text="Generador de Cursos: Centro"/>
     <text name="CP_help_page_courseGeneratorIsland_title" text="Generador de Cursos: Isla"/>
     <text name="CP_help_page_courseGeneratorExpert_title" text="Generador de Cursos: Experto"/>
     <text name="CP_help_page_courseManager_title" text="Administrador de Cursos"/>
-    <text name="CP_help_page_courseManagerBase_text" text="
-El administrador de cursos le permite guardar cursos y le permite cargar el curso guardado más tarde nuevamente.
-Esto es realmente importante cuando desea que varios trabajadores conduzcan el mismo curso para convoy (herramientas múltiples).
-Esta función también le permite recoger la hilera dejada por una cosechadora o una hileradora con un remolque de forraje o una empacadora.
-
-La ubicación para guardar los archivos del curso es: ..\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Mapname.SampleModMap (o para vainilla, por ejemplo, MapUS).
-El administrador del curso funciona de manera diferente a lo que está acostumbrado en FS19.
-Los cursos se guardan en carpetas, que se mostrarán a la izquierda. Esto significa que necesitaría al menos una carpeta para comenzar a guardar los cursos.
-Las carpetas se pueden crear simplemente con el botón en la parte inferior de la pantalla e ingresando un nombre.
-Los cursos solo se guardan localmente por ahora.
-"/>
-    <text name="CP_help_page_courseManagerBaseFunctions_text" text="
-Cuando tenga un curso cargado, puede guardarlo haciendo clic en el botón Guardar curso y luego en la carpeta. Luego aparecerá una ventana emergente donde puede ingresar el nombre de su curso.
-El nombre y la ubicación se pueden cambiar más tarde.
-Para eliminar el curso de su vehículo, haga clic en el botón 'Borrar curso actual'.
-Para cargar un curso, primero debe seleccionar la carpeta, hacer clic en el botón Cargar curso y luego simplemente hacer clic en el curso que desea cargar.
-Al hacer clic en el modo de cambio, se activa el modo de edición del administrador del curso.
-"/>
-    <text name="CP_help_page_courseManagerEdit_text" text="
-Con el modo de edición activo, tiene estas opciones:
-- Mover un curso a otro directorio.
-- Eliminación de cursos o directorios.
-- Renombrar cursos o directorios.
-"/>
-    <text name="CP_help_page_courseManagerEditFunctions_text" text="
-Para mover un curso:
-   1) Haga clic en el botón mover en la parte inferior de la pantalla.
-   2) Haga clic en el curso que desea mover.
-   3) Haga clic en el directorio al que desea mover el curso.
-Para cambiar el nombre, simplemente tiene que hacer clic en el botón de cambio de nombre y luego en el directorio o curso. Luego simplemente escriba el nuevo nombre.
-Para eliminar un curso o directorio, haga clic en el botón Eliminar y luego en la carpeta o el curso que desea eliminar.
-Los directorios deben estar vacíos si desea eliminarlos.
-"/>
+    <text name="CP_help_page_courseManagerBase_text" text=" El administrador de cursos le permite guardar cursos y le permite cargar el curso guardado más tarde nuevamente. Esto es realmente importante cuando desea que varios trabajadores conduzcan el mismo curso para convoy (herramientas múltiples). Esta función también le permite recoger la hilera dejada por una cosechadora o una hileradora con un remolque de forraje o una empacadora.  La ubicación para guardar los archivos del curso es: ..\My Games\FarmingSimulator2025\modSettings\FS25_Courseplay\Courses\Mapname.SampleModMap (o para vainilla, por ejemplo, MapUS). El administrador del curso funciona de manera diferente a lo que está acostumbrado en FS19. Los cursos se guardan en carpetas, que se mostrarán a la izquierda. Esto significa que necesitaría al menos una carpeta para comenzar a guardar los cursos. Las carpetas se pueden crear simplemente con el botón en la parte inferior de la pantalla e ingresando un nombre. Los cursos solo se guardan localmente por ahora. "/>
+    <text name="CP_help_page_courseManagerBaseFunctions_text" text=" Cuando tenga un curso cargado, puede guardarlo haciendo clic en el botón Guardar curso y luego en la carpeta. Luego aparecerá una ventana emergente donde puede ingresar el nombre de su curso. El nombre y la ubicación se pueden cambiar más tarde. Para eliminar el curso de su vehículo, haga clic en el botón 'Borrar curso actual'. Para cargar un curso, primero debe seleccionar la carpeta, hacer clic en el botón Cargar curso y luego simplemente hacer clic en el curso que desea cargar. Al hacer clic en el modo de cambio, se activa el modo de edición del administrador del curso. "/>
+    <text name="CP_help_page_courseManagerEdit_text" text=" Con el modo de edición activo, tiene estas opciones: - Mover un curso a otro directorio. - Eliminación de cursos o directorios. - Renombrar cursos o directorios. "/>
+    <text name="CP_help_page_courseManagerEditFunctions_text" text=" Para mover un curso:    1) Haga clic en el botón mover en la parte inferior de la pantalla.    2) Haga clic en el curso que desea mover.    3) Haga clic en el directorio al que desea mover el curso. Para cambiar el nombre, simplemente tiene que hacer clic en el botón de cambio de nombre y luego en el directorio o curso. Luego simplemente escriba el nuevo nombre. Para eliminar un curso o directorio, haga clic en el botón Eliminar y luego en la carpeta o el curso que desea eliminar. Los directorios deben estar vacíos si desea eliminarlos. "/>
     <text name="CP_help_page_minihud_title" text="Mini HUD"/>
     <text name="CP_help_page_minihud_general_title" text="General"/>
-    <text name="CP_help_page_minihud_general_text" text="
-A: Mantenga presionado el botón izquierdo del mouse sobre el título para arrastrar el HUD a la posición que desee.  En el lado derecho se muestra la versión instalada y la X cerrará el HUD con un clic del mouse.
-B: Haga clic en el icono de Courseplay para acceder a la configuración global.
-C: En esta posición se muestra el nombre de su vehículo.  Al hacer clic en él, accederá al menú de configuración del vehículo..
-D: Estos símbolos son para: (1) eliminar el curso actualmente cargado, (2a) alternar cómo se mostrará el curso, (2b) si no hay ningún curso cargado, se muestra un botón de registro para registrar un curso en el borde del campo, (3) para iniciar o detener el ayudante.
-E: Este ícono de objetivo tiene diferentes opciones dependiendo del modo seleccionado, abre el Menú AI con el trabajo y puede colocar marcadores y configuraciones adicionales para el trabajo.  En el lado izquierdo del ícono, con un trabajo de campo en ejecución, se muestra el tiempo restante del curso.
-F: Haga clic en el texto para alternar los modos disponibles para sus herramientas actuales.
-G: Las configuraciones que se muestran debajo de esta línea dependen del trabajo actual.  Estos se explicarán con las siguientes imágenes.
-"/>
+    <text name="CP_help_page_minihud_general_text" text=" A: Mantenga presionado el botón izquierdo del mouse sobre el título para arrastrar el HUD a la posición que desee.  En el lado derecho se muestra la versión instalada y la X cerrará el HUD con un clic del mouse. B: Haga clic en el icono de Courseplay para acceder a la configuración global. C: En esta posición se muestra el nombre de su vehículo.  Al hacer clic en él, accederá al menú de configuración del vehículo.. D: Estos símbolos son para: (1) eliminar el curso actualmente cargado, (2a) alternar cómo se mostrará el curso, (2b) si no hay ningún curso cargado, se muestra un botón de registro para registrar un curso en el borde del campo, (3) para iniciar o detener el ayudante. E: Este ícono de objetivo tiene diferentes opciones dependiendo del modo seleccionado, abre el Menú AI con el trabajo y puede colocar marcadores y configuraciones adicionales para el trabajo.  En el lado izquierdo del ícono, con un trabajo de campo en ejecución, se muestra el tiempo restante del curso. F: Haga clic en el texto para alternar los modos disponibles para sus herramientas actuales. G: Las configuraciones que se muestran debajo de esta línea dependen del trabajo actual.  Estos se explicarán con las siguientes imágenes. "/>
     <text name="CP_help_page_minihud_fieldwork_title" text="Trabajo de campo"/>
-    <text name="CP_help_page_minihud_fieldwork_text" text="
-A: Haga clic para seleccionar dónde comenzar el trabajo.  Si se carga un recorrido multiherramienta, en el lado derecho puede seleccionar el carril.
-B: Muestra el nombre del curso cargado.  Si acaba de generar un curso, muestra 'curso temporal'.  En el lado derecho verá los puntos de ruta actuales/totales una vez que se inicie el trabajo.
-C: Al hacer clic en el texto se volverá a calcular el ancho de trabajo, o puede configurarlo manualmente a la derecha haciendo clic en +/-, o con la rueda del mouse sobre el número.
-D: Algunas herramientas necesitan un desplazamiento lateral.  Courseplay lo calculará automáticamente al hacer clic en el texto, o puedes cambiarlo manualmente al igual que el ancho de trabajo.
-E: Utilice el símbolo del lado derecho para copiar el curso actual al portapapeles.  El nombre del curso copiado se muestra a la izquierda.  Puede cargar el curso copiado en otro vehículo que aún no tiene.  Para eliminar el curso del portapapeles, haga clic en el símbolo de eliminación.
-"/>
+    <text name="CP_help_page_minihud_fieldwork_text" text=" A: Haga clic para seleccionar dónde comenzar el trabajo.  Si se carga un recorrido multiherramienta, en el lado derecho puede seleccionar el carril. B: Muestra el nombre del curso cargado.  Si acaba de generar un curso, muestra 'curso temporal'.  En el lado derecho verá los puntos de ruta actuales/totales una vez que se inicie el trabajo. C: Al hacer clic en el texto se volverá a calcular el ancho de trabajo, o puede configurarlo manualmente a la derecha haciendo clic en +/-, o con la rueda del mouse sobre el número. D: Algunas herramientas necesitan un desplazamiento lateral.  Courseplay lo calculará automáticamente al hacer clic en el texto, o puedes cambiarlo manualmente al igual que el ancho de trabajo. E: Utilice el símbolo del lado derecho para copiar el curso actual al portapapeles.  El nombre del curso copiado se muestra a la izquierda.  Puede cargar el curso copiado en otro vehículo que aún no tiene.  Para eliminar el curso del portapapeles, haga clic en el símbolo de eliminación. "/>
     <text name="CP_help_page_minihud_combineunload_title" text="Descargador de combinada"/>
-    <text name="CP_help_page_minihud_combineunload_text" text="
-A: Seleccione qué tipo de vehículo debe descargar el trabajador.  Esto resulta útil si trabaja en el mismo campo diferentes tipos, como por ejemplo una cosechadora y un cargador como ROPA Maus.
-B: Establezca el nivel de llenado (40% - 100%) que el trabajador debe conducir hasta el sitio de descarga.  Haga clic en +/- o use la rueda de desplazamiento sobre el número para cambiar.
-C: A veces, la posición del descargador debajo de la tubería no es perfecta.  Esto puede deberse al remolque o a la tubería de la cosechadora, en ocasiones provocado por la pendiente del campo.  Puede corregir manualmente la distancia a la cosechadora aquí.
-D: Igual que arriba, pero aquí puede ajustar la posición del descargador con respecto al tubo hacia adelante o hacia atrás.
-E: De manera similar a copiar un recorrido, aquí puede copiar las posiciones de los marcadores a otro vehículo.
-"/>
+    <text name="CP_help_page_minihud_combineunload_text" text=" A: Seleccione qué tipo de vehículo debe descargar el trabajador.  Esto resulta útil si trabaja en el mismo campo diferentes tipos, como por ejemplo una cosechadora y un cargador como ROPA Maus. B: Establezca el nivel de llenado (40% - 100%) que el trabajador debe conducir hasta el sitio de descarga.  Haga clic en +/- o use la rueda de desplazamiento sobre el número para cambiar. C: A veces, la posición del descargador debajo de la tubería no es perfecta.  Esto puede deberse al remolque o a la tubería de la cosechadora, en ocasiones provocado por la pendiente del campo.  Puede corregir manualmente la distancia a la cosechadora aquí. D: Igual que arriba, pero aquí puede ajustar la posición del descargador con respecto al tubo hacia adelante o hacia atrás. E: De manera similar a copiar un recorrido, aquí puede copiar las posiciones de los marcadores a otro vehículo. "/>
     <text name="CP_help_page_minihud_balecollect_title" text="Recoger/Envolver pacas"/>
-    <text name="CP_help_page_minihud_balecollect_text" text="
-A: Pacas restantes en el campo.
-B: Tipo de Pacas a recoger/envolver.
-C: Desplazamiento entre la línea central del tractor y la línea central del brazo del cargador.  Es posible que necesite ajustar esto para tractores más grandes (por ejemplo, con neumáticos más anchos).
-"/>
+    <text name="CP_help_page_minihud_balecollect_text" text=" A: Pacas restantes en el campo. B: Tipo de Pacas a recoger/envolver. C: Desplazamiento entre la línea central del tractor y la línea central del brazo del cargador.  Es posible que necesite ajustar esto para tractores más grandes (por ejemplo, con neumáticos más anchos). "/>
     <text name="CP_help_page_minihud_siloloader_title" text="Cargador de silos"/>
-    <text name="CP_help_page_minihud_siloloader_text" text="
-A: Tamaño restante del montón en litros.
-B: Ancho de trabajo, igual que en el trabajo de campo.
-C: Courseplay necesita que la altura exacta del cucharón sobre el suelo esté configurada correctamente.  Dado que esta altura puede ser diferente para cada herramienta, puede verificarla y ajustarla con esta configuración.
-D: Al igual que con el descargador, puedes copiar las posiciones de los marcadores a otro vehículo.
-"/>
+    <text name="CP_help_page_minihud_siloloader_text" text=" A: Tamaño restante del montón en litros. B: Ancho de trabajo, igual que en el trabajo de campo. C: Courseplay necesita que la altura exacta del cucharón sobre el suelo esté configurada correctamente.  Dado que esta altura puede ser diferente para cada herramienta, puede verificarla y ajustarla con esta configuración. D: Al igual que con el descargador, puedes copiar las posiciones de los marcadores a otro vehículo. "/>
     <text name="CP_help_page_minihud_siloworker_title" text="Trabajador de silo"/>
-    <text name="CP_help_page_minihud_siloworker_text" text="
-A: Al igual que con el cargador de silo, la altura del nivelador es fundamental.  Puedes ajustarlo aquí.
-B: Muestra el progreso de la compactación.  Al hacer clic en él, se alterna la opción para detener el controlador cuando se alcanza la compactación completa.
-C: Puede cambiar el ancho de trabajo cuando sea necesario aquí.
-D: Esta configuración le indica al trabajador que espere en el silo o en una posición de estacionamiento seleccionada cuando un descargador se acerca al silo.
-"/>
+    <text name="CP_help_page_minihud_siloworker_text" text=" A: Al igual que con el cargador de silo, la altura del nivelador es fundamental.  Puedes ajustarlo aquí. B: Muestra el progreso de la compactación.  Al hacer clic en él, se alterna la opción para detener el controlador cuando se alcanza la compactación completa. C: Puede cambiar el ancho de trabajo cuando sea necesario aquí. D: Esta configuración le indica al trabajador que espere en el silo o en una posición de estacionamiento seleccionada cuando un descargador se acerca al silo. "/>
     <text name="CP_help_page_customField_title" text="Campos Personalizados"/>
-    <text name="CP_help_page_customFieldRecord_text" text="
-Existen dos maneras de crear un campo personalizado.
-Primera: Usar la función de grabación del HUD.
-- Inicie la grabación y grabe el borde de su campo.
-- Una vez hecho esto, presione el botón nuevamente y se le preguntará si desea guardarlo.
-¡El inicio y el final no deben superponerse!
-"/>
-    <text name="CP_help_page_customFieldDone_text" text="
-Los bordes de los campos personalizados se mostrarán en el menú de IA.
-Al hacer clic en el nombre, tendrá la opción de eliminarlo, cambiarle el nombre o editarlo con el editor.
-"/>
-    <text name="CP_help_page_customFieldDraw_text" text="
-La segunda opción es dibujar el campo personalizado en el mapa del menú de CP AI.
-Para comenzar a dibujar:
-- Pulsa el botón en la esquina inferior izquierda o presiona la tecla correspondiente.
-- Después, aparecerá un texto en la parte superior de tu pantalla.
-- Comienza haciendo clic con el botón derecho del ratón para establecer la posición inicial.
-- Manteniendo presionada la tecla Shift, la línea se trazará recta en ángulos de 90°.
-- Los siguientes clics crearán líneas conectadas al clic anterior.
-Una vez que dibujes una segunda línea, el recorrido se cerrará automáticamente. Aún podrás dibujar más líneas para definir el campo con mayor precisión.
-No es necesario dibujar la última línea hasta el punto de inicio, ya que se generará automáticamente en línea recta hacia el comienzo.
-"/>
+    <text name="CP_help_page_customFieldRecord_text" text=" Existen dos maneras de crear un campo personalizado. Primera: Usar la función de grabación del HUD. - Inicie la grabación y grabe el borde de su campo. - Una vez hecho esto, presione el botón nuevamente y se le preguntará si desea guardarlo. ¡El inicio y el final no deben superponerse! "/>
+    <text name="CP_help_page_customFieldDone_text" text=" Los bordes de los campos personalizados se mostrarán en el menú de IA. Al hacer clic en el nombre, tendrá la opción de eliminarlo, cambiarle el nombre o editarlo con el editor. "/>
+    <text name="CP_help_page_customFieldDraw_text" text=" La segunda opción es dibujar el campo personalizado en el mapa del menú de CP AI. Para comenzar a dibujar: - Pulsa el botón en la esquina inferior izquierda o presiona la tecla correspondiente. - Después, aparecerá un texto en la parte superior de tu pantalla. - Comienza haciendo clic con el botón derecho del ratón para establecer la posición inicial. - Manteniendo presionada la tecla Shift, la línea se trazará recta en ángulos de 90°. - Los siguientes clics crearán líneas conectadas al clic anterior. Una vez que dibujes una segunda línea, el recorrido se cerrará automáticamente. Aún podrás dibujar más líneas para definir el campo con mayor precisión. No es necesario dibujar la última línea hasta el punto de inicio, ya que se generará automáticamente en línea recta hacia el comienzo. "/>
     <text name="CP_help_page_multiConvoy_title" text="Multiherramientas y Convoy"/>
-    <text name="CP_help_page_multitoolBasic_text" text="
-Es posible tener hasta 5 vehículos trabajando juntos en el mismo campo en un grupo (también llamado curso de herramientas múltiples).
-Puede cambiar la posición (carril) del vehículo en el grupo en el HUD (izquierda-centro-derecha).
-"/>
-    <text name="CP_help_page_multitoolFunction_text" text="
-Una vez que se carga un recorrido de múltiples herramientas, deberá seleccionar la posición (carril) para el conductor.
-Esos carriles siempre tienen el mismo nombre:
-izquierda(2), izquierda(1), centro, derecha(1), derecha(2).
-2 vehículos tienen izquierda(1) y derecha(1), 4 tienen izquierda(2) y derecha(2) también.
-Con 3 o 5 vehículos, también hay una opción central.
-Al seleccionar un carril diferente, también se actualiza la pantalla del recorrido para mostrar el recorrido real de ese vehículo.
-"/>
-    <text name="CP_help_page_convoyBasic_text" text="
-El convoy solo funciona si los vehículos tienen cargado el mismo curso multiherramienta con el mismo nombre.
-Mantendrán automáticamente una pequeña distancia con el vehículo que les precede.
-Además, la función de convoy también se aplica cuando, por ejemplo, una empacadora conduce detrás de una cosechadora en el mismo curso.
-"/>
-    <text name="CP_help_page_convoyFunction_text" text="
-La configuración de la distancia del convoy del vehículo cambia la distancia entre los vehículos.
-La distancia de todos los vehículos con el mismo nombre de trayecto se establecerá automáticamente en el valor más alto de todos los vehículos del convoy.
-"/>
+    <text name="CP_help_page_multitoolBasic_text" text=" Es posible tener hasta 5 vehículos trabajando juntos en el mismo campo en un grupo (también llamado curso de herramientas múltiples). Puede cambiar la posición (carril) del vehículo en el grupo en el HUD (izquierda-centro-derecha). "/>
+    <text name="CP_help_page_multitoolFunction_text" text=" Una vez que se carga un recorrido de múltiples herramientas, deberá seleccionar la posición (carril) para el conductor. Esos carriles siempre tienen el mismo nombre: izquierda(2), izquierda(1), centro, derecha(1), derecha(2). 2 vehículos tienen izquierda(1) y derecha(1), 4 tienen izquierda(2) y derecha(2) también. Con 3 o 5 vehículos, también hay una opción central. Al seleccionar un carril diferente, también se actualiza la pantalla del recorrido para mostrar el recorrido real de ese vehículo. "/>
+    <text name="CP_help_page_convoyBasic_text" text=" El convoy solo funciona si los vehículos tienen cargado el mismo curso multiherramienta con el mismo nombre. Mantendrán automáticamente una pequeña distancia con el vehículo que les precede. Además, la función de convoy también se aplica cuando, por ejemplo, una empacadora conduce detrás de una cosechadora en el mismo curso. "/>
+    <text name="CP_help_page_convoyFunction_text" text=" La configuración de la distancia del convoy del vehículo cambia la distancia entre los vehículos. La distancia de todos los vehículos con el mismo nombre de trayecto se establecerá automáticamente en el valor más alto de todos los vehículos del convoy. "/>
     <text name="CP_help_page_wrapCollect_title" text="Encintado y Recogida de Pacas"/>
-    <text name="CP_help_page_wrapCollectBasic_text" text="
-El encintado y la recolección de pacas se pueden realizar de dos formas diferentes.
-La primera es cargar el mismo recorrido que utilizó para su empacadora y dejar que la encintadora o el recolector ejecuten ese recorrido.
-Sin embargo, esto puede ser complicado, ya que a algunas pacas les encanta rodar o salirse del camino.
-En este punto, nuestro tipo de trabajo de encintar y recolectar puede ayudar, ya que no necesita un recorrido.
-Con el ícono de objetivo en el HUD, debe seleccionar el campo donde desea recolectar o encintar las pacas. Después de eso, puede iniciar el conductor cerca del campo.
-También puede usar el mapa de IA para enviarlo a un campo para que comience el trabajo.
-El contador en el HUD muestra las pacas restantes en el campo desde el último escaneo. CP solo escaneará el campo en busca de pacas cuando realmente sea necesario por razones de rendimiento.
-"/>
-    <text name="CP_help_page_wrapBasic_text" text="
-Encintar pacas es muy simple. Cargue un curso de su empacadora y comience como cualquier otro trabajo de trabajo de campo, o sin un curso,
-Comience con Encintar/Recolectar pacas desde el HUD o el menú AI.
-"/>
-    <text name="CP_help_page_wrapFunction_text" text="
-Cuando se utiliza un curso, el ayudante conduce con un desplazamiento preestablecido para que la recogida de las envolturas esté en el medio del curso.
-Sin un curso, Courseplay escanea el campo en busca de pacas sin encintar y usa el buscador de caminos para encontrar una manera de
-la mejor paca más cercana para encintar.
-El retroceso automático si hay una paca delante del vehículo o si estamos demasiado cerca del borde del campo debería evitar accidentes.
-"/>
-    <text name="CP_help_page_collectBasic_text" text="
-La recolección de pacas funciona de la misma manera, con o sin curso.
-Cuando el colector esté lleno, detendrá el trabajo y le indicará al usuario que debe descargarlo. Si tienes AutoDrive
-instalado, puede usarlo para ejecutar y descargar el recolector de pacas automáticamente.
-"/>
+    <text name="CP_help_page_wrapCollectBasic_text" text=" El encintado y la recolección de pacas se pueden realizar de dos formas diferentes. La primera es cargar el mismo recorrido que utilizó para su empacadora y dejar que la encintadora o el recolector ejecuten ese recorrido. Sin embargo, esto puede ser complicado, ya que a algunas pacas les encanta rodar o salirse del camino. En este punto, nuestro tipo de trabajo de encintar y recolectar puede ayudar, ya que no necesita un recorrido. Con el ícono de objetivo en el HUD, debe seleccionar el campo donde desea recolectar o encintar las pacas. Después de eso, puede iniciar el conductor cerca del campo. También puede usar el mapa de IA para enviarlo a un campo para que comience el trabajo. El contador en el HUD muestra las pacas restantes en el campo desde el último escaneo. CP solo escaneará el campo en busca de pacas cuando realmente sea necesario por razones de rendimiento. "/>
+    <text name="CP_help_page_wrapBasic_text" text=" Encintar pacas es muy simple. Cargue un curso de su empacadora y comience como cualquier otro trabajo de trabajo de campo, o sin un curso, Comience con Encintar/Recolectar pacas desde el HUD o el menú AI. "/>
+    <text name="CP_help_page_wrapFunction_text" text=" Cuando se utiliza un curso, el ayudante conduce con un desplazamiento preestablecido para que la recogida de las envolturas esté en el medio del curso. Sin un curso, Courseplay escanea el campo en busca de pacas sin encintar y usa el buscador de caminos para encontrar una manera de la mejor paca más cercana para encintar. El retroceso automático si hay una paca delante del vehículo o si estamos demasiado cerca del borde del campo debería evitar accidentes. "/>
+    <text name="CP_help_page_collectBasic_text" text=" La recolección de pacas funciona de la misma manera, con o sin curso. Cuando el colector esté lleno, detendrá el trabajo y le indicará al usuario que debe descargarlo. Si tienes AutoDrive instalado, puede usarlo para ejecutar y descargar el recolector de pacas automáticamente. "/>
     <text name="CP_help_page_symetricLaneChange_title" text="Cambio a carril simétrico"/>
-    <text name="CP_help_page_symetricLaneChangeBasic_text" text="
-El cambio de carril simétrico se utiliza en cursos multiherramienta y le dice al conductor en qué carril debe conducir después del giro.
-Esto es un poco difícil de entender, así que echemos un vistazo a dos ejemplos:
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text="
-Cuando el cambio de carril simétrico está desactivado, el vehículo permanece en su carril de compensación.
-Eso significa que siempre conducirá a la izquierda o a la derecha del curso.
-Esto asegura que los ayudantes no conduzcan uno al lado del otro.
-No habrá riesgo de conflicto con otro conductor.
-"/>
-    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text="
-Si el cambio de carril está activo, por ejemplo para dos vehículos, el vehículo A a la izquierda y el vehículo B a la derecha, después de cada giro se cambian de carril.
-Eso significa que A está a la derecha y B a la izquierda.
-La ventaja es que todos los vehículos tienen el mismo ancho de giro y, por lo tanto, la misma distancia para conducir.
-Para las cosechadoras, esta configuración es importante, ya que garantiza que la tubería se mantenga fuera de la fruta y no llegue a otro carril.
-La desventaja es que los vehículos tienen la posibilidad de chocar entre sí cuando se dirigen uno hacia el otro en carriles cercanos.
-
-Si observa el orden de los carriles, de izquierda a derecha, quedará claro:
-Sin cambio simétrico: izquierda, derecha, izquierda, derecha; es casi como saltarse un carril.
-Con cambio simétrico: izquierda, derecha, derecha, izquierda; de izquierda a derecha, un carril después del otro.
-En el ejemplo con la cosechadora, significa que ninguna cosechadora tendrá fruta a la izquierda y a la derecha de su carril.
-"/>
+    <text name="CP_help_page_symetricLaneChangeBasic_text" text=" El cambio de carril simétrico se utiliza en cursos multiherramienta y le dice al conductor en qué carril debe conducir después del giro. Esto es un poco difícil de entender, así que echemos un vistazo a dos ejemplos: "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOff_text" text=" Cuando el cambio de carril simétrico está desactivado, el vehículo permanece en su carril de compensación. Eso significa que siempre conducirá a la izquierda o a la derecha del curso. Esto asegura que los ayudantes no conduzcan uno al lado del otro. No habrá riesgo de conflicto con otro conductor. "/>
+    <text name="CP_help_page_symetricLaneChangeExampleOn_text" text=" Si el cambio de carril está activo, por ejemplo para dos vehículos, el vehículo A a la izquierda y el vehículo B a la derecha, después de cada giro se cambian de carril. Eso significa que A está a la derecha y B a la izquierda. La ventaja es que todos los vehículos tienen el mismo ancho de giro y, por lo tanto, la misma distancia para conducir. Para las cosechadoras, esta configuración es importante, ya que garantiza que la tubería se mantenga fuera de la fruta y no llegue a otro carril. La desventaja es que los vehículos tienen la posibilidad de chocar entre sí cuando se dirigen uno hacia el otro en carriles cercanos.  Si observa el orden de los carriles, de izquierda a derecha, quedará claro: Sin cambio simétrico: izquierda, derecha, izquierda, derecha; es casi como saltarse un carril. Con cambio simétrico: izquierda, derecha, derecha, izquierda; de izquierda a derecha, un carril después del otro. En el ejemplo con la cosechadora, significa que ninguna cosechadora tendrá fruta a la izquierda y a la derecha de su carril. "/>
     <text name="CP_help_page_infoPanel_title" text="Panel de Información"/>
-    <text name="CP_help_page_infoPanelBasic_text" text="
-Este es nuestro Panel de información, se puede mover con el cursor del mouse, al igual que nuestro Mini HUD.
-Además del nombre y la versión de nuestro Mod, también muestra información de estado sobre los controladores de cp.
-Mientras se desplaza el mensaje de estado, se mostrará el nombre del vehículo.
-Al hacer clic en él, puede saltar directamente al vehículo.
-"/>
-    <text name="CP_help_page_infoPanelMsg_text" text="
-Los mensajes de estado son:
-- El ayudante está atascado
-- Bloqueado por un objeto
-- Debe repostarse
-- Necesita repostarse
-- Necesita repararse
-- Necesita rellenarse
-- Necesita descargarse
-- Trabajo terminado
-- Conduciendo hacia la cosechadora
-- Conduciendo hacia el remolque
-- Falta de dinero
-- Esperando a que deje de llover
-- Esperando a que desaparezca la nieve
-- Esperando al descargador
-- Abandonó el recorrido, se detuvo
-- Tipo de paca incorrecto
-- No se encontró ningún camino
-- No es posible volcar al suelo
-- Cortadora no compatible
-- Accesorio de cortadora desactivado
-- Temporada incorrecta para la fruta
-- Fruta incorrecta para la misión seleccionada
-- Los palés están llenos
-- No hay palés
-"/>
+    <text name="CP_help_page_infoPanelBasic_text" text=" Este es nuestro Panel de información, se puede mover con el cursor del mouse, al igual que nuestro Mini HUD. Además del nombre y la versión de nuestro Mod, también muestra información de estado sobre los controladores de cp. Mientras se desplaza el mensaje de estado, se mostrará el nombre del vehículo. Al hacer clic en él, puede saltar directamente al vehículo. "/>
+    <text name="CP_help_page_infoPanelMsg_text" text=" Los mensajes de estado son: - El ayudante está atascado - Bloqueado por un objeto - Debe repostarse - Necesita repostarse - Necesita repararse - Necesita rellenarse - Necesita descargarse - Trabajo terminado - Conduciendo hacia la cosechadora - Conduciendo hacia el remolque - Falta de dinero - Esperando a que deje de llover - Esperando a que desaparezca la nieve - Esperando al descargador - Abandonó el recorrido, se detuvo - Tipo de paca incorrecto - No se encontró ningún camino - No es posible volcar al suelo - Cortadora no compatible - Accesorio de cortadora desactivado - Temporada incorrecta para la fruta - Fruta incorrecta para la misión seleccionada - Los palés están llenos - No hay palés "/>
     <text name="CP_help_page_vineWork_title" text="Trabajo en Vides"/>
-    <text name="CP_help_page_vineWorkConditions_text" text="
-Trabajar en vides es un poco más complejo que trabajar en un campo normal.
-Para obtener el mejor resultado, las enredaderas deben estar una al lado de la otra dentro de la cuadrícula predeterminada.
-El final y el comienzo de cada vid también deben tener aproximadamente la misma longitud.
-Si las vides están en un campo existente, puede abrir el generador de forma directa como de costumbre.
-Si no están en un campo, debe ir al menú AI y colocar el marcador de campo en las vides.
-"/>
-    <text name="CP_help_page_vineWorkGenerator_text" text="
-El generador para vides tiene menos opciones.
-Dependiendo de la herramienta, debe elegir trabajar en las vides o al lado de las vides.
-P.ej. el cosechador predeterminado necesita conducir y trabajar en la vid.
-      La prepodadora debe conducir a la izquierda de las vides, pero trabaja en la vid, por lo que debe optar por trabajar en la vid, pero conducir con una compensación.
-      Los rociadores deben conducir al lado de las vides y deben saltarse una fila, ya que rocía hacia la izquierda y hacia la derecha.
-"/>
-    <text name="CP_help_page_vineWorkHarvester_text" text="
-Se debe generar un curso de vid sobre las vides, ya que se llegó a conducir y trabajar en las vides.
-"/>
-    <text name="CP_help_page_vineWorkPruner_text" text="
-La prepodadora trabaja en las vides, por lo que el curso debe generarse en las vides.
-Las herramientas vienen con una compensación para el tractor, por lo que el tractor conduce entre las vides.
-"/>
-    <text name="CP_help_page_vineWorkSprayer_text" text="
-El rociador funciona junto a las vides, por lo que debe conducir hacia la izquierda o hacia la derecha de las vides.
-Dado que el rociador puede trabajar en las vides izquierda y derecha al mismo tiempo, podemos saltarnos una fila.
-"/>
+    <text name="CP_help_page_vineWorkConditions_text" text=" Trabajar en vides es un poco más complejo que trabajar en un campo normal. Para obtener el mejor resultado, las enredaderas deben estar una al lado de la otra dentro de la cuadrícula predeterminada. El final y el comienzo de cada vid también deben tener aproximadamente la misma longitud. Si las vides están en un campo existente, puede abrir el generador de forma directa como de costumbre. Si no están en un campo, debe ir al menú AI y colocar el marcador de campo en las vides. "/>
+    <text name="CP_help_page_vineWorkGenerator_text" text=" El generador para vides tiene menos opciones. Dependiendo de la herramienta, debe elegir trabajar en las vides o al lado de las vides. P.ej. el cosechador predeterminado necesita conducir y trabajar en la vid.       La prepodadora debe conducir a la izquierda de las vides, pero trabaja en la vid, por lo que debe optar por trabajar en la vid, pero conducir con una compensación.       Los rociadores deben conducir al lado de las vides y deben saltarse una fila, ya que rocía hacia la izquierda y hacia la derecha. "/>
+    <text name="CP_help_page_vineWorkHarvester_text" text=" Se debe generar un curso de vid sobre las vides, ya que se llegó a conducir y trabajar en las vides. "/>
+    <text name="CP_help_page_vineWorkPruner_text" text=" La prepodadora trabaja en las vides, por lo que el curso debe generarse en las vides. Las herramientas vienen con una compensación para el tractor, por lo que el tractor conduce entre las vides. "/>
+    <text name="CP_help_page_vineWorkSprayer_text" text=" El rociador funciona junto a las vides, por lo que debe conducir hacia la izquierda o hacia la derecha de las vides. Dado que el rociador puede trabajar en las vides izquierda y derecha al mismo tiempo, podemos saltarnos una fila. "/>
     <text name="CP_help_page_editor_title" text="Editor de Cursos"/>
-    <text name="CP_help_page_editorGeneral_text" text="
-El Editor de Cursos puede ser usado para editar Cursos y Campos Personalizados.
-Los Cursos cargados serán guardados/sobreescritos automáticamente, al cerrar el Editor.
-
-1) La edición de un campo personalizado se puede hacer con un campo seleccionado en la página del menú IA.
-2) La edición de un Curso se puede hacer en el Administrador de Cursos. 
-   Allí puede editar un curso guardado, pero asegúrese de borrar el curso cargado actualmente del vehículo.
-
-La edición del Curso solo debe hacerse cuando el Generador de Cursos no puede generar un Curso lo suficientemente bueno.
-Una edición incorrecta podría causar problemas para el Conductor CP, ya que los Puntos de Ruta tienen atributos ocultos.
-"/>
-    <text name="CP_help_page_editorBasic_text" text="
-En la categoría básica se encuentran:
-1) El pincel de movimiento mueve un Punto de Ruta floante a la posición del pincel.
-2) El pincel de inserción puede insertar Puntos de Ruta delante o detrás de un Punto de Ruta seleccionado.
-
-La eliminación de Puntos de Ruta se puede hacer con el botón rojo de eliminación.
-"/>
-    <text name="CP_help_page_editorAdvanced_text" text="
-En la categoría avanzada se encuentran:
-1) Un pincel para establecer el atributo de giro de un punto de referencia (solo con un curso y no con un campo personalizado).
-Al hacer clic varias veces en el punto de referencia, se alternará entre &quot;normal&quot; (naranja), &quot;inicio del giro&quot; (verde) y &quot;fin del giro&quot; (rojo).
-
-2) Un pincel para mover varios puntos de referencia entre los puntos de referencia seleccionados.
-Para ello, marque 2 puntos de referencia con el botón izquierdo del ratón y, a continuación, manteniendo pulsado el botón izquierdo del ratón, podrá mover todos los puntos de referencia entre ellos, incluidos los marcados.
-Para desmarcar los puntos de referencia, haga clic con el botón derecho del ratón.
-
-3) Un pincel para insertar una curva de puntos de referencia entre dos puntos de referencia seleccionados.
-Al igual que para mover más puntos de referencia, marque 2 puntos de referencia, mantenga pulsado el botón izquierdo del ratón y mueva el ratón.
-Atención: En cuanto suelte el botón del ratón, se establecerán los puntos de referencia. ¡Esto no se puede deshacer! (por supuesto, puedes eliminar esos puntos de referencia).
-"/>
+    <text name="CP_help_page_editorGeneral_text" text=" El Editor de Cursos puede ser usado para editar Cursos y Campos Personalizados. Los Cursos cargados serán guardados/sobreescritos automáticamente, al cerrar el Editor.  1) La edición de un campo personalizado se puede hacer con un campo seleccionado en la página del menú IA. 2) La edición de un Curso se puede hacer en el Administrador de Cursos.     Allí puede editar un curso guardado, pero asegúrese de borrar el curso cargado actualmente del vehículo.  La edición del Curso solo debe hacerse cuando el Generador de Cursos no puede generar un Curso lo suficientemente bueno. Una edición incorrecta podría causar problemas para el Conductor CP, ya que los Puntos de Ruta tienen atributos ocultos. "/>
+    <text name="CP_help_page_editorBasic_text" text=" En la categoría básica se encuentran: 1) El pincel de movimiento mueve un Punto de Ruta floante a la posición del pincel. 2) El pincel de inserción puede insertar Puntos de Ruta delante o detrás de un Punto de Ruta seleccionado.  La eliminación de Puntos de Ruta se puede hacer con el botón rojo de eliminación. "/>
+    <text name="CP_help_page_editorAdvanced_text" text=" En la categoría avanzada se encuentran: 1) Un pincel para establecer el atributo de giro de un punto de referencia (solo con un curso y no con un campo personalizado). Al hacer clic varias veces en el punto de referencia, se alternará entre &quot;normal&quot; (naranja), &quot;inicio del giro&quot; (verde) y &quot;fin del giro&quot; (rojo).  2) Un pincel para mover varios puntos de referencia entre los puntos de referencia seleccionados. Para ello, marque 2 puntos de referencia con el botón izquierdo del ratón y, a continuación, manteniendo pulsado el botón izquierdo del ratón, podrá mover todos los puntos de referencia entre ellos, incluidos los marcados. Para desmarcar los puntos de referencia, haga clic con el botón derecho del ratón.  3) Un pincel para insertar una curva de puntos de referencia entre dos puntos de referencia seleccionados. Al igual que para mover más puntos de referencia, marque 2 puntos de referencia, mantenga pulsado el botón izquierdo del ratón y mueva el ratón. Atención: En cuanto suelte el botón del ratón, se establecerán los puntos de referencia. ¡Esto no se puede deshacer! (por supuesto, puedes eliminar esos puntos de referencia). "/>
     <text name="CP_help_page_unloader_title" text="Descargador de Cosechadoras"/>
-    <text name="CP_help_page_unloaderGeneral_text" text="
-El modo de descarga de Courseplay funciona con Cosechadoras, Combinadas y Cosechadoras remolcadas conducidas por Courseplay.
-Esto no funciona con Cosechadoras de Forraje.
-Puedes usar un remolque normal o un vagón con sinfín para descargar una cosechadora.
-Para vaciar los remolques, puede usar el Ayudante de Giants o AutoDrive.
-Arrancar el descargador requiere algunas cosas:
-- Debe tener un solo remolque o vagón con sinfín adjunto. No se admiten varios remolques.
-- Use el icono de destino en el HUD para seleccionar el campo que se está cosechando. El descargador descargará
-todas las Cosechadoras conducidas por Courseplay que estén trabajando en ese campo.
-- Debe estar en el campo o dentro de los 20 metros del borde fuera del campo para iniciar el descargador.
-
-Los descargadores solo tienen unas pocas configuraciones que puedes modificar:
-- Puedes establecer el nivel de llenado en el que el descargador se considerará lleno. Este
-es evitar que una cosechadora llame a un descargador con un remolque casi lleno.
-- Puede usar las compensaciones en el HUD para ajustar la posición del descargador debajo del tubo de la cosechadora.
-
-"/>
+    <text name="CP_help_page_unloaderGeneral_text" text=" El modo de descarga de Courseplay funciona con Cosechadoras, Combinadas y Cosechadoras remolcadas conducidas por Courseplay. Esto no funciona con Cosechadoras de Forraje. Puedes usar un remolque normal o un vagón con sinfín para descargar una cosechadora. Para vaciar los remolques, puede usar el Ayudante de Giants o AutoDrive. Arrancar el descargador requiere algunas cosas: - Debe tener un solo remolque o vagón con sinfín adjunto. No se admiten varios remolques. - Use el icono de destino en el HUD para seleccionar el campo que se está cosechando. El descargador descargará todas las Cosechadoras conducidas por Courseplay que estén trabajando en ese campo. - Debe estar en el campo o dentro de los 20 metros del borde fuera del campo para iniciar el descargador.  Los descargadores solo tienen unas pocas configuraciones que puedes modificar: - Puedes establecer el nivel de llenado en el que el descargador se considerará lleno. Este es evitar que una cosechadora llame a un descargador con un remolque casi lleno. - Puede usar las compensaciones en el HUD para ajustar la posición del descargador debajo del tubo de la cosechadora.  "/>
     <text name="CP_help_page_unloaderTrailer_title" text="Uso de remolques"/>
-    <text name="CP_help_page_unloaderTrailer_text" text="
-Si utiliza un remolque para descargar, hay dos formas de transportar su cosecha a un silo o a un punto de venta: El Ayudante de Gigants
-o AutoDrive.
-Puede usar el menú AI y crear un trabajo, luego activando la función del Ayudante de Giants y descargando el objetivo en él
-al final de la lista, o mediante la activación del icono de la rueda en el HUD.
-En este último caso, debe elegir la estación de descarga después de que el ícono de la rueda se vuelva azul.
-
-Vaciar un remolque con AutoDrive funciona igual que usar un vagón de carga, consulte los tutoriales de AutoDrive en Internet.
-"/>
+    <text name="CP_help_page_unloaderTrailer_text" text=" Si utiliza un remolque para descargar, hay dos formas de transportar su cosecha a un silo o a un punto de venta: El Ayudante de Gigants o AutoDrive. Puede usar el menú AI y crear un trabajo, luego activando la función del Ayudante de Giants y descargando el objetivo en él al final de la lista, o mediante la activación del icono de la rueda en el HUD. En este último caso, debe elegir la estación de descarga después de que el ícono de la rueda se vuelva azul.  Vaciar un remolque con AutoDrive funciona igual que usar un vagón de carga, consulte los tutoriales de AutoDrive en Internet. "/>
     <text name="CP_help_page_unloaderAuger_title" text="Uso de remolques con sinfín"/>
-    <text name="CP_help_page_unloaderAuger_text" text="
-Los remolques con sinfín son muy fáciles de usar.
-Al igual que con los remolques, utilice el icono de objetivo para elegir el campo donde desea descargar una Combinada o Cosechadora.
-Para iniciar el Descargador,  colóquelo nuevamente en el campo o dentro de los 20 metros del borde fuera del campo.
-Si el vagón con sinfín está lleno, automáticamente buscará un remolque en el campo o cerca de él para sobrecargarlo.
-En caso de que el tráiler esté lleno y el vagón del sinfín aún no esté vacío, buscará otro remolque para descargarlo.
-Si no hay un remolque disponible, continuará descargando la cosechadora.
-"/>
+    <text name="CP_help_page_unloaderAuger_text" text=" Los remolques con sinfín son muy fáciles de usar. Al igual que con los remolques, utilice el icono de objetivo para elegir el campo donde desea descargar una Combinada o Cosechadora. Para iniciar el Descargador,  colóquelo nuevamente en el campo o dentro de los 20 metros del borde fuera del campo. Si el vagón con sinfín está lleno, automáticamente buscará un remolque en el campo o cerca de él para sobrecargarlo. En caso de que el tráiler esté lleno y el vagón del sinfín aún no esté vacío, buscará otro remolque para descargarlo. Si no hay un remolque disponible, continuará descargando la cosechadora. "/>
     <text name="CP_help_page_unloaderFieldUnload_title" text="Descargar en el campo."/>
-    <text name="CP_help_page_unloaderFieldUnload_text" text="
-La posición de descarga se puede seleccionar con el marcador de descarga.
-La posición debe estar en el mismo campo o cerca del borde del campo.
-Si el marcador apunta a un montón ya existente,
-entonces este montón se usa para descargar.
-La dirección del marcador se utiliza para la dirección de descarga.
-Además, para los remolques, se debe seleccionar un lado de descarga.
-"/>
+    <text name="CP_help_page_unloaderFieldUnload_text" text=" La posición de descarga se puede seleccionar con el marcador de descarga. La posición debe estar en el mismo campo o cerca del borde del campo. Si el marcador apunta a un montón ya existente, entonces este montón se usa para descargar. La dirección del marcador se utiliza para la dirección de descarga. Además, para los remolques, se debe seleccionar un lado de descarga. "/>
     <text name="CP_help_page_bunker_title" text="Trabajador de Silos Búnker"/>
-    <text name="CP_help_page_bunkerGeneral_text" text="
-Courseplay puede compactar o distribuir material picado en un silo tipo búnker o empujarlo en un silo de cuña.
-La compactación es posible sin ninguna herramienta especial, con rodillo, peso, o solo el vehículo.
-Para la distribución, hay herramientas especiales. (por ejemplo, el Fliegel DUO).
-Para los silos de cuña, se usa un escudo para empujar la paja hacia la parte posterior del silo.
-"/>
-    <text name="CP_help_page_bunkerBasic_text" text="
-Si el vehículo tiene instalado un distribuidor o escudo, el modo Silo será preseleccionado. Con solo un peso o un rodillo 
-adjunto se alterna entre el punto de inicio hasta que aparece el modo.
-Además del ancho de trabajo, también puede seleccionar la dirección en la que el conductor debe entrar en el silo. 
-Con un escudo adjunto, la dirección se selecciona automáticamente.
-Utilice el icono de destino en el HUD para seleccionar el silo en el mapa AI. Se mostrará con líneas azules y se iluminará 
-en blanco si está seleccionado.
-La posición de estacionamiento se establece con el marcador(posición de estacionamiento) que también se puede usar 
-para conducir allí con el Ayudante de Gigants antes de comenzar el trabajo real.
-"/>
+    <text name="CP_help_page_bunkerGeneral_text" text=" Courseplay puede compactar o distribuir material picado en un silo tipo búnker o empujarlo en un silo de cuña. La compactación es posible sin ninguna herramienta especial, con rodillo, peso, o solo el vehículo. Para la distribución, hay herramientas especiales. (por ejemplo, el Fliegel DUO). Para los silos de cuña, se usa un escudo para empujar la paja hacia la parte posterior del silo. "/>
+    <text name="CP_help_page_bunkerBasic_text" text=" Si el vehículo tiene instalado un distribuidor o escudo, el modo Silo será preseleccionado. Con solo un peso o un rodillo  adjunto se alterna entre el punto de inicio hasta que aparece el modo. Además del ancho de trabajo, también puede seleccionar la dirección en la que el conductor debe entrar en el silo.  Con un escudo adjunto, la dirección se selecciona automáticamente. Utilice el icono de destino en el HUD para seleccionar el silo en el mapa AI. Se mostrará con líneas azules y se iluminará  en blanco si está seleccionado. La posición de estacionamiento se establece con el marcador(posición de estacionamiento) que también se puede usar  para conducir allí con el Ayudante de Gigants antes de comenzar el trabajo real. "/>
     <text name="CP_help_page_siloLoader_title" text="Carga de silos"/>
-    <text name="CP_help_page_siloLoaderGeneral_text" text="
-Con este trabajo es posible cargar montones en o cerca del campo.
-Además, es posible cargar desde un silo de búnker..
-El cargador se puede descargar con un descargador de Courseplay.
-"/>
-    <text name="CP_help_page_siloLoaderBasic_text" text="
-Para iniciar el marcador de carga, en el menú AI debe configurarse.
-El marcador detecta montones o silos y los resalta en el mapa.
-Ahora es posible iniciar el ayudante.
-"/>
+    <text name="CP_help_page_siloLoaderGeneral_text" text=" Con este trabajo es posible cargar montones en o cerca del campo. Además, es posible cargar desde un silo de búnker.. El cargador se puede descargar con un descargador de Courseplay. "/>
+    <text name="CP_help_page_siloLoaderBasic_text" text=" Para iniciar el marcador de carga, en el menú AI debe configurarse. El marcador detecta montones o silos y los resalta en el mapa. Ahora es posible iniciar el ayudante. "/>
     <text name="CP_help_page_shovelLoader_title" text="Conductor de Cargador con Pala"/>
-    <text name="CP_help_page_shovelLoaderGeneral_text" text="
-Este modo habilita cargadores y tractores con cargador frontal. 
-Con una pala adjunta se puede recoger un montón del suelo o se puede realizar la carga desde un silo de búnker.
-El material recogido se puede descargar automáticamente en un remolque cercano o en una estación de descarga seleccionada como un BGA.
-La pala se moverá automáticamente a las posiciones correctas para cargar, descargar, etc.
-En caso de que el modo no sea visible directamente en el HUD, puede alternar la &quot;posición inicial&quot; hasta que aparezca el modo cargador.
-
-El ícono de objetivo en el HUD se puede usar para abrir el mapa de IA y seleccionar los objetivos de carga y descarga.
-El HUD también muestra el nivel de llenado sobrante del montón o silo, mientras el ayudante está trabajando.
-Si el objetivo de carga es un silo tipo búnker, es posible que sea necesario ajustar el ancho de trabajo para evitar golpear las paredes laterales del silo.
-
-La configuración de compensación de altura se utiliza para ajustar la altura sobre el suelo, ya que no todas las palas se pueden calcular correctamente. 
-Esto se debe verificar si la pala está demasiado baja para cargar y el conductor ya no puede girar o si la pala está demasiado alta y el nivel de llenado no llega al suelo.
-Si se cambia el valor, la pala se moverá automáticamente a la posición de carga para mostrar el impacto del desplazamiento.
-Para restablecer el desplazamiento, debe hacer clic en el texto de configuración en el HUD.  El valor se puede ajustar de +1 a -1 en 0,1 pasos.
-
-Las palas con cuchara de ensilaje se abrirán y cerrarán automáticamente para la carga y descarga.
-La pala para triturar remolacha azucarera también es completamente funcional.
-"/>
-    <text name="CP_help_page_shovelLoaderBasic_text" text="
-Para iniciar un asistente de cargador de ruedas, debe configurar las posiciones de carga y descarga haciendo clic en el icono de destino en el HUD.
-La posición de carga funciona igual que la del modo cargador.  Se creará un cuadrado azul alrededor del montón.
-
-La posición de descarga depende de si desea descargar en un remolque o en una estación de descarga.
-Si se selecciona descargar en el remolque, entonces se debe seleccionar el área donde se estacionará el remolque en el menú AI.
-El ayudante conducirá hasta cualquier remolque estacionado en el área.  La dirección del marcador no tiene ningún significado real.
-Si desea descargar en una estación de descarga, debe cambiar el objetivo y luego marcar el punto de interacción con la posición de descarga.
-"/>
-    <text name="CP_help_page_shovelLoaderTrigger_text" text="
-Seleccionar un punto de interacción parece un poco complicado al principio, pero en realidad es realmente fácil.
-Cada edificio puede tener más de un punto de interacción, por lo que debes elegir en cuál quieres descargar.
-Todos los activadores disponibles se mostrarán con una cruz naranja en el mapa AI.
-Para seleccionar uno, coloque el centro del marcador redondo en el centro de la cruz.
-La dirección de la flecha le indica al ayudante desde qué dirección se acercará al punto de interacción para descargar.
-Ahora su selección debería verse similar a la imagen.
-"/>
+    <text name="CP_help_page_shovelLoaderGeneral_text" text=" Este modo habilita cargadores y tractores con cargador frontal.  Con una pala adjunta se puede recoger un montón del suelo o se puede realizar la carga desde un silo de búnker. El material recogido se puede descargar automáticamente en un remolque cercano o en una estación de descarga seleccionada como un BGA. La pala se moverá automáticamente a las posiciones correctas para cargar, descargar, etc. En caso de que el modo no sea visible directamente en el HUD, puede alternar la &quot;posición inicial&quot; hasta que aparezca el modo cargador.  El ícono de objetivo en el HUD se puede usar para abrir el mapa de IA y seleccionar los objetivos de carga y descarga. El HUD también muestra el nivel de llenado sobrante del montón o silo, mientras el ayudante está trabajando. Si el objetivo de carga es un silo tipo búnker, es posible que sea necesario ajustar el ancho de trabajo para evitar golpear las paredes laterales del silo.  La configuración de compensación de altura se utiliza para ajustar la altura sobre el suelo, ya que no todas las palas se pueden calcular correctamente.  Esto se debe verificar si la pala está demasiado baja para cargar y el conductor ya no puede girar o si la pala está demasiado alta y el nivel de llenado no llega al suelo. Si se cambia el valor, la pala se moverá automáticamente a la posición de carga para mostrar el impacto del desplazamiento. Para restablecer el desplazamiento, debe hacer clic en el texto de configuración en el HUD.  El valor se puede ajustar de +1 a -1 en 0,1 pasos.  Las palas con cuchara de ensilaje se abrirán y cerrarán automáticamente para la carga y descarga. La pala para triturar remolacha azucarera también es completamente funcional. "/>
+    <text name="CP_help_page_shovelLoaderBasic_text" text=" Para iniciar un asistente de cargador de ruedas, debe configurar las posiciones de carga y descarga haciendo clic en el icono de destino en el HUD. La posición de carga funciona igual que la del modo cargador.  Se creará un cuadrado azul alrededor del montón.  La posición de descarga depende de si desea descargar en un remolque o en una estación de descarga. Si se selecciona descargar en el remolque, entonces se debe seleccionar el área donde se estacionará el remolque en el menú AI. El ayudante conducirá hasta cualquier remolque estacionado en el área.  La dirección del marcador no tiene ningún significado real. Si desea descargar en una estación de descarga, debe cambiar el objetivo y luego marcar el punto de interacción con la posición de descarga. "/>
+    <text name="CP_help_page_shovelLoaderTrigger_text" text=" Seleccionar un punto de interacción parece un poco complicado al principio, pero en realidad es realmente fácil. Cada edificio puede tener más de un punto de interacción, por lo que debes elegir en cuál quieres descargar. Todos los activadores disponibles se mostrarán con una cruz naranja en el mapa AI. Para seleccionar uno, coloque el centro del marcador redondo en el centro de la cruz. La dirección de la flecha le indica al ayudante desde qué dirección se acercará al punto de interacción para descargar. Ahora su selección debería verse similar a la imagen. "/>
     <!---->
     <!--Input bindings-->
     <!---->
@@ -1124,9 +693,9 @@ Ahora su selección debería verse similar a la imagen.
     <text name="CP_siloAreaEditor_remove" text="Remove point"/>
     <text name="CP_siloAreaEditor_front" text="Front side"/>
     <text name="CP_siloAreaEditor_back" text="Back side"/>
-    <text name="CP_siloAreaEditor_draft" text="Test draft – vehicle detection unchanged"/>
+    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
     <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
-    <text name="CP_siloAreaEditor_confirm" text="Keep draft"/>
+    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
     <text name="CP_siloAreaEditor_side" text="Front / back"/>
     <text name="CP_siloAreaEditor_disable" text="Disable area"/>
     <text name="CP_siloAreaEditor_enable" text="Enable area"/>
