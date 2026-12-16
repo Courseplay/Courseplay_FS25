@@ -63,20 +63,21 @@ function CpSiloAreaEditor:onOpen()
     _,id=g_inputBinding:registerActionEvent(InputAction.CONSTRUCTION_ACTION_SECONDARY,self,self.onRemove,false,true,false,true)
     self.actions[#self.actions+1]=id
     g_inputBinding:setActionEventText(id,g_i18n:getText('CP_siloAreaEditor_remove'))
-    -- The camera editor has its own input context. A button's inputAction
-    -- glyph alone does not register its shortcut in that context.
-    _,id=g_inputBinding:registerActionEvent(InputAction.MENU_PAGE_NEXT,self,self.onToggleArea,false,true,false,true)
-    self.actions[#self.actions+1]=id
-    g_inputBinding:setActionEventTextVisibility(id,false)
     self.helpWasVisible=g_currentMission.hud.inputHelp:getVisible()
     g_currentMission.hud:setInputHelpVisible(true,true)
     self:updateStatus()
 end
 
 function CpSiloAreaEditor:inputEvent(action,value,eventUsed)
-    -- Handled by the explicit context action above. Do not dispatch it to the
-    -- GUI button as well, which would toggle twice and appear to do nothing.
-    if action==InputAction.MENU_PAGE_NEXT then return true end
+    -- enterMenuContext already registers the menu actions with Gui. Handle
+    -- them on that one route, rather than registering competing callbacks.
+    if action==InputAction.MENU_PAGE_NEXT or action==InputAction.MENU_PAGE_PREV then
+        if not eventUsed and value==1 and not self:isInputDisabled() then
+            if action==InputAction.MENU_PAGE_NEXT then self:onToggleArea()
+            else self:onReset() end
+        end
+        return true
+    end
     return CpSiloAreaEditor:superClass().inputEvent(self,action,value,eventUsed)
 end
 
