@@ -4,7 +4,22 @@
 CpStreetPathfinderConstraints=CpObject(PathfinderConstraints)
 function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldValid)
     if node.streetGoal then return true end -- actual arrival pose is checked on the final path
-    return PathfinderConstraints.isValidNode(self,node,true,offFieldValid)
+    if not self.streetSurface then return PathfinderConstraints.isValidNode(self,node,true,offFieldValid) end
+    local surface=self.streetSurface:resolve(node.x,-node.y)
+    node.streetHeight=surface.height
+    if not PathfinderUtil.helperNode then PathfinderUtil.helperNode=CpUtil.createNode('pathfinderHelper',0,0,0) end
+    local helper=PathfinderUtil.helperNode
+    -- Same footprint and clearance as the common checker, on the road surface
+    -- rather than the terrain underneath it. Trailer sweeps remain a later step.
+    setTranslation(helper,node.x,surface.height+0.5,-node.y)
+    local xRot=MathUtil.getYRotationFromDirection(surface.nz,surface.ny)
+    local zRot=-MathUtil.getYRotationFromDirection(surface.nx,surface.ny)
+    setRotation(helper,xRot,0,zRot)
+    local rx,ry,rz=localRotationToWorld(helper,0,CpMathUtil.angleToGame(node.t),0)
+    setRotation(helper,rx,ry,rz)
+    node.collidingShapes=self.collisionDetector:findCollidingShapes(helper,self.vehicleData:getVehicle(),self.vehicleData:getVehicleOverlapBoxParams())
+    if node.collidingShapes>0 then self.collisionNodeCount=self.collisionNodeCount+1 end
+    return node.collidingShapes==0
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
 AIDriveStrategyStreet.MAX_SPEED=15
@@ -34,6 +49,8 @@ function AIDriveStrategyStreet:startWithoutCourse()
     if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
     local context=PathfinderContext(self.vehicle):offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
     local constraints=CpStreetPathfinderConstraints(context)
+    local _,startHeight=getWorldTranslation(self.vehicle:getAIDirectionNode())
+    constraints.streetSurface=CpStreetSurface(network,startHeight)
     constraints.collisionDetector.ignoreStreetTraffic=true
     self.streetSearch={pathfinder=pathfinder,constraints=constraints}
     CpStreetDiagnostics.log(self.vehicle,'graph ready: %d segments; planning transitions with %.1fm radius',#model:getSegmentIds(),radius)
@@ -43,19 +60,29 @@ function AIDriveStrategyStreet:failStreetRoute(reason)
     self.planning=false;self.failedReason=reason
     local preview=self.vehicle.cpStreetRoutePreview;if preview then preview.failed=true;if not preview.blocked then preview.points=nil end end
     CpStreetDiagnostics.log(self.vehicle,'NO ROUTE: %s',reason)
+    local surface=self.streetSearch and self.streetSearch.constraints.streetSurface
+    if surface then CpStreetDiagnostics.log(self.vehicle,'road heights: %d queries, %d map-spline hints, %d missing surface hits, %d uncertain hints',
+        surface.queries,surface.legacyHints,surface.misses,surface.ambiguous) end
 end
 function AIDriveStrategyStreet:acceptStreetPath(path)
     local points={}
-    for _,p in ipairs(path) do points[#points+1]={x=p.x,z=-p.y} end
+    for _,p in ipairs(path) do points[#points+1]={x=p.x,y=p.streetHeight,z=-p.y} end
     local a,b=points[1],points[math.min(3,#points)]
     local dx,dz=b.x-a.x,b.z-a.z;local length=math.sqrt(dx*dx+dz*dz)
     if length>0.01 and (dx*self.routeRequest.dx+dz*self.routeRequest.dz)/length<0.7 then
         self:failStreetRoute('vehicle is not aligned with the route entry');return
     end
     self.routePoints=points;self.destination=points[#points];self.planning=false;self.arrived=false
-    self:startCourse(Course(self.vehicle,points,true),1)
+    local course=Course(self.vehicle,points,true)
+    -- Waypoint constructors intentionally default to terrain for fieldwork.
+    -- Override only this temporary street course, using the validated elevations.
+    for i,p in ipairs(points) do course.waypoints[i].y=p.y end
+    self:startCourse(course,1)
     self.preparingAt=g_time
     CpStreetDiagnostics.setCourse(self.vehicle,self.course)
+    local surface=self.streetSearch.constraints.streetSurface
+    CpStreetDiagnostics.log(self.vehicle,'road heights: %d surface queries, %d map-spline hints, %d missing surface hits, %d uncertain height hints',
+        surface.queries,surface.legacyHints,surface.misses,surface.ambiguous)
     local pf=self.streetSearch.pathfinder;local stats=pf.stats;self.routeStats=stats
     CpStreetDiagnostics.log(self.vehicle,'route FOUND: %d points, %.1fm, %d segments, %d automatic junctions; %d search iterations',
         #points,self.course:getLength(),stats.usedSegments,stats.usedJunctions,pf.iterations or 0)
@@ -75,6 +102,21 @@ function AIDriveStrategyStreet:updateStreetPlanning()
         return
     end
     local path=search.result.path
+    -- Resolve the whole preview incrementally before collision validation, so
+    -- a rejected route is not drawn back on the terrain beyond its first hit.
+    self.heightIndex=self.heightIndex or 1
+    if self.heightIndex<=#path then
+        local last=math.min(#path,self.heightIndex+39)
+        for i=self.heightIndex,last do
+            path[i].streetHeight=search.constraints.streetSurface:resolve(path[i].x,-path[i].y).height
+        end
+        self.heightIndex=last+1
+        if g_time>=(self.nextHeightLogAt or 0) then
+            CpStreetDiagnostics.log(self.vehicle,'resolving road heights: %d/%d points',last,#path)
+            self.nextHeightLogAt=g_time+1000
+        end
+        return
+    end
     self.validationIndex=self.validationIndex or 1
     local last=math.min(#path,self.validationIndex+39)
     for i=self.validationIndex,last do

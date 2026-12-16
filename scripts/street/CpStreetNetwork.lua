@@ -13,7 +13,7 @@ end
 local function finite(n) return type(n)=='number' and n==n and math.abs(n)<1000000 end
 function CpStreetNetwork:copy()
     local copy=CpStreetNetwork()
-    for id,n in pairs(self.nodes) do copy.nodes[id]={id=id,x=n.x,z=n.z,name=n.name} end
+    for id,n in pairs(self.nodes) do copy.nodes[id]={id=id,x=n.x,y=n.y,z=n.z,name=n.name} end
     for id,edges in pairs(self.edges) do copy.edges[id]={};for to in pairs(edges) do copy.edges[id][to]=true end end
     copy.nextId=self.nextId;copy.revision=self.revision;copy.nodeCount=self.nodeCount;copy.splineImportDone=self.splineImportDone
     return copy
@@ -24,10 +24,10 @@ function CpStreetNetwork:getIds()
     end
     return self.sortedIds
 end
-function CpStreetNetwork:add(x,z)
-    if not finite(x) or not finite(z) or self.nodeCount>=self.MAX_NODES then return nil end
+function CpStreetNetwork:add(x,z,y)
+    if not finite(x) or not finite(z) or (y~=nil and not finite(y)) or self.nodeCount>=self.MAX_NODES then return nil end
     local id=self.nextId;self.nextId=id+1
-    self.nodes[id]={id=id,x=x,z=z};self.edges[id]={};self.nodeCount=self.nodeCount+1;self.sortedIds=nil
+    self.nodes[id]={id=id,x=x,y=y,z=z};self.edges[id]={};self.nodeCount=self.nodeCount+1;self.sortedIds=nil
     return id
 end
 function CpStreetNetwork:nearest(x,z,range)
@@ -62,7 +62,7 @@ function CpStreetNetwork:validate()
     if #ids>self.MAX_NODES or not finite(self.nextId) or self.nextId<1 or self.nextId%1~=0 then return false end
     for _,id in ipairs(ids) do
         local n=self.nodes[id]
-        if id<1 or id%1~=0 or id>=self.nextId or not finite(n.x) or not finite(n.z) or
+        if id<1 or id%1~=0 or id>=self.nextId or not finite(n.x) or not finite(n.z) or (n.y~=nil and not finite(n.y)) or
             (n.name~=nil and (type(n.name)~='string' or #n.name>80)) then return false end
         for to in pairs(self.edges[id] or {}) do
             local b=self.nodes[to]
@@ -165,6 +165,7 @@ function CpStreetNetwork.schema()
     schema:register(XMLValueType.INT,'streetNetwork.node(?)#id','Node ID')
     schema:register(XMLValueType.FLOAT,'streetNetwork.node(?)#x','World X')
     schema:register(XMLValueType.FLOAT,'streetNetwork.node(?)#z','World Z')
+    schema:register(XMLValueType.FLOAT,'streetNetwork.node(?)#y','Optional road elevation')
     schema:register(XMLValueType.STRING,'streetNetwork.node(?)#name','Target name')
     schema:register(XMLValueType.INT,'streetNetwork.node(?).edge(?)#to','Destination node ID')
     return schema
@@ -179,6 +180,7 @@ function CpStreetNetwork:save(directory,mapId)
     for i,id in ipairs(self:getIds()) do
         local key=string.format('streetNetwork.node(%d)',i-1);local n=self.nodes[id]
         xml:setValue(key..'#id',id);xml:setValue(key..'#x',n.x);xml:setValue(key..'#z',n.z)
+        if n.y~=nil then xml:setValue(key..'#y',n.y) end
         if n.name then xml:setValue(key..'#name',n.name) end
         local toIds={};for to in pairs(self.edges[id]) do toIds[#toIds+1]=to end;table.sort(toIds)
         for j,to in ipairs(toIds) do xml:setValue(string.format('%s.edge(%d)#to',key,j-1),to) end
@@ -196,7 +198,7 @@ function CpStreetNetwork:load(directory,mapId)
     xml:iterate('streetNetwork.node',function(_,key)
         local id=xml:getValue(key..'#id')
         if not id or draft.nodes[id] or draft.nodeCount>=self.MAX_NODES then valid=false;return end
-        draft.nodes[id]={id=id,x=xml:getValue(key..'#x'),z=xml:getValue(key..'#z'),name=xml:getValue(key..'#name')}
+        draft.nodes[id]={id=id,x=xml:getValue(key..'#x'),y=xml:getValue(key..'#y'),z=xml:getValue(key..'#z'),name=xml:getValue(key..'#name')}
         draft.edges[id]={};draft.nodeCount=draft.nodeCount+1;draft.sortedIds=nil
         xml:iterate(key..'.edge',function(_,edgeKey)
             local to=xml:getValue(edgeKey..'#to');if to then draft.edges[id][to]=true else valid=false end

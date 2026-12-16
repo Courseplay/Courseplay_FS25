@@ -27,6 +27,8 @@ function CpStreetNetworkEditor:onOpen()
     self.camera:setTerrainRootNode(g_currentMission.terrainRootNode)
     self.camera:setEdgeScrollingOffset(0,0.12,1,0.86);self.camera:activate()
     local x,_,z=getWorldTranslation(self.vehicle.rootNode);self.camera:setCameraPosition(x,z)
+    local _,height=getWorldTranslation(self.vehicle.rootNode)
+    self.surface=CpStreetSurface(self.draft,height)
     self.cursor:activate();self.cursor:setShape(GuiTopDownCursor.SHAPES.CIRCLE);self.cursor:setShapeSize(1)
     self.mode=1;self.selected=nil;self.dragIndex=nil;self.primaryValue=0
     self.inMenu=false
@@ -41,7 +43,7 @@ function CpStreetNetworkEditor:onClose()
     for _,id in ipairs(self.actions) do g_inputBinding:removeActionEvent(id) end;self.actions={}
     self.cursor:deactivate();self.camera:deactivate();self:toggleCustomInputContext(false,self.CONTEXT)
     g_currentMission.hud:setInputHelpVisible(self.helpWasVisible)
-    self.draft=nil;self.vehicle=nil;self.dragIndex=nil
+    self.draft=nil;self.surface=nil;self.vehicle=nil;self.dragIndex=nil
     CpStreetNetworkEditor:superClass().onClose(self)
 end
 function CpStreetNetworkEditor:delete()
@@ -81,7 +83,7 @@ function CpStreetNetworkEditor:onPrimary(_,value)
     if self.mode==1 then
         if id then self.dragIndex=id;self.selected=id
         else
-            id=self.draft:add(x,z)
+            id=self.draft:add(x,z,self.surface:resolve(x,z).height)
             if id and self.selected then self.draft:connect(self.selected,id,false) end
             self.selected=id
         end
@@ -114,7 +116,7 @@ function CpStreetNetworkEditor:update(dt)
     self.cursor:update(dt)
     if self.dragIndex and not self.inMenu and self.draft.nodes[self.dragIndex] then
         local x,_,z=self.cursor:getPosition()
-        if x and z then local n=self.draft.nodes[self.dragIndex];n.x=x;n.z=z end
+        if x and z then local n=self.draft.nodes[self.dragIndex];n.x=x;n.z=z;n.y=self.surface:resolve(x,z).height end
     end
 end
 function CpStreetNetworkEditor:mouseEvent(x,y,isDown,isUp,button,eventUsed)
@@ -130,7 +132,7 @@ function CpStreetNetworkEditor:drawArrow(a,b,t,r,g,blue)
     if length<0.5 then return end
     dx,dz=dx/length,dz/length
     local x,z=a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t
-    local y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,x,0,z)+0.25
+    local y=self.surface:resolve(x,z).height+0.25
     local size=math.min(1,length*0.25)
     DebugUtil.drawDebugLine(x,y,z,x-dx*size+dz*size*0.5,y,z-dz*size-dx*size*0.5,r,g,blue)
     DebugUtil.drawDebugLine(x,y,z,x-dx*size-dz*size*0.5,y,z-dz*size+dx*size*0.5,r,g,blue)
@@ -147,13 +149,13 @@ function CpStreetNetworkEditor:draw()
         -- the camera; long connections are still drawn when either end is near.
         local visible=(n.x-cx)^2+(n.z-cz)^2<250*250
         local y
-        if visible then y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,n.x,0,n.z)+0.2 end
+        if visible then y=self.surface:resolve(n.x,n.z).height+0.2 end
         for to in pairs(self.draft.edges[id]) do
             if to>id or not self.draft.edges[to][id] then
                 local q=self.draft.nodes[to]
                 if visible or (q.x-cx)^2+(q.z-cz)^2<250*250 then
-                    local py=y or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,n.x,0,n.z)+0.2
-                    local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.2
+                    local py=y or self.surface:resolve(n.x,n.z).height+0.2
+                    local qy=self.surface:resolve(q.x,q.z).height+0.2
                     local both=self.draft.edges[to][id]
                     local r,g,b=0.1,1,0.2
                     if both then r,g,b=0,0.8,1 end

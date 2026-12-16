@@ -23,7 +23,7 @@ function CpStreetSegmentModel.fromNetwork(network,explicitBoundaries)
     if not network:validate() then return nil end
     local model=CpStreetSegmentModel()
     model.nextPointId=network.nextId;model.sourceRevision=network.revision;model.splineImportDone=network.splineImportDone
-    for id,n in pairs(network.nodes) do model.nodes[id]={id=id,x=n.x,z=n.z,name=n.name} end
+    for id,n in pairs(network.nodes) do model.nodes[id]={id=id,x=n.x,y=n.y,z=n.z,name=n.name} end
     local neighbors={}
     for id in pairs(network.nodes) do neighbors[id]={} end
     for a,edges in pairs(network.edges) do
@@ -79,6 +79,7 @@ function CpStreetSegmentModel:validate()
     if type(self.nextPointId)~='number' or self.nextPointId<1 or self.nextPointId%1~=0 then return false end
     if type(self.nextSegmentId)~='number' or self.nextSegmentId<1 or self.nextSegmentId%1~=0 then return false end
     for id,p in pairs(self.nodes) do
+        if p.y~=nil and (type(p.y)~='number' or p.y~=p.y or math.abs(p.y)>=1000000) then return false end
         if type(id)~='number' or id<1 or id%1~=0 or id>=self.nextPointId or
             type(p.x)~='number' or type(p.z)~='number' or p.x~=p.x or p.z~=p.z or
             math.abs(p.x)>=1000000 or math.abs(p.z)>=1000000 then return false end
@@ -107,7 +108,7 @@ function CpStreetSegmentModel:copy()
     local copy=CpStreetSegmentModel()
     copy.nextPointId=self.nextPointId;copy.nextSegmentId=self.nextSegmentId
     copy.sourceRevision=self.sourceRevision;copy.splineImportDone=self.splineImportDone
-    for id,p in pairs(self.nodes) do copy.nodes[id]={id=id,x=p.x,z=p.z,name=p.name} end
+    for id,p in pairs(self.nodes) do copy.nodes[id]={id=id,x=p.x,y=p.y,z=p.z,name=p.name} end
     for id,s in pairs(self.segments) do copy.segments[id]={id=id,direction=s.direction,points=copyArray(s.points)} end
     return copy
 end
@@ -144,8 +145,8 @@ function CpStreetSegmentModel:merge(firstId,secondId)
 end
 function CpStreetSegmentModel:movePoint(id,x,z)
     local p=self.nodes[id];if not p then return false end
-    local oldX,oldZ=p.x,p.z;p.x,p.z=x,z
-    if not self:validate() then p.x,p.z=oldX,oldZ;return false end
+    local oldX,oldY,oldZ=p.x,p.y,p.z;p.x,p.y,p.z=x,nil,z
+    if not self:validate() then p.x,p.y,p.z=oldX,oldY,oldZ;return false end
     return true
 end
 function CpStreetSegmentModel:remove(id)
@@ -157,7 +158,7 @@ function CpStreetSegmentModel:toNetwork()
     local network=CpStreetNetwork()
     network.nextId=self.nextPointId;network.splineImportDone=self.splineImportDone or false
     for id,p in pairs(self.nodes) do
-        network.nodes[id]={id=id,x=p.x,z=p.z,name=p.name};network.edges[id]={};network.nodeCount=network.nodeCount+1
+        network.nodes[id]={id=id,x=p.x,y=p.y,z=p.z,name=p.name};network.edges[id]={};network.nodeCount=network.nodeCount+1
     end
     for _,s in pairs(self.segments) do
         for i=1,#s.points-1 do

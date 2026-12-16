@@ -66,7 +66,7 @@ function CpStreetSplineImporter.import(graph,splines)
                 if draft.nodeCount+#points>graph.MAX_NODES then return false,'CP_street_importTooLarge' end
                 local previous
                 for _,p in ipairs(points) do
-                    local id=draft:add(p.x,p.z)
+                    local id=draft:add(p.x,p.z,p.y)
                     if previous then draft:connect(previous,id,false) end
                     previous=id
                 end

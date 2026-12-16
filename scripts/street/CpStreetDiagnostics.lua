@@ -17,6 +17,7 @@ end
 function CpStreetDiagnostics.begin(vehicle,request)
     local network=g_cpStreetNetwork
     local a,b=network.nodes[request.startId],network.nodes[request.goalId]
+    a={x=a.x,y=a.y,z=a.z};b={x=b.x,y=b.y,z=b.z,name=b.name}
     vehicle.cpStreetRoutePreview={revision=network.revision,start=a,goal=b,current=1,failed=false}
     CpStreetDiagnostics.log(vehicle,'search started: target "%s" (#%d), entry #%d at %.1fm, radius %.1fm, junction gap up to %.1fm; network %d points',
         b.name or '',request.goalId,request.startId,request.distance,request.radius,request.junctionRange,network.nodeCount)
@@ -30,6 +31,9 @@ function CpStreetDiagnostics.setCourse(vehicle,course)
     for i=1,course:getNumberOfWaypoints() do
         local x,y,z=course:getWaypointPosition(i);preview.points[i]={x=x,y=y+0.25,z=z}
     end
+    if preview.points[1] then
+        preview.start.y=preview.points[1].y-0.25;preview.goal.y=preview.points[#preview.points].y-0.25
+    end
 end
 --- Keep only detached coordinates: search constraints and their engine nodes are
 --- released when the job stops, but this preview must remain inspectable.
@@ -40,13 +44,14 @@ function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints)
     for _,p in ipairs(path) do
         local z=-p.y
         preview.points[#preview.points+1]={x=p.x,z=z,
-            y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,z)+0.25}
+            y=(p.streetHeight or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,z))+0.25}
     end
+    preview.start.y=path[1].streetHeight;preview.goal.y=path[#path].streetHeight
     local p=path[index]
     local params=constraints.vehicleData:getVehicleOverlapBoxParams()
     local detector=constraints.collisionDetector
     local box=detector and detector.currentOverlapBoxPosition
-    preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,
+    preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p:getExitHeading() or p:getEntryHeading() or 0,index=index,height=p.streetHeight,
         width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset}
 end
 function CpStreetDiagnostics.draw(vehicle,strategy)
@@ -81,7 +86,7 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
     end
     local function marker(p,r,g,b)
         if not p or (p.x-x)^2+(p.z-z)^2>400*400 then return end
-        local y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+0.3
+        local y=(p.y or p.height or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z))+0.3
         DebugUtil.drawDebugLine(p.x-1,y,p.z,p.x+1,y,p.z,r,g,b)
         DebugUtil.drawDebugLine(p.x,y,p.z-1,p.x,y,p.z+1,r,g,b)
         DebugUtil.drawDebugLine(p.x,y,p.z,p.x,y+2,p.z,r,g,b)

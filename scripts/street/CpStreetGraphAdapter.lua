@@ -113,7 +113,10 @@ function CpStreetGraphPathfinder:initRun(...)
 end
 function CpStreetGraphPathfinder.validatePoint(vertex,constraints)
     local heading=vertex:getExitHeading() or vertex:getEntryHeading() or 0
-    return constraints:isValidAnalyticSolutionNode(State3D(vertex.x,vertex.y,heading,0),false)
+    local pose=State3D(vertex.x,vertex.y,heading,0)
+    local valid=constraints:isValidAnalyticSolutionNode(pose,false)
+    vertex.streetHeight=pose.streetHeight
+    return valid
 end
 function CpStreetGraphPathfinder:rollUpPath(node,goal)
     local seen,current={},node
