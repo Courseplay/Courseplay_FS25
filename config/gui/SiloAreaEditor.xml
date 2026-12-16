@@ -2,6 +2,7 @@
 <GUI onOpen="onOpen" onClose="onClose">
     <Text profile="fs25_menuHeaderTitle" position="40px -30px" anchor="0 1" text="$l10n_CP_siloAreaEditor_title"/>
     <Text profile="fs25_menuHeaderTitle" position="40px -75px" anchor="0 1" textSize="18px" id="statusText"/>
+    <Text profile="fs25_menuHeaderTitle" position="40px -110px" anchor="0 1" textSize="20px" id="areaStateText"/>
     <Button profile="buttonOK" position="40px 30px" text="$l10n_CP_siloAreaEditor_confirm" onClick="onConfirm"/>
     <Button profile="buttonBack" position="280px 30px" text="$l10n_button_cancel" onClick="onClickBack"/>
     <Button profile="buttonActivate" position="520px 30px" text="$l10n_CP_siloAreaEditor_side" onClick="onSide"/>

@@ -1105,6 +1105,8 @@ A kijelölésnek hasonlónak kell lennie, mint a képen.
     <text name="CP_siloAreaEditor_side" text="Front / back"/>
     <text name="CP_siloAreaEditor_disable" text="Disable area"/>
     <text name="CP_siloAreaEditor_enable" text="Enable area"/>
+    <text name="CP_siloAreaEditor_active" text="ACTIVE"/>
+    <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
   </texts>

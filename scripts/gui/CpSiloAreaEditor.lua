@@ -1,5 +1,5 @@
 --- First-stage local 3D editor. Drafts belong to the silo wrapper, never a vehicle.
-CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText', TOGGLE='toggleAreaButton', RESET='resetAreaButton'}}
+CpSiloAreaEditor = {CONTEXT='CP_SILO_AREA_EDITOR', CONTROLS={STATUS='statusText', STATE='areaStateText', TOGGLE='toggleAreaButton', RESET='resetAreaButton'}}
 local CpSiloAreaEditor_mt=Class(CpSiloAreaEditor,ScreenElement)
 
 function CpSiloAreaEditor.new()
@@ -87,6 +87,16 @@ function CpSiloAreaEditor:updateStatus()
     local enabled=self.model and self.model.enabled[self.model.side]
     self.toggleAreaButton:setText(g_i18n:getText(enabled and 'CP_siloAreaEditor_disable' or 'CP_siloAreaEditor_enable'))
     self.toggleAreaButton:setDisabled(self.model==nil)
+    self.areaStateText:setText('')
+    if self.model then
+        local states={}
+        for _,side in ipairs({'front','back'}) do
+            local label=g_i18n:getText('CP_siloAreaEditor_'..side)
+            local state=g_i18n:getText(self.model.enabled[side] and 'CP_siloAreaEditor_active' or 'CP_siloAreaEditor_inactive')
+            states[#states+1]=string.format('%s: %s',label,state)
+        end
+        self.areaStateText:setText(table.concat(states,'   |   '))
+    end
     if not self.model then
         self.statusText:setText(g_i18n:getText('CP_siloAreaEditor_pickSilo'))
         return
