@@ -785,6 +785,14 @@
 		</Translation>
 	</Category>
 	<Category name="Vehicle bunker silo settings">
+        <Translation name="CP_vehicle_setting_showShovelTrailerSearchArea_title">
+            <Text language="de"><![CDATA[Anhänger-Suchbereich anzeigen]]></Text>
+            <Text language="en"><![CDATA[Show trailer search area]]></Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip">
+            <Text language="de"><![CDATA[Zeigt im Schaufelmodus den Anhänger-Suchbereich mit flachen gelb-schwarzen Bodenecken an.]]></Text>
+            <Text language="en"><![CDATA[Show the trailer search area in shovel mode with flat yellow and black ground corner markings.]]></Text>
+        </Translation>
         <Translation name="CP_vehicle_setting_useTpsShovelPositions_title">
             <Text language="de"><![CDATA[Positionen von TPS verwenden]]></Text>
             <Text language="en"><![CDATA[Use TPS positions]]></Text>

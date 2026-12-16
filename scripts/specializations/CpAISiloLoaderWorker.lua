@@ -92,6 +92,11 @@ function CpAISiloLoaderWorker:onUpdate(dt)
     if not self.isClient or spec == nil then return end
     if spec.trailerMarkerUpdateAt and g_time < spec.trailerMarkerUpdateAt then return end
     spec.trailerMarkerUpdateAt = g_time + 500
+    local setting = self:getCpSettings().showShovelTrailerSearchArea
+    if not setting or not setting:getValue() then
+        if spec.trailerSearchMarker then spec.trailerSearchMarker:setVisible(false) end
+        return
+    end
     local job = self.getJob and self:getJob()
     local activeSiloJob = self:getIsCpActive() and job and job.is_a and job:is_a(CpAIJobSiloLoader)
     local preview = not self:getIsCpActive() and CpUtil.getCurrentVehicle() == self and

@@ -108,6 +108,8 @@
 	</SettingSubTitle>
 
 	<SettingSubTitle title="bunkerSilo" isVisible="areBunkerSiloSettingsVisible">
+        <Setting classType="AIParameterBooleanSetting" name="showShovelTrailerSearchArea" defaultBool="true"
+            isVisible="isShovelTrailerSearchAreaVisible"/>
         <Setting classType="AIParameterBooleanSetting" name="useTpsShovelPositions" defaultBool="false"
             isVisible="isTpsShovelPositionsVisible" isDisabled="isTpsShovelPositionsDisabled"/>
 		<Setting classType="AIParameterSettingList" name="bunkerSiloWorkWidth" min="3" max="50" incremental="0.1" unit="2" setDefault="setAutomaticBunkerSiloWorkWidth" onChangeCallback="cpShowWorkWidth"/>
