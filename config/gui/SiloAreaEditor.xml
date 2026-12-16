@@ -6,5 +6,5 @@
     <Button profile="buttonBack" position="280px 30px" text="$l10n_button_cancel" onClick="onClickBack"/>
     <Button profile="buttonActivate" position="520px 30px" text="$l10n_CP_siloAreaEditor_side" onClick="onSide"/>
     <Button profile="buttonExtra1" position="790px 30px" text="$l10n_CP_siloAreaEditor_clear" onClick="onClear"/>
-    <Button profile="buttonExtra2" position="1060px 30px" text="$l10n_CP_siloAreaEditor_reset" onClick="onReset"/>
+    <Button profile="buttonActivate" inputAction="MENU_EXTRA_2" position="1060px 30px" text="$l10n_CP_siloAreaEditor_reset" onClick="onReset"/>
 </GUI>

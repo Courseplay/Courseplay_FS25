@@ -142,7 +142,13 @@ function CpSiloAreaEditor:update(dt)
     CpSiloAreaEditor:superClass().update(self,dt)
     self.camera:setCursorLocked(self.cursor.isCatchingCursor)
     self.camera:update(dt)
-    self.cursor:setCameraRay(self.inMenu and nil or self.camera:getPickRay())
+    -- Preserve all six return values (origin and direction). A Lua and/or
+    -- expression collapses getPickRay() to one value and breaks the raycast.
+    if self.inMenu then
+        self.cursor:setCameraRay(nil)
+    else
+        self.cursor:setCameraRay(self.camera:getPickRay())
+    end
     self.cursor:update(dt)
     if self.dragIndex and not self.inMenu then
         local x,_,z=self.cursor:getPosition()
