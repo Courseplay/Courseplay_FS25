@@ -7,7 +7,7 @@ function CpStreetWorkerHudPageElement:setupElements(baseHud,vehicle,lines,wMargi
     local parameters=vehicle:getCpStreetWorkerJobParameters()
     local function button(line,setting,targets)
         return baseHud:addLineTextButton(self,line,CpBaseHud.defaultFontSize,
-            {setNextItem=function() CpStreetDestinationMenu.show(vehicle,setting,targets) end})
+            {setNextItem=function() CpStreetDestinationMenu.show(vehicle,setting) end})
     end
     self.editorButton=baseHud:addLineTextButton(self,5,CpBaseHud.defaultFontSize,
         {setNextItem=function() CpStreetNetworkEditor.openForVehicle(vehicle) end})
@@ -16,7 +16,7 @@ function CpStreetWorkerHudPageElement:setupElements(baseHud,vehicle,lines,wMargi
     self.targetButton=button(2,parameters.target,true)
     self.cargoButton=button(1,parameters.cargo)
     self.loadButton:setCallback({callbackStr='onClickPrimary',class=vehicle,
-        func=function() CpStreetDestinationMenu.show(vehicle,parameters.loadMethod) end},nil)
+        func=function() CpStreetTransportDialog.show(vehicle,false) end},nil)
 end
 function CpStreetWorkerHudPageElement:updateContent(vehicle,status)
     local parameters=vehicle:getCpStreetWorkerJobParameters()
@@ -30,8 +30,16 @@ function CpStreetWorkerHudPageElement:updateContent(vehicle,status)
         {self.targetButton,parameters.target},{self.cargoButton,parameters.cargo}}) do
         pair[1]:setTextDetails(pair[2]:getTitle(),pair[2]:getString());pair[1]:setDisabled(active)
     end
-    self.loadButton:setVisible(transport);self.cargoButton:setVisible(transport)
+    self.loadButton:setVisible(transport and parameters.mode:getValue()~=4);self.cargoButton:setVisible(transport and parameters.mode:getValue()~=4)
     if transport then
         self.loadButton:setTextDetails(parameters.loadMethod:getString(),parameters.loadTarget:getString())
-        self.targetButton:setTextDetails(g_i18n:getText('CP_street_unloadTarget'),parameters.target:getString()) end
+        self.targetButton:setTextDetails(g_i18n:getText('CP_street_unloadTarget'),parameters.target:getString())
+        local entries=parameters:getCargoEntries()
+        if #entries>0 then
+            local slot=entries[1].slot
+            local text=parameters[slot==1 and 'cargo' or 'cargo'..slot]:getString()
+            if #entries>1 then text=text..' + '..(#entries-1) end
+            self.cargoButton:setTextDetails(parameters.cargo:getTitle(),text)
+        end
+    end
 end

@@ -1212,5 +1212,27 @@ Now your selection should look similar to the image.
     <text name="CP_infoTexts_streetLoading" text="Loading trailers"/>
     <text name="CP_infoTexts_streetUnloading" text="Unloading trailers"/>
     <text name="CP_infoTexts_streetClosing" text="Waiting for loading/unloading preparation to finish"/>
+    <!---->
+    <!--Street transport configuration-->
+    <!---->
+    <text name="CP_street_mode_unloadOnly" text="Unload only"/>
+    <text name="CP_street_multipleCargo_title" text="Multiple cargo types"/>
+    <text name="CP_street_multipleCargo_tooltip" text="On: separate compartments for all active entries. Off: process entries in order according to their trip limits."/>
+    <text name="CP_street_cargo2_title" text="Cargo 2"/>
+    <text name="CP_street_cargo2_tooltip" text="Second optional cargo entry."/>
+    <text name="CP_street_cargo3_title" text="Cargo 3"/>
+    <text name="CP_street_cargo3_tooltip" text="Third optional cargo entry."/>
+    <text name="CP_street_min_title" text="Minimum fill level"/>
+    <text name="CP_street_min_tooltip" text="Per compartment. External loading: depart at this level. Station: accept a partial load if the source is empty."/>
+    <text name="CP_street_max_title" text="Maximum fill level"/>
+    <text name="CP_street_max_tooltip" text="Target for station loading; 100% uses 99% with a fill reserve."/>
+    <text name="CP_street_runs_title" text="Trips (0 = unlimited)"/>
+    <text name="CP_street_runs_tooltip" text="Fully unloaded trips per entry. Counters reset when starting the helper."/>
+    <text name="CP_street_cargoMenu" text="Transport: cargo and fill limits"/>
+    <text name="CP_street_targetMenu" text="Transport: loading and unloading destinations"/>
+    <text name="CP_street_invalidLimits" text="Minimum fill level must not exceed the maximum."/>
+    <text name="CP_street_switchMenu" text="Destinations / cargo"/>
+    <text name="CP_street_copyTransport" text="Copy"/>
+    <text name="CP_street_pasteTransport" text="Paste"/>
   </texts>
 </l10n>

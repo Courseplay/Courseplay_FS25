@@ -1196,5 +1196,27 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_infoTexts_streetLoading" text="Anhänger werden beladen"/>
     <text name="CP_infoTexts_streetUnloading" text="Anhänger werden entladen"/>
     <text name="CP_infoTexts_streetClosing" text="Warte auf Abschluss der Lade-/Entladevorbereitung"/>
+    <!---->
+    <!--Street transport configuration-->
+    <!---->
+    <text name="CP_street_mode_unloadOnly" text="Nur entladen"/>
+    <text name="CP_street_multipleCargo_title" text="Mehrere Ladegüter"/>
+    <text name="CP_street_multipleCargo_tooltip" text="Ein: getrennte Fächer für alle aktiven Einträge. Aus: Einträge nacheinander gemäß Transportanzahl."/>
+    <text name="CP_street_cargo2_title" text="Ladegut 2"/>
+    <text name="CP_street_cargo2_tooltip" text="Zweiter optionaler Ladegut-Eintrag."/>
+    <text name="CP_street_cargo3_title" text="Ladegut 3"/>
+    <text name="CP_street_cargo3_tooltip" text="Dritter optionaler Ladegut-Eintrag."/>
+    <text name="CP_street_min_title" text="Mindestfüllstand"/>
+    <text name="CP_street_min_tooltip" text="Je Fach. Externe Befüllung: ab diesem Wert abfahren. Station: Teilbeladung akzeptieren, wenn die Quelle leer ist."/>
+    <text name="CP_street_max_title" text="Maximalfüllstand"/>
+    <text name="CP_street_max_tooltip" text="Ziel beim Stationsladen; 100 % verwendet 99 % mit Füllreserve."/>
+    <text name="CP_street_runs_title" text="Transporte (0 = unbegrenzt)"/>
+    <text name="CP_street_runs_tooltip" text="Vollständig entladene Transporte je Eintrag. Zähler startet bei jedem Helferstart neu."/>
+    <text name="CP_street_cargoMenu" text="Transport: Ladegüter und Füllgrenzen"/>
+    <text name="CP_street_targetMenu" text="Transport: Lade- und Entladeziel"/>
+    <text name="CP_street_invalidLimits" text="Mindestfüllstand darf nicht über dem Maximalfüllstand liegen."/>
+    <text name="CP_street_switchMenu" text="Ziele / Ladegut"/>
+    <text name="CP_street_copyTransport" text="Kopieren"/>
+    <text name="CP_street_pasteTransport" text="Einfügen"/>
   </texts>
 </l10n>

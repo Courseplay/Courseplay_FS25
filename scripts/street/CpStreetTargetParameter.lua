@@ -20,6 +20,11 @@ end
 --- Dynamic cargo lists, like targets, stream actual IDs rather than template indices.
 CpStreetFillTypeParameter=CpObject(AIParameterSettingList)
 function CpStreetFillTypeParameter:clone(...) return CpStreetFillTypeParameter(self.data,...) end
+function CpStreetFillTypeParameter:copy(setting)
+    self.pendingCargo=setting.pendingCargo
+    AIParameterSettingList.copy(self,setting)
+    self:refresh()
+end
 function CpStreetFillTypeParameter:writeStreamInternal(streamId,connection) streamWriteInt32(streamId,self.pendingCargo or self:getValue()) end
 function CpStreetFillTypeParameter:readStreamInternal(streamId,connection)
     local id=streamReadInt32(streamId);self.pendingCargo=id;self:refresh();self.loadedValue=id

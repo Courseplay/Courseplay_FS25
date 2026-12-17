@@ -373,7 +373,9 @@ Changelog 8.1.0.3
         <sourceFile filename="scripts/street/CpStreetGraphAdapter.lua"/>
         <sourceFile filename="scripts/street/CpStreetSplineImporter.lua"/>
         <sourceFile filename="scripts/street/CpStreetNetworkEditor.lua"/>
+        <sourceFile filename="scripts/street/CpStreetCargoPlan.lua" />
         <sourceFile filename="scripts/street/CpStreetTransport.lua"/>
+        <sourceFile filename="scripts/street/CpStreetTransportDialog.lua" />
         <sourceFile filename="scripts/street/CpStreetDestinationMenu.lua"/>
         <sourceFile filename="scripts/street/CpAITaskStreetDrive.lua"/>
         <sourceFile filename="scripts/street/CpStreetTargetParameter.lua"/>

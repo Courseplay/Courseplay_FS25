@@ -49,20 +49,37 @@ Tests and build scripts stay outside the mod, in the Codex work folder.
 
 ## Commodity transport prototype
 
-The street HUD offers drive only, transport once and repeat transport. Native
-selection dialogs replace destination cycling. On the loading row, click the
-left label to choose station loading or external loading; click the right value
-to choose a named loading waypoint. Select a different unloading waypoint and
-a cargo supported by the attached discharge compartments. Choices are saved;
-cargo uses its fill type name rather than a save-dependent numeric ID.
+The street HUD offers drive only, unload only, transport once and repeat transport.
+Click a destination or the operation row to open the common native destination
+dialog. Loading/unloading lists are shown together. Switch to the cargo view to
+configure up to three entries, each with a minimum, maximum and trip limit.
+HUD cargo opens that view directly. Both views share one private draft; only OK
+applies it. Back cancels the draft. Copy/paste uses a value snapshot rather than
+retaining references to a source vehicle. Choices are saved; cargo uses its fill
+type name rather than a save-dependent numeric ID.
 
 Station loading uses native LoadTrigger APIs and native source/farm checks.
-External loading waits at the waypoint until every compatible compartment is
-at least 99% full. Unloading uses native AI discharge at registered unloading
+External loading waits at the waypoint until every assigned compartment reaches
+its configured minimum (default 99%). Station loading targets the maximum; it
+accepts the minimum if the source is exhausted. A configured 100% maximum uses
+99% as a fill reserve. Unloading uses native AI discharge at registered unloading
 triggers, one compartment after another, until all compatible compartments are
 empty. No ground unloading or transfer into another vehicle is attempted.
 Native cover/discharge animations finish before departing. Empty sources and
 full receivers cause waiting at the compartment currently inside the trigger.
+
+With multiple cargo off, entries run in slot order until their trip limits are
+used. Zero means unlimited, so an unlimited first entry deliberately keeps running.
+With multiple cargo on, every active entry gets at least one separate compatible
+compartment. A bounded three-entry matching search avoids consuming the only
+specialised compartment with a general-purpose assignment. Incompatible, duplicate
+or overcommitted configurations are rejected. Loaded unselected cargo is rejected.
+The assignment remains fixed inside each service phase. Each completed unloading
+increments a slot once, regardless of trailer count; slots at their limit are
+omitted on the next trip. If all slots are complete, repeat transport ends. Counters
+reset at helper start and are not persistent in-progress job resumption state.
+Unload only snapshots all currently loaded discharge compartments of any cargo;
+it needs no loading waypoint or cargo selection and ends after delivery.
 
 Trigger handling starts on the last approach, within two estimated train lengths
 (at least 15 m). Place each station destination far enough AFTER its trigger

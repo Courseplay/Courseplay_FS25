@@ -3656,4 +3656,82 @@ TPS extension
             <Text language="en"><![CDATA[Waiting for loading/unloading preparation to finish]]></Text>
         </Translation>
     </Category>
+    <Category name="Street transport configuration">
+        <Translation name="CP_street_mode_unloadOnly">
+            <Text language="de">Nur entladen</Text>
+            <Text language="en">Unload only</Text>
+        </Translation>
+        <Translation name="CP_street_multipleCargo_title">
+            <Text language="de">Mehrere Ladegüter</Text>
+            <Text language="en">Multiple cargo types</Text>
+        </Translation>
+        <Translation name="CP_street_multipleCargo_tooltip">
+            <Text language="de">Ein: getrennte Fächer für alle aktiven Einträge. Aus: Einträge nacheinander gemäß Transportanzahl.</Text>
+            <Text language="en">On: separate compartments for all active entries. Off: process entries in order according to their trip limits.</Text>
+        </Translation>
+        <Translation name="CP_street_cargo2_title">
+            <Text language="de">Ladegut 2</Text>
+            <Text language="en">Cargo 2</Text>
+        </Translation>
+        <Translation name="CP_street_cargo2_tooltip">
+            <Text language="de">Zweiter optionaler Ladegut-Eintrag.</Text>
+            <Text language="en">Second optional cargo entry.</Text>
+        </Translation>
+        <Translation name="CP_street_cargo3_title">
+            <Text language="de">Ladegut 3</Text>
+            <Text language="en">Cargo 3</Text>
+        </Translation>
+        <Translation name="CP_street_cargo3_tooltip">
+            <Text language="de">Dritter optionaler Ladegut-Eintrag.</Text>
+            <Text language="en">Third optional cargo entry.</Text>
+        </Translation>
+        <Translation name="CP_street_min_title">
+            <Text language="de">Mindestfüllstand</Text>
+            <Text language="en">Minimum fill level</Text>
+        </Translation>
+        <Translation name="CP_street_min_tooltip">
+            <Text language="de">Je Fach. Externe Befüllung: ab diesem Wert abfahren. Station: Teilbeladung akzeptieren, wenn die Quelle leer ist.</Text>
+            <Text language="en">Per compartment. External loading: depart at this level. Station: accept a partial load if the source is empty.</Text>
+        </Translation>
+        <Translation name="CP_street_max_title">
+            <Text language="de">Maximalfüllstand</Text>
+            <Text language="en">Maximum fill level</Text>
+        </Translation>
+        <Translation name="CP_street_max_tooltip">
+            <Text language="de">Ziel beim Stationsladen; 100 % verwendet 99 % mit Füllreserve.</Text>
+            <Text language="en">Target for station loading; 100% uses 99% with a fill reserve.</Text>
+        </Translation>
+        <Translation name="CP_street_runs_title">
+            <Text language="de">Transporte (0 = unbegrenzt)</Text>
+            <Text language="en">Trips (0 = unlimited)</Text>
+        </Translation>
+        <Translation name="CP_street_runs_tooltip">
+            <Text language="de">Vollständig entladene Transporte je Eintrag. Zähler startet bei jedem Helferstart neu.</Text>
+            <Text language="en">Fully unloaded trips per entry. Counters reset when starting the helper.</Text>
+        </Translation>
+        <Translation name="CP_street_cargoMenu">
+            <Text language="de">Transport: Ladegüter und Füllgrenzen</Text>
+            <Text language="en">Transport: cargo and fill limits</Text>
+        </Translation>
+        <Translation name="CP_street_targetMenu">
+            <Text language="de">Transport: Lade- und Entladeziel</Text>
+            <Text language="en">Transport: loading and unloading destinations</Text>
+        </Translation>
+        <Translation name="CP_street_invalidLimits">
+            <Text language="de">Mindestfüllstand darf nicht über dem Maximalfüllstand liegen.</Text>
+            <Text language="en">Minimum fill level must not exceed the maximum.</Text>
+        </Translation>
+        <Translation name="CP_street_switchMenu">
+            <Text language="de">Ziele / Ladegut</Text>
+            <Text language="en">Destinations / cargo</Text>
+        </Translation>
+        <Translation name="CP_street_copyTransport">
+            <Text language="de">Kopieren</Text>
+            <Text language="en">Copy</Text>
+        </Translation>
+        <Translation name="CP_street_pasteTransport">
+            <Text language="de">Einfügen</Text>
+            <Text language="en">Paste</Text>
+        </Translation>
+    </Category>
 </Translations>

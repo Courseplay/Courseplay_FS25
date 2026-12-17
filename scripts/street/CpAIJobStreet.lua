@@ -30,6 +30,18 @@ function CpStreetJobParameters:generateCargo(setting,lastValue)
     return values,texts,available[lastValue] and lastValue or 0
 end
 
+function CpStreetJobParameters:getCargoEntries()
+    local entries={}
+    for i=1,3 do
+        local cargo=self[i==1 and 'cargo' or 'cargo'..i]
+        if cargo and cargo:getValue()>0 then
+            entries[#entries+1]={slot=i,fillType=cargo:getValue(),min=self['min'..i]:getValue()/100,
+                max=self['max'..i]:getValue()/100,runs=self['runs'..i]:getValue()}
+        end
+    end
+    return entries
+end
+
 CpAIJobStreet=CpObject(CpAIJob)
 CpAIJobStreet.name='STREET_WORKER_CP'
 CpAIJobStreet.jobName='CP_street_job'
@@ -53,6 +65,7 @@ function CpAIJobStreet:applyCurrentState(vehicle,mission,farmId,isDirectStart)
     self.cpJobParameters:validateSettings()
 end
 function CpAIJobStreet:setValues()
+    self.streetCompleted={} -- Counts belong to this helper session, not the saved configuration.
     self:resetTasks();self.streetTask:setVehicle(self:getVehicle())
 end
 --- Basic start validation is cheap; graph search runs once in the strategy,
@@ -65,15 +78,26 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
     local mode=parameters.mode and parameters.mode:getValue() or 1
     local goalId=overrideGoal or parameters.target:getValue()
     if mode>1 then
-        local load=parameters.loadTarget:getValue();local unload=parameters.target:getValue();local cargo=parameters.cargo:getValue()
-        if not g_cpStreetNetwork.nodes[load] or not g_cpStreetNetwork.nodes[load].name or load==unload or
-            not g_cpStreetNetwork.nodes[unload] or not g_cpStreetNetwork.nodes[unload].name then return nil,'CP_street_transportTargets' end
-        local units=CpStreetTransport.getUnits(vehicle,cargo)
-        if cargo<=0 or #units==0 then return nil,'CP_street_transportCargo' end
-        local full,empty,error=CpStreetTransport.getLevels(units,cargo)
-        if error then return nil,'CP_street_transportCargo' end
-        goalId=overrideGoal or (full and unload or load)
-        transport={mode=mode,load=load,unload=unload,cargo=cargo,method=parameters.loadMethod:getValue(),phase=goalId==load and 'load' or 'unload'}
+        local load=parameters.loadTarget:getValue();local unload=parameters.target:getValue()
+        if not g_cpStreetNetwork.nodes[unload] or not g_cpStreetNetwork.nodes[unload].name or
+            (mode~=4 and (not g_cpStreetNetwork.nodes[load] or not g_cpStreetNetwork.nodes[load].name or load==unload)) then
+            return nil,'CP_street_transportTargets'
+        end
+        local entries=parameters:getCargoEntries()
+        local plan
+        if mode==4 then
+            plan=CpStreetCargoPlan.forUnloading(vehicle)
+            if #plan==0 then return nil,'CP_street_transportCargo' end
+        else
+            -- Only an in-session next leg consumes counters. Validation of a
+            -- fresh start must still work after a previous session exhausted them.
+            plan=CpStreetCargoPlan.assign(vehicle,entries,parameters.multipleCargo:getValue(),overrideGoal and self.streetCompleted or nil)
+            if not plan then return nil,'CP_street_transportCargo' end
+        end
+        local full=CpStreetCargoPlan.levels(plan)
+        goalId=overrideGoal or ((mode==4 or full) and unload or load)
+        transport={mode=mode,load=load,unload=unload,cargo=plan[1].fillType,
+            method=parameters.loadMethod:getValue(),phase=goalId==unload and 'unload' or 'load',plan=plan}
     end
     local request={goalId=goalId,junctionRange=30,revision=g_cpStreetNetwork.revision,transport=transport}
     if not g_cpStreetNetwork.nodes[goalId] or not g_cpStreetNetwork.nodes[goalId].name then return nil,'CP_street_noTarget',request end

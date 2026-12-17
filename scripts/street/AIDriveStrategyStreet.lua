@@ -38,9 +38,13 @@ function AIDriveStrategyStreet:startWithoutCourse()
     local request=self.routeRequest
     if request.transport then
         self.transportConfig=request.transport;self.transportPhase=request.transport.phase
-        self.transportService=CpStreetTransport(self.vehicle,request.transport.cargo,request.transport.method)
+        self.transportService=CpStreetTransport(self.vehicle,request.transport.cargo,request.transport.method,request.transport.plan)
         self.transportZone=math.max(15,AIUtil.getLength(self.vehicle)*2)
         CpStreetDiagnostics.log(self.vehicle,'transport leg: %s to #%d, cargo %d, loading method %d',self.transportPhase,request.goalId,request.transport.cargo,request.transport.method)
+        for i,unit in ipairs(request.transport.plan or {}) do
+            CpStreetDiagnostics.log(self.vehicle,'transport compartment %d: slot %d, cargo %d, minimum %.0f%%, maximum %.0f%%',
+                i,unit.slot or 0,unit.fillType,unit.min*100,unit.max*100)
+        end
     end
     CpStreetDiagnostics.begin(self.vehicle,request)
     self.streetEnvelope=CpStreetConsistEnvelope.create(self.vehicle,request.radius)
@@ -271,8 +275,20 @@ function AIDriveStrategyStreet:setTransportStatus(status)
 end
 function AIDriveStrategyStreet:nextTransportLeg()
     local config=self.transportConfig
-    if self.transportPhase=='unload' and config.mode==2 then
-        self:setTransportStatus(nil);self:setCurrentTaskFinished();return
+    if self.transportPhase=='unload' then
+        self.job.streetCompleted=self.job.streetCompleted or {}
+        local seen={}
+        for _,unit in ipairs(config.plan or {}) do
+            if unit.slot and not seen[unit.slot] then
+                seen[unit.slot]=true
+                self.job.streetCompleted[unit.slot]=(self.job.streetCompleted[unit.slot] or 0)+1
+                CpStreetDiagnostics.log(self.vehicle,'transport cargo slot %d: %d completed deliveries',unit.slot,self.job.streetCompleted[unit.slot])
+            end
+        end
+        local remaining=CpStreetCargoPlan.hasRemaining(self.job.cpJobParameters:getCargoEntries(),self.job.streetCompleted)
+        if config.mode==2 or config.mode==4 or not remaining then
+            self:setTransportStatus(nil);self:setCurrentTaskFinished();return
+        end
     end
     local goal=self.transportPhase=='load' and config.unload or config.load
     self.transportService:delete();self.transportService=nil;self:setTransportStatus(nil)

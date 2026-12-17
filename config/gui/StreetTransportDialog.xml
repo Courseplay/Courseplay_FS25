@@ -1,0 +1,86 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<GUI onOpen="onOpen" onClose="onClose" onCreate="onCreate">
+    <GuiElement profile="newLayer"/>
+    <Bitmap profile="dialogFullscreenBg" id="dialogBg"/>
+    <GuiElement profile="fs25_dialogBg" id="dialogElement" size="1200px 850px">
+        <ThreePartBitmap profile="fs25_dialogBgMiddleSmall"/>
+        <ThreePartBitmap profile="fs25_dialogBgTopSmall"/>
+        <ThreePartBitmap profile="fs25_dialogBgBottom"/>
+        <GuiElement profile="fs25_dialogContentContainer">
+            <Text profile="fs25_dialogTitle" id="titleText" position="0px -30px"/>
+            <GuiElement id="mode" position="20px -110px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="method" position="400px -110px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="multiple" position="780px -110px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <Text profile="fs25_dialogTitle" id="headers[1]" position="20px -160px" size="350px 40px" with="anchorTopLeft"/>
+            <SmoothList id="lists[1]" position="20px -430px" size="350px 250px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" with="anchorTopLeft">
+                <ListItem profile="fs25_pricesProductListItem">
+                    <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px"/>
+                </ListItem>
+            </SmoothList>
+            <GuiElement id="minimum[1]" position="20px -520px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="maximum[1]" position="20px -595px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="runs[1]" position="20px -670px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <Text profile="fs25_dialogTitle" id="headers[2]" position="400px -160px" size="350px 40px" with="anchorTopLeft"/>
+            <SmoothList id="lists[2]" position="400px -430px" size="350px 250px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" with="anchorTopLeft">
+                <ListItem profile="fs25_pricesProductListItem">
+                    <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px"/>
+                </ListItem>
+            </SmoothList>
+            <GuiElement id="minimum[2]" position="400px -520px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="maximum[2]" position="400px -595px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="runs[2]" position="400px -670px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <Text profile="fs25_dialogTitle" id="headers[3]" position="780px -160px" size="350px 40px" with="anchorTopLeft"/>
+            <SmoothList id="lists[3]" position="780px -430px" size="350px 250px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" with="anchorTopLeft">
+                <ListItem profile="fs25_pricesProductListItem">
+                    <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px"/>
+                </ListItem>
+            </SmoothList>
+            <GuiElement id="minimum[3]" position="780px -520px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="maximum[3]" position="780px -595px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+            <GuiElement id="runs[3]" position="780px -670px" size="350px 70px" with="anchorTopLeft">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="100% 30px" position="0px 30px"/>
+                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged"/>
+            </GuiElement>
+        </GuiElement>
+        <BoxLayout profile="fs25_dialogButtonBox">
+            <Button profile="buttonBack" onClick="onClickDiscard" text="$l10n_button_back"/>
+            <Button profile="buttonOK" onClick="onClickOk" text="$l10n_button_ok"/>
+            <Button profile="buttonActivate" inputAction="MENU_ACTIVATE" onClick="onCargo" text="$l10n_CP_street_switchMenu"/>
+            <Button profile="buttonActivate" inputAction="MENU_EXTRA_1" onClick="onCopy" text="$l10n_CP_street_copyTransport"/>
+            <Button profile="buttonActivate" inputAction="MENU_EXTRA_2" onClick="onPaste" text="$l10n_CP_street_pasteTransport"/>
+        </BoxLayout>
+    </GuiElement>
+</GUI>

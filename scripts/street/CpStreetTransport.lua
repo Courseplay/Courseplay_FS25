@@ -26,21 +26,12 @@ function CpStreetTransport.getUnits(vehicle,fillType)
     end
     return units
 end
-function CpStreetTransport.getLevels(units,fillType)
-    local full,empty=true,true
-    for _,unit in ipairs(units) do
-        local object,index=unit.object,unit.index
-        if object.isDeleted then return false,false,'trailer removed' end
-        local level,capacity=object:getFillUnitFillLevel(index),object:getFillUnitCapacity(index)
-        if capacity<=0 then return false,false,'cargo capacity lost' end
-        if level>0.01 and object:getFillUnitFillType(index)~=fillType then return false,false,'different cargo in trailer' end
-        full=full and level/capacity>=0.99;empty=empty and level<=0.01
+function CpStreetTransport:init(vehicle,fillType,method,plan)
+    self.vehicle=vehicle;self.method=method
+    self.units=plan or self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0
+    for _,unit in ipairs(self.units) do
+        unit.fillType=unit.fillType or fillType;unit.min=unit.min or 0.99;unit.max=unit.max or 0.99
     end
-    return full,empty
-end
-function CpStreetTransport:init(vehicle,fillType,method)
-    self.vehicle=vehicle;self.fillType=fillType;self.method=method
-    self.units=self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0
 end
 function CpStreetTransport:prepare()
     for _,unit in ipairs(self.units) do
@@ -80,10 +71,34 @@ end
 function CpStreetTransport:finishedDischarge()
     self.discharge=nil
 end
+function CpStreetTransport:hasAvailableSource()
+    for trigger in pairs(self.loadTriggers) do
+        if trigger.source and trigger.source.getAllFillLevels then
+            local levels=trigger.source:getAllFillLevels(self.vehicle:getActiveFarm()) or {}
+            for _,candidate in pairs(trigger.fillableObjects or {}) do
+                for _,unit in ipairs(self.units) do
+                    if candidate.object==unit.object and candidate.fillUnitIndex==unit.index and
+                        (levels[unit.fillType] or 0)>0 and (not trigger.fillTypes or trigger.fillTypes[unit.fillType]) and
+                        unit.object:getFillUnitFillLevel(unit.index)/unit.object:getFillUnitCapacity(unit.index)<unit.max then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
 function CpStreetTransport:update(phase,atDestination)
     if self.cancelled then return false,true,'stopped' end
     if #self.units==0 then self.error='no compatible cargo trailer';return false,true,'error' end
-    local full,empty,error=self.getLevels(self.units,self.fillType)
+    local full,empty,error=CpStreetCargoPlan.levels(self.units)
+    -- At the waypoint an unavailable source may be accepted only after every
+    -- compartment has its configured minimum. An active transfer aims for max.
+    if phase=='load' and atDestination and not self.loading then
+        local minimum=CpStreetCargoPlan.levels(self.units,true)
+        if self.method==2 then full=minimum
+        elseif minimum and not self:hasAvailableSource() then full=true end
+    end
     if error then self.error=error;return false,true,'error' end
     if self.discharge then
         local d=self.discharge
@@ -102,33 +117,38 @@ function CpStreetTransport:update(phase,atDestination)
             local t=self.loading.trigger
             if self.loadTriggers[t] and t.isLoading and t.currentFillableObject==self.loading.object then
                 local u=self.loading
-                if u.object:getFillUnitFillLevel(u.index)/u.object:getFillUnitCapacity(u.index)<0.99 then return false,true,'loading' end
+                if u.object:getFillUnitFillLevel(u.index)/u.object:getFillUnitCapacity(u.index)<u.max then return false,true,'loading' end
                 self:stopLoading()
             else self.loading=nil end
         end
         for trigger in pairs(self.loadTriggers) do
             if trigger.setIsLoading and trigger.source and trigger.source.getAllFillLevels and
-                (not trigger.fillTypes or trigger.fillTypes[self.fillType]) then
+                trigger.fillableObjects then
                 for _,candidate in pairs(trigger.fillableObjects or {}) do
                     for _,unit in ipairs(self.units) do
                         local object,index=unit.object,unit.index
                         if candidate.object==object and candidate.fillUnitIndex==index and
-                            object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)<0.99 then
+                            (not trigger.fillTypes or trigger.fillTypes[unit.fillType]) and
+                            object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)<unit.max then
                             -- Wait at THIS compartment even if the source is
                             -- empty/busy or its cover is still opening. Driving
                             -- past would strand an unfilled first trailer.
                             if not trigger.isLoading and g_time>=self.nextAttempt then
                                 self.nextAttempt=g_time+750
                                 local levels=trigger.source:getAllFillLevels(self.vehicle:getActiveFarm())
-                                if levels and (levels[self.fillType] or 0)>0 and
-                                    object:getFillUnitAllowsFillType(index,self.fillType) and
+                                if levels and (levels[unit.fillType] or 0)>0 and
+                                    object:getFillUnitAllowsFillType(index,unit.fillType) and
                                     object:getFillUnitSupportsToolType(index,ToolType.TRIGGER) then
-                                    trigger:setIsLoading(true,object,index,self.fillType)
-                                    self.loading={trigger=trigger,object=object,index=index}
+                                    trigger:setIsLoading(true,object,index,unit.fillType)
+                                    self.loading={trigger=trigger,object=object,index=index,max=unit.max}
                                     return false,true,'loading'
                                 end
                             end
-                            return false,true,'waitingLoad'
+                            local levels=trigger.source:getAllFillLevels(self.vehicle:getActiveFarm()) or {}
+                            local ratio=object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)
+                            if ratio+0.00001<math.min(unit.min,0.99) or (levels[unit.fillType] or 0)>0 then
+                                return false,true,'waitingLoad'
+                            end
                         end
                     end
                 end
