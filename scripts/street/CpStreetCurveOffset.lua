@@ -4,6 +4,8 @@ CpStreetCurveOffset={}
 -- Temporary street-prototype tuning: scale lateral displacement only.
 -- Keep the existing lead-in/out length and all final validation unchanged.
 CpStreetCurveOffset.OUTWARD_FACTOR=0.5
+CpStreetCurveOffset.MIN_TURN=math.rad(30)
+CpStreetCurveOffset.FULL_TURN=math.rad(60)
 local function smooth(t)
     t=math.max(0,math.min(1,t))
     return t*t*t*(10+t*(-15+6*t))
@@ -15,7 +17,9 @@ function CpStreetCurveOffset.apply(reference,profile)
         if #clean==0 or (p-clean[#clean]):length()>0.01 then clean[#clean+1]=p end
     end
     path=Polyline(clean);path:calculateProperties()
-    local stations={0};local targets={};local maximum=0
+    local stations={0};local targets={};local maximum=0;local groups={}
+    local joinGap=math.max(6,profile.vehicleRadius or 6)
+    local turnWindow=math.max(24,math.min(60,4*(profile.planningRadius or profile.vehicleRadius)))
     local loss=profile.lossSquared or 0
     for i=2,#path do stations[i]=stations[i-1]+(path[i]-path[i-1]):length() end
     for i=2,#path-1 do
@@ -32,13 +36,39 @@ function CpStreetCurveOffset.apply(reference,profile)
             local reserve=(profile.lateralReserve or 0)*math.min(1,(profile.vehicleRadius or radius)/radius)
             local targetRadius=radius+reserve
             local offset=math.sqrt(targetRadius*targetRadius+loss)-radius
-            if offset>0.03 then
-                local side=cross>0 and -1 or 1
-                targets[#targets+1]={s=stations[i],offset=side*offset}
-                maximum=math.max(maximum,offset)
+            local turn=math.abs(math.atan2(cross,ax*bx+ay*by))
+            if turn>0.0005 then
+                local sign=cross>0 and 1 or -1
+                local group=groups[#groups]
+                if not group or group.sign~=sign or stations[i]-group.last>joinGap then
+                    group={sign=sign,points={},angles={0}};groups[#groups+1]=group
+                end
+                group.last=stations[i]
+                local n=#group.points+1
+                group.points[n]={s=stations[i],offset=-sign*offset}
+                group.angles[n+1]=group.angles[n]+turn
             end
         end
     end
+    -- Add waypoint heading changes over a coherent left/right bend, not one
+    -- vertex at a time. Cap the distance window so a very long, shallow road
+    -- arc does not trigger a full maneuver merely by eventually turning 90 deg.
+    for _,group in ipairs(groups) do
+        local first,last=1,0
+        for i,p in ipairs(group.points) do
+            while first<=#group.points and group.points[first].s<p.s-turnWindow/2 do first=first+1 end
+            last=math.max(last,first-1)
+            while last<#group.points and group.points[last+1].s<=p.s+turnWindow/2 do last=last+1 end
+            local turn=group.angles[last+1]-group.angles[first]
+            local gain=smooth((turn-CpStreetCurveOffset.MIN_TURN)/(CpStreetCurveOffset.FULL_TURN-CpStreetCurveOffset.MIN_TURN))
+            local offset=p.offset*gain
+            if math.abs(offset)>0.03 then
+                targets[#targets+1]={s=p.s,offset=offset}
+                maximum=math.max(maximum,math.abs(offset))
+            end
+        end
+    end
+    table.sort(targets,function(a,b) return a.s<b.s end)
     local total=stations[#path] or 0
     local lead=math.max(12,2*(profile.planningRadius or profile.vehicleRadius),5*maximum)
     local result=Polyline();local shifted=0;local actualMaximum=0;local first,last=1,0
