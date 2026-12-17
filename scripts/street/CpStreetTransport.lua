@@ -2,6 +2,19 @@
 --- purchase logic; this class never edits fill levels or unloads to the ground.
 CpStreetTransport=CpObject()
 CpStreetTransport.loadTriggers=setmetatable({},{__mode='k'})
+function CpStreetTransport.getApproachDistance(vehicle)
+    local length,seen=0,{}
+    local function add(object)
+        if object and not seen[object] then
+            seen[object]=true;length=length+(object.size and object.size.length or 6)
+        end
+    end
+    add(vehicle)
+    for _,object in pairs(vehicle.getChildVehicles and vehicle:getChildVehicles() or {}) do add(object) end
+    -- AI agent dimensions can omit trailers. Their physical lengths provide
+    -- a conservative lower bound so the leading compartment is not missed.
+    return math.max(15,length*2,AIUtil.getLength(vehicle)*2)
+end
 function CpStreetTransport.getUnits(vehicle,fillType)
     local units,seenObjects={},{}
     local objects,visited={},{}
@@ -50,7 +63,7 @@ function CpStreetTransport:logUnit(action,unit)
 end
 function CpStreetTransport:init(vehicle,fillType,method,plan)
     self.vehicle=vehicle;self.method=method
-    self.units=plan or self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0
+    self.units=plan or self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0;self.seenAtSource={}
     for _,unit in ipairs(self.units) do
         unit.fillType=unit.fillType or fillType;unit.min=unit.min or 0.99;unit.max=unit.max or 0.99
     end
@@ -72,7 +85,7 @@ end
 function CpStreetTransport:close()
     if self.closingAt then return end
     self:stopLoading();self.closingAt=g_time
-    for _,unit in ipairs(self.units) do self:logUnit('service complete',unit) end
+    for _,unit in ipairs(self.units) do self:logUnit(self.cancelled and 'cancelled' or 'closing',unit) end
     for unit in pairs(self.opened) do
         if not unit.object.isDeleted and unit.object.aiFinishLoading then unit.object:aiFinishLoading(unit.index) end
     end
@@ -111,18 +124,51 @@ function CpStreetTransport:hasAvailableSource()
     end
     return false
 end
+function CpStreetTransport:observeLoadingTriggers()
+    for trigger in pairs(self.loadTriggers) do
+        for _,candidate in pairs(trigger.fillableObjects or {}) do
+            for _,unit in ipairs(self.units) do
+                if candidate.object==unit.object and candidate.fillUnitIndex==unit.index and not self.seenAtSource[unit] then
+                    self.seenAtSource[unit]=true
+                    self:logUnit('entered loading trigger',unit)
+                    if CpStreetDiagnostics then
+                        local levels=trigger.source and trigger.source.getAllFillLevels and trigger.source:getAllFillLevels(self.vehicle:getActiveFarm()) or {}
+                        local o,i=unit.object,unit.index
+                        CpStreetDiagnostics.log(self.vehicle,'transport source: trailer %s, slot %d, cargo %d, available %s litres, trigger supports %s, compartment allows %s, loading %s',
+                            tostring(o.id or o.rootNode or '?'),unit.slot or 0,unit.fillType,tostring(levels[unit.fillType] or 0),
+                            tostring(not trigger.fillTypes or trigger.fillTypes[unit.fillType] or false),
+                            tostring(o.getFillUnitAllowsFillType and o:getFillUnitAllowsFillType(i,unit.fillType) or false),tostring(trigger.isLoading or false))
+                    end
+                end
+            end
+        end
+    end
+    for _,unit in ipairs(self.units) do
+        local ratio=unit.object:getFillUnitFillLevel(unit.index)/unit.object:getFillUnitCapacity(unit.index)
+        if not self.seenAtSource[unit] and ratio+0.00001<unit.max then return false end
+    end
+    return true
+end
 function CpStreetTransport:update(phase,atDestination)
     if self.cancelled then return false,true,'stopped' end
     if #self.units==0 then self.error='no compatible cargo trailer';return false,true,'error' end
     local full,empty,error=CpStreetCargoPlan.levels(self.units)
-    -- At the waypoint an unavailable source may be accepted only after every
-    -- compartment has its configured minimum. An active transfer aims for max.
+    if error then self.error=error;return false,true,'error' end
+    local allSeen=true
+    if phase=='load' and self.method==1 then allSeen=self:observeLoadingTriggers() end
+    -- Partial loading requires an actual trigger encounter for every unfinished
+    -- compartment. Absence from the trigger is not evidence of an empty source.
     if phase=='load' and atDestination and not self.loading then
         local minimum=CpStreetCargoPlan.levels(self.units,true)
         if self.method==2 then full=minimum
-        elseif minimum and not self:hasAvailableSource() then full=true end
+        elseif minimum and allSeen and not self:hasAvailableSource() then full=true end
     end
-    if error then self.error=error;return false,true,'error' end
+    if phase=='load' and self.method==1 and atDestination and not allSeen and not self.reportedMissingSource then
+        self.reportedMissingSource=true
+        for _,unit in ipairs(self.units) do
+            if not self.seenAtSource[unit] then self:logUnit('not seen at loading trigger; check destination/approach',unit) end
+        end
+    end
     if self.discharge then
         local d=self.discharge
         if d.object:getAIHasFinishedDischarge(d.node) then self.discharge=nil

@@ -39,7 +39,8 @@ function AIDriveStrategyStreet:startWithoutCourse()
     if request.transport then
         self.transportConfig=request.transport;self.transportPhase=request.transport.phase
         self.transportService=CpStreetTransport(self.vehicle,request.transport.cargo,request.transport.method,request.transport.plan)
-        self.transportZone=math.max(15,AIUtil.getLength(self.vehicle)*2)
+        self.transportZone=CpStreetTransport.getApproachDistance(self.vehicle)
+        CpStreetDiagnostics.log(self.vehicle,'transport trigger monitoring starts %.1fm before the destination',self.transportZone)
         CpStreetDiagnostics.log(self.vehicle,'transport leg: %s to #%d, cargo %d, loading method %d',self.transportPhase,request.goalId,request.transport.cargo,request.transport.method)
         for i,unit in ipairs(request.transport.plan or {}) do
             CpStreetDiagnostics.log(self.vehicle,'transport compartment %d: slot %d, cargo %d, minimum %.0f%%, maximum %.0f%%',
