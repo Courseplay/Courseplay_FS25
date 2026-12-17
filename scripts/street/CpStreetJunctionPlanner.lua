@@ -7,8 +7,9 @@ local function delta(a,b) return math.abs((a-b+math.pi)%(2*math.pi)-math.pi) end
 local function append(points,p)
     if #points==0 or distance(points[#points],p)>0.01 then points[#points+1]=Vertex(p.x,p.y) end
 end
-function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle)
-    self.edges={};self.radius=radius;self.constraints=constraints;self.vehicle=vehicle
+function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle,consist)
+    self.edges={};self.vehicleRadius=radius;self.radius=consist and consist.planningRadius or radius
+    self.constraints=constraints;self.vehicle=vehicle
     self.output={};self.edgeIndex=1;self.entryIndex=1;self.attempts=0
     self.solver=DubinsSolver()
     for _,edge in ipairs(edges or {}) do
@@ -136,6 +137,11 @@ function CpStreetJunctionPlanner:update()
     path.logger:setLevel(Logger.level.warning)
     path:ensureMinimumRadius(self.radius,false,0.5)
     path:splitEdges(1)
+    -- Radius smoothing/subdivision can leave near-identical join vertices;
+    -- remove these before measuring curvature or handing the course to PPC.
+    local clean={}
+    for _,p in ipairs(path) do append(clean,p) end
+    path=Polyline(clean);path:calculateProperties()
     if #path>20000 then return true,nil,'junction route exceeds 20000 points' end
     return true,path
 end

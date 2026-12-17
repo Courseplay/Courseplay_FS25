@@ -37,6 +37,11 @@ function AIDriveStrategyStreet:startWithoutCourse()
     self.preparing=true;self.preparingAt=g_time;self.planning=true;self.searchAt=g_time
     local request=self.routeRequest
     CpStreetDiagnostics.begin(self.vehicle,request)
+    self.streetEnvelope=CpStreetConsistEnvelope.create(self.vehicle,request.radius)
+    self.vehicle.cpStreetRoutePreview.consist=self.streetEnvelope
+    CpStreetDiagnostics.log(self.vehicle,'consist estimate: %s, %d links, %d ignored; steering radius %.1fm, curve radius %.1fm, estimated cut-in %.1fm',
+        self.streetEnvelope.source,self.streetEnvelope.links,self.streetEnvelope.ignored,request.radius,
+        self.streetEnvelope.planningRadius,self.streetEnvelope.cutIn)
     local network=g_cpStreetNetwork
     if network.segmentModelRevision~=network.revision then
         network.segmentModel=CpStreetSegmentModel.fromNetwork(network);network.segmentModelRevision=network.revision
@@ -133,7 +138,7 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     search.constraints.streetTopologyOnly=false
     if search.pathfinder.options.flexibleTransitions and not search.junctionsDone then
         search.junctionPlanner=search.junctionPlanner or CpStreetJunctionPlanner(search.pathfinder.streetEdges,
-            self.routeRequest.radius,search.constraints,self.vehicle)
+            self.routeRequest.radius,search.constraints,self.vehicle,self.streetEnvelope)
         local done,path,reason=search.junctionPlanner:update()
         if not done then return end
         if not path then
@@ -200,7 +205,7 @@ function AIDriveStrategyStreet:getDriveData(dt)
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
     self:setMaxSpeed(math.max(2,math.min(self.MAX_SPEED,distance*2)))
     local radius=self.course:getMinRadiusWithinDistance(self.ppc:getRelevantWaypointIx(),15)
-    if radius and radius<self.turningRadius*2 then self:setMaxSpeed(15) end
+    if radius and radius<(self.streetEnvelope and self.streetEnvelope.planningRadius or self.turningRadius)*2 then self:setMaxSpeed(15) end
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end

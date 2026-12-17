@@ -99,3 +99,25 @@ whitelisted pairs, fragment source IDs and diagnostics only. It contains no vehi
 surface resolver or collision result. Applying network changes invalidates it;
 ordinary saving does not. Reloading starts with a cold cache. Every new job still
 performs its radius-specific local transitions and native collision validation.
+
+## Approximate consist curve allowance
+
+CpStreetConsistEnvelope refreshes GIANTS AIDrivable attachment geometry once at
+street-job start and reads attachmentsTrailerOffsetData in its native four-value
+layout. The existing steering/implement radius remains the topology baseline.
+For local curves, positive steady-circle losses max(0,L^2-h^2) are accumulated,
+then R_curve = sqrt(R_base^2 + sum(losses)) + excess-width allowance + 0.25 m.
+Zero-collision dollies are included. Empty or unavailable data preserves the base
+radius; malformed/out-of-range links are omitted and counted in debug output.
+
+This is deliberately a conservative approximation, not GIANTS' native planner,
+not an articulated transient simulation and not a trailer collision proof. It can
+overestimate separate attachment branches. Reverse maneuvering, steering axles,
+rear overhang swing and exact lane corridors are not modeled. A failed enlarged
+curve does not silently revert to a tighter tractor-only curve. Trailer geometry
+is recalculated for each job and never stored in the network topology cache.
+
+With vehicle pathfinder debug and Dev Helper enabled, magenta local inner-track
+segments visualize the steady-circle cut-in estimate next to the accepted course.
+They are not actual trailer positions or a collision-free corridor. The existing
+native collision validation still covers the tractor/mounted-tool footprint.

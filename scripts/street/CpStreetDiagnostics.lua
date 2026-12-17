@@ -84,6 +84,21 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
             end
         end
     end
+    -- Magenta is only a steady-circle inner-track estimate, not the actual
+    -- simulated trailer position or a collision-free trailer corridor.
+    local consist=preview.consist
+    if points and consist and consist.cutIn>0.05 and CpStreetDiagnostics.enabled(vehicle) and g_devHelper and g_devHelper.isEnabled then
+        for i=2,#points-1 do
+            local a,p,q=points[i-1],points[i],points[i+1]
+            local dx,dz=q.x-p.x,q.z-p.z;local length=math.sqrt(dx*dx+dz*dz)
+            local cross=(p.x-a.x)*dz-(p.z-a.z)*dx
+            if length>0.01 and math.abs(cross)>0.0001 and (p.x-x)^2+(p.z-z)^2<400*400 then
+                local side=cross>0 and 1 or -1
+                local ox,oz=-dz/length*side*consist.cutIn,dx/length*side*consist.cutIn
+                DebugUtil.drawDebugLine(p.x+ox,p.y+0.15,p.z+oz,q.x+ox,q.y+0.15,q.z+oz,1,0,1)
+            end
+        end
+    end
     local function marker(p,r,g,b)
         if not p or (p.x-x)^2+(p.z-z)^2>400*400 then return end
         local y=(p.y or p.height or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z))+0.3
