@@ -1,0 +1,67 @@
+--- Move the tractor's curve outside the nominal lane so the approximate inner
+--- trailer track can follow that lane. This is not a swept-area simulation.
+CpStreetCurveOffset={}
+local function smooth(t)
+    t=math.max(0,math.min(1,t))
+    return t*t*t*(10+t*(-15+6*t))
+end
+function CpStreetCurveOffset.apply(reference,profile)
+    local path=reference:clone();path:splitEdges(1)
+    local clean={}
+    for _,p in ipairs(path) do
+        if #clean==0 or (p-clean[#clean]):length()>0.01 then clean[#clean+1]=p end
+    end
+    path=Polyline(clean);path:calculateProperties()
+    local stations={0};local targets={};local maximum=0
+    local loss=profile.lossSquared or 0
+    for i=2,#path do stations[i]=stations[i-1]+(path[i]-path[i-1]):length() end
+    for i=2,#path-1 do
+        local a,p,b=path[i-1],path[i],path[i+1]
+        local ax,ay=p.x-a.x,p.y-a.y;local bx,by=b.x-p.x,b.y-p.y
+        local cross=ax*by-ay*bx
+        local la,lb=math.sqrt(ax*ax+ay*ay),math.sqrt(bx*bx+by*by)
+        local chord=(b-a):length()
+        if math.abs(cross)>0.00001 and la>0.01 and lb>0.01 then
+            local radius=la*lb*chord/(2*math.abs(cross))
+            -- Inverse of the steady-circle cut-in approximation: use the same
+            -- curve center and move OUTSIDE, rather than enlarge an arc between
+            -- fixed lane endpoints (which can cut further inside the corner).
+            local reserve=(profile.lateralReserve or 0)*math.min(1,(profile.vehicleRadius or radius)/radius)
+            local targetRadius=radius+reserve
+            local offset=math.sqrt(targetRadius*targetRadius+loss)-radius
+            if offset>0.03 then
+                local side=cross>0 and -1 or 1
+                targets[#targets+1]={s=stations[i],offset=side*offset}
+                maximum=math.max(maximum,offset)
+            end
+        end
+    end
+    local total=stations[#path] or 0
+    local lead=math.max(12,2*(profile.planningRadius or profile.vehicleRadius),5*maximum)
+    local result=Polyline();local shifted=0;local actualMaximum=0;local first,last=1,0
+    for i,p in ipairs(path) do
+        local offset,positive,negative=0,0,0
+        -- Nearby bends contribute one envelope, never a sum of offsets. Smooth
+        -- ramps preserve the original course endpoints and avoid abrupt steps.
+        while first<=#targets and targets[first].s<stations[i]-lead do first=first+1 end
+        last=math.max(last,first-1)
+        while last<#targets and targets[last+1].s<=stations[i]+lead do last=last+1 end
+        for j=first,last do
+            local target=targets[j]
+            local d=math.abs(stations[i]-target.s)
+            if d<lead then
+                local value=target.offset*smooth(1-d/lead)
+                positive=math.max(positive,value);negative=math.min(negative,value)
+            end
+        end
+        offset=(positive+negative)*math.min(smooth(stations[i]/lead),smooth((total-stations[i])/lead))
+        local a,b=path[math.max(1,i-1)],path[math.min(#path,i+1)]
+        local dx,dy=b.x-a.x,b.y-a.y;local length=math.sqrt(dx*dx+dy*dy)
+        if length>0.01 then dx,dy=dx/length,dy/length else dx,dy=1,0 end
+        result:append(Vertex(p.x-dy*offset,p.y+dx*offset))
+        if math.abs(offset)>0.03 then shifted=shifted+1 end
+        actualMaximum=math.max(actualMaximum,math.abs(offset))
+    end
+    result:calculateProperties()
+    return result,{maximum=actualMaximum,lead=lead,shifted=shifted}
+end

@@ -31,6 +31,7 @@ function CpStreetConsistEnvelope.create(vehicle,turnRadius)
         -- Steady-circle approximation: R_trailer^2 ~= R_parent^2 + h^2 - L^2.
         -- Positive losses are accumulated conservatively; this also overestimates
         -- separate attachment branches. It is not a transient swept-path model.
+        profile.lateralReserve=widthAllowance+0.25
         profile.planningRadius=math.sqrt(turnRadius*turnRadius+profile.lossSquared)+widthAllowance+0.25
         profile.cutIn=profile.planningRadius-math.sqrt(math.max(0.01,
             profile.planningRadius*profile.planningRadius-profile.lossSquared))

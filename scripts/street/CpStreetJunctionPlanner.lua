@@ -9,6 +9,8 @@ local function append(points,p)
 end
 function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle,consist)
     self.edges={};self.vehicleRadius=radius;self.radius=consist and consist.planningRadius or radius
+    self.consist=consist and consist.lossSquared and consist.lossSquared>0 and consist or nil
+    self.geometryRadius=self.consist and radius or self.radius
     self.constraints=constraints;self.vehicle=vehicle
     self.output={};self.edgeIndex=1;self.entryIndex=1;self.attempts=0
     self.solver=DubinsSolver()
@@ -64,12 +66,12 @@ function CpStreetJunctionPlanner:makeTransition(a,b,candidate)
         path[1].streetHeading=firstHeading;path:calculateProperties();return path
     end
     local start,goal=State3D(from.x,from.y,firstHeading,0),State3D(to.x,to.y,lastHeading,0)
-    local solution=self.solver:solve(start,goal,self.radius)
+    local solution=self.solver:solve(start,goal,self.geometryRadius)
     if not solution then return nil end
     local turn=delta(firstHeading,lastHeading)
     -- A mathematically valid Dubins loop is unsuitable at a road junction.
-    if solution:getLength(self.radius)>distance(from,to)+self.radius*(turn+1)*1.25 then return nil end
-    local poses=solution:getWaypoints(start,self.radius)
+    if solution:getLength(self.geometryRadius)>distance(from,to)+self.geometryRadius*(turn+1)*1.25 then return nil end
+    local poses=solution:getWaypoints(start,self.geometryRadius)
     local rotation=0;local heading=firstHeading
     local path=Polyline()
     for _,p in ipairs(poses) do
@@ -107,7 +109,10 @@ function CpStreetJunctionPlanner:update()
             -- candidates. The driver remains stopped throughout local planning.
             while self.checkIndex<=#self.transition and checks<40 do
                 local i=self.checkIndex;local p=self.transition[i];checks=checks+1
-                if not CpStreetGraphPathfinder.validatePoint(p,self.constraints) then
+                -- The nominal line is only a reference when the consist requires
+                -- an outward offset. The actual shifted course is checked in
+                -- full before driving; nominal collisions are not driven poses.
+                if not self.consist and not CpStreetGraphPathfinder.validatePoint(p,self.constraints) then
                     self.blockedPath={}
                     for j=1,i do self.blockedPath[j]=self.transition[j] end
                     self.blockedIndex=i
@@ -135,7 +140,15 @@ function CpStreetJunctionPlanner:update()
     -- Local junction arcs already fit; all resulting geometry is checked again
     -- by the normal incremental final validation before the vehicle can move.
     path.logger:setLevel(Logger.level.warning)
-    path:ensureMinimumRadius(self.radius,false,0.5)
+    path:ensureMinimumRadius(self.geometryRadius,false,0.5)
+    if self.consist then
+        self.referencePath=path:clone()
+        local shifted,stats=CpStreetCurveOffset.apply(path,self.consist)
+        path=shifted
+        CpStreetDiagnostics.log(self.vehicle,'outward curve offset: max %.2fm, lead-in/out %.1fm, %d shifted points',stats.maximum,stats.lead,stats.shifted)
+        -- Legal steering remains mandatory after adding the lateral maneuver.
+        path:ensureMinimumRadius(self.vehicleRadius,false,0.5)
+    end
     path:splitEdges(1)
     -- Radius smoothing/subdivision can leave near-identical join vertices;
     -- remove these before measuring curvature or handing the course to PPC.

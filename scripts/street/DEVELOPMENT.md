@@ -105,8 +105,9 @@ performs its radius-specific local transitions and native collision validation.
 CpStreetConsistEnvelope refreshes GIANTS AIDrivable attachment geometry once at
 street-job start and reads attachmentsTrailerOffsetData in its native four-value
 layout. The existing steering/implement radius remains the topology baseline.
-For local curves, positive steady-circle losses max(0,L^2-h^2) are accumulated,
-then R_curve = sqrt(R_base^2 + sum(losses)) + excess-width allowance + 0.25 m.
+Positive steady-circle losses max(0,L^2-h^2) are accumulated. The resulting
+curve-size estimate guides the search span, speed and smooth offset lead-in/out.
+The lateral correction below now determines the actual tractor path.
 Zero-collision dollies are included. Empty or unavailable data preserves the base
 radius; malformed/out-of-range links are omitted and counted in debug output.
 
@@ -121,3 +122,24 @@ With vehicle pathfinder debug and Dev Helper enabled, magenta local inner-track
 segments visualize the steady-circle cut-in estimate next to the accepted course.
 They are not actual trailer positions or a collision-free corridor. The existing
 native collision validation still covers the tractor/mounted-tool footprint.
+
+## Outward course correction
+
+Increasing a Dubins radius between fixed lane endpoints can move the arc further
+inside the junction. For consists with positive estimated cut-in, first construct
+a nominal route using the original vehicle radius. CpStreetCurveOffset then moves
+the tractor curve outward by approximately sqrt((R_reference + reserve)^2 + loss)
+minus R_reference. The reserve fades with curvature on gentle bends. Quintic
+lead-in/out envelopes blend the lateral maneuver into adjacent route sections;
+start and goal remain unchanged. Opposite bends blend instead of adding offsets.
+
+The nominal candidate is not a driven pose and is not rejected for collisions;
+the corrected complete course is radius-smoothed for legal tractor steering,
+height-resolved and collision-validated before driving. A collision on the final
+corrected path currently stops the job; no global alternate-road search or
+lateral-offset reduction is attempted. This remains an approximate offset method,
+not full trailer swept-volume validation or a guarantee of lane availability.
+
+Debug + Dev Helper: blue = unshifted nominal reference, cyan = accepted driven
+course, magenta = estimated inner track computed from actual course curvature.
+The reference height is resolved incrementally as well, preserving bridge levels.

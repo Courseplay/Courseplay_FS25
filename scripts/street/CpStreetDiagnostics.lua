@@ -54,6 +54,14 @@ function CpStreetDiagnostics.setBlockedPath(vehicle,path,index,constraints,isPar
     preview.blocked={boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3],x=p.x,z=-p.y,t=p.streetHeading or p:getExitHeading() or p:getEntryHeading() or 0,index=index,height=p.streetHeight,
         width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset}
 end
+function CpStreetDiagnostics.setReference(vehicle,path)
+    local preview=vehicle.cpStreetRoutePreview
+    if not preview then return end
+    preview.reference={}
+    for _,p in ipairs(path) do
+        preview.reference[#preview.reference+1]={x=p.x,y=p.streetHeight+0.3,z=-p.y}
+    end
+end
 function CpStreetDiagnostics.draw(vehicle,strategy)
     local preview=vehicle.cpStreetRoutePreview
     if not preview or not g_cpStreetNetwork or preview.revision~=g_cpStreetNetwork.revision then return end
@@ -94,8 +102,20 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
             local cross=(p.x-a.x)*dz-(p.z-a.z)*dx
             if length>0.01 and math.abs(cross)>0.0001 and (p.x-x)^2+(p.z-z)^2<400*400 then
                 local side=cross>0 and 1 or -1
-                local ox,oz=-dz/length*side*consist.cutIn,dx/length*side*consist.cutIn
+                local previous=math.sqrt((p.x-a.x)^2+(p.z-a.z)^2)
+                local chord=math.sqrt((q.x-a.x)^2+(q.z-a.z)^2)
+                local radius=previous*length*chord/(2*math.abs(cross))
+                local cutIn=radius-math.sqrt(math.max(0.01,radius*radius-(consist.lossSquared or 0)))
+                local ox,oz=-dz/length*side*cutIn,dx/length*side*cutIn
                 DebugUtil.drawDebugLine(p.x+ox,p.y+0.15,p.z+oz,q.x+ox,q.y+0.15,q.z+oz,1,0,1)
+            end
+        end
+    end
+    if preview.reference and CpStreetDiagnostics.enabled(vehicle) and g_devHelper and g_devHelper.isEnabled then
+        for i=1,#preview.reference-1 do
+            local p,q=preview.reference[i],preview.reference[i+1]
+            if (p.x-x)^2+(p.z-z)^2<400*400 then
+                DebugUtil.drawDebugLine(p.x,p.y,p.z,q.x,q.y,q.z,0.2,0.4,1)
             end
         end
     end

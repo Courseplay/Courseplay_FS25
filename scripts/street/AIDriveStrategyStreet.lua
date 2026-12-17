@@ -146,23 +146,29 @@ function AIDriveStrategyStreet:updateStreetPlanning()
             if planner.blockedPath then CpStreetDiagnostics.setBlockedPath(self.vehicle,planner.blockedPath,planner.blockedIndex,search.constraints,true) end
             self:failStreetRoute(reason);return
         end
+        self.streetReference=search.junctionPlanner.referencePath
         search.result.path=path;search.junctionsDone=true;search.junctionPlanner=nil
     end
     local path=search.result.path
     -- Resolve the whole preview incrementally before collision validation, so
     -- a rejected route is not drawn back on the terrain beyond its first hit.
     self.heightIndex=self.heightIndex or 1
-    if self.heightIndex<=#path then
-        local last=math.min(#path,self.heightIndex+39)
+    local total=#path+(self.streetReference and #self.streetReference or 0)
+    if self.heightIndex<=total then
+        local last=math.min(total,self.heightIndex+39)
         for i=self.heightIndex,last do
-            path[i].streetHeight=search.constraints.streetSurface:resolve(path[i].x,-path[i].y).height
+            local p=i<=#path and path[i] or self.streetReference[i-#path]
+            p.streetHeight=search.constraints.streetSurface:resolve(p.x,-p.y).height
         end
         self.heightIndex=last+1
         if g_time>=(self.nextHeightLogAt or 0) then
-            CpStreetDiagnostics.log(self.vehicle,'resolving road heights: %d/%d points',last,#path)
+            CpStreetDiagnostics.log(self.vehicle,'resolving road heights: %d/%d points',last,total)
             self.nextHeightLogAt=g_time+1000
         end
         return
+    end
+    if self.streetReference and not search.referenceShown then
+        CpStreetDiagnostics.setReference(self.vehicle,self.streetReference);search.referenceShown=true
     end
     self.validationIndex=self.validationIndex or 1
     local last=math.min(#path,self.validationIndex+39)
