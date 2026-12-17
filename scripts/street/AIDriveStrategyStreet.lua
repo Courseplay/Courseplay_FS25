@@ -44,6 +44,7 @@ function AIDriveStrategyStreet:startWithoutCourse()
         for i,unit in ipairs(request.transport.plan or {}) do
             CpStreetDiagnostics.log(self.vehicle,'transport compartment %d: slot %d, cargo %d, minimum %.0f%%, maximum %.0f%%',
                 i,unit.slot or 0,unit.fillType,unit.min*100,unit.max*100)
+            self.transportService:logUnit('assigned',unit)
         end
     end
     CpStreetDiagnostics.begin(self.vehicle,request)

@@ -4,14 +4,25 @@ CpStreetTransport=CpObject()
 CpStreetTransport.loadTriggers=setmetatable({},{__mode='k'})
 function CpStreetTransport.getUnits(vehicle,fillType)
     local units,seenObjects={},{}
-    local objects={vehicle}
-    for _,object in pairs(vehicle.getChildVehicles and vehicle:getChildVehicles() or {}) do objects[#objects+1]=object end
+    local objects,visited={},{}
+    local function visit(object)
+        if not object or visited[object] then return end
+        visited[object]=true;objects[#objects+1]=object
+        -- GIANTS childVehicles is post-order (last trailer first). Walk the
+        -- actual attachment tree in pre-order for cargo slots front to rear.
+        for _,implement in ipairs(object.getAttachedImplements and object:getAttachedImplements() or {}) do
+            visit(implement.object)
+        end
+    end
+    visit(vehicle)
+    -- Retain compatibility with vehicles exposing only the flat child list.
+    for _,object in ipairs(vehicle.getChildVehicles and vehicle:getChildVehicles() or {}) do visit(object) end
     for _,object in ipairs(objects) do
         if not seenObjects[object] and object.getFillUnitFillLevel and object.getFillUnitCapacity and
             object.getFillUnitFillType and object.getAICanStartDischarge and object.startAIDischarge and
             object.getAIHasFinishedDischarge and object.setManualDischargeState then
             seenObjects[object]=true
-            local seenUnits={}
+            local seenUnits,objectUnits={},{}
             local nodes=object.getAIDischargeNodes and object:getAIDischargeNodes() or
                 (object.spec_dischargeable and object.spec_dischargeable.dischargeNodes) or {}
             for _,node in pairs(nodes) do
@@ -19,12 +30,23 @@ function CpStreetTransport.getUnits(vehicle,fillType)
                 if index and not seenUnits[index] and (not fillType or
                     (object.getFillUnitSupportsFillType and object:getFillUnitSupportsFillType(index,fillType))) then
                     seenUnits[index]=true
-                    if object:getFillUnitCapacity(index)>0 then units[#units+1]={object=object,index=index,nodes=nodes} end
+                    if object:getFillUnitCapacity(index)>0 then objectUnits[#objectUnits+1]={object=object,index=index,nodes=nodes} end
                 end
             end
+            table.sort(objectUnits,function(a,b) return a.index<b.index end)
+            for _,unit in ipairs(objectUnits) do units[#units+1]=unit end
         end
     end
     return units
+end
+function CpStreetTransport:logUnit(action,unit)
+    if not CpStreetDiagnostics or unit.object.isDeleted then return end
+    local object,index=unit.object,unit.index
+    CpStreetDiagnostics.log(self.vehicle,'transport %s: %s/%s, compartment %d, slot %d, cargo %s, %.0f/%.0fl (%.1f%%), target %.0f%%',
+        action,object.getName and object:getName() or 'vehicle',tostring(object.id or object.rootNode or '?'),
+        index,unit.slot or 0,g_fillTypeManager and g_fillTypeManager:getFillTypeNameByIndex(unit.fillType) or tostring(unit.fillType),
+        object:getFillUnitFillLevel(index),object:getFillUnitCapacity(index),
+        object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)*100,unit.max*100)
 end
 function CpStreetTransport:init(vehicle,fillType,method,plan)
     self.vehicle=vehicle;self.method=method
@@ -50,6 +72,7 @@ end
 function CpStreetTransport:close()
     if self.closingAt then return end
     self:stopLoading();self.closingAt=g_time
+    for _,unit in ipairs(self.units) do self:logUnit('service complete',unit) end
     for unit in pairs(self.opened) do
         if not unit.object.isDeleted and unit.object.aiFinishLoading then unit.object:aiFinishLoading(unit.index) end
     end
@@ -140,6 +163,7 @@ function CpStreetTransport:update(phase,atDestination)
                                     object:getFillUnitAllowsFillType(index,unit.fillType) and
                                     object:getFillUnitSupportsToolType(index,ToolType.TRIGGER) then
                                     trigger:setIsLoading(true,object,index,unit.fillType)
+                                    self:logUnit('loading started',unit)
                                     self.loading={trigger=trigger,object=object,index=index,max=unit.max}
                                     return false,true,'loading'
                                 end
