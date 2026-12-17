@@ -85,3 +85,17 @@ rejected, and contiguous fragments are merged back to their source road before
 local radius-aware transition planning. Neither editor data nor savegame graph
 points, names, directions or IDs are modified. Unknown map junctions still need
 in-game review; this is geometric inference, not authoritative map metadata.
+
+## Street sensor profile and topology cache
+
+Only the street strategy installs the optional ProximitySensor.streetHeightProvider
+on its own forward/backward sensor packs. It interpolates the already validated
+local course elevations for ray origins and endpoints, including ramps/bridges.
+Stopping removes the provider. Other modes keep their terrain-based sensor rays.
+
+Virtual connections are prepared lazily on the first job per network revision and
+junction range. A transient cache on CpStreetNetwork retains the detached model,
+whitelisted pairs, fragment source IDs and diagnostics only. It contains no vehicle,
+surface resolver or collision result. Applying network changes invalidates it;
+ordinary saving does not. Reloading starts with a cold cache. Every new job still
+performs its radius-specific local transitions and native collision validation.

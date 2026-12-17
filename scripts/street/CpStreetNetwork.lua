@@ -153,7 +153,7 @@ function CpStreetNetwork:apply(draft)
     local copy=draft:copy()
     self.nodes,self.edges,self.nextId=copy.nodes,copy.edges,copy.nextId
     self.nodeCount=copy.nodeCount;self.sortedIds=nil;self.splineImportDone=copy.splineImportDone
-    self.revision=self.revision+1;self.loadFailed=false
+    self.revision=self.revision+1;self.loadFailed=false;self.streetVirtualCache=nil
     return true
 end
 function CpStreetNetwork.schema()

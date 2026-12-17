@@ -52,8 +52,14 @@ function AIDriveStrategyStreet:startWithoutCourse()
     constraints.streetTopologyOnly=true
     constraints.collisionDetector.ignoreStreetTraffic=true
     self.streetSearch={constraints=constraints}
-    self.streetPreparation=CpStreetVirtualJunctions(model,constraints.streetSurface,request.junctionRange)
-    CpStreetDiagnostics.log(self.vehicle,'checking virtual junctions on %d segments',#model:getSegmentIds())
+    local cached=network.streetVirtualCache
+    if cached and cached.revision==network.revision and cached.range==request.junctionRange then
+        self.streetSearch.prepared=cached
+        CpStreetDiagnostics.log(self.vehicle,'virtual junction cache HIT: revision %d, %d connections',network.revision,cached.stats.connections)
+    else
+        self.streetPreparation=CpStreetVirtualJunctions(model,constraints.streetSurface,request.junctionRange)
+        CpStreetDiagnostics.log(self.vehicle,'virtual junction cache MISS: checking %d segments',#model:getSegmentIds())
+    end
 end
 function AIDriveStrategyStreet:failStreetRoute(reason)
     self.planning=false;self.failedReason=reason
@@ -78,6 +84,7 @@ function AIDriveStrategyStreet:acceptStreetPath(path)
     for i,p in ipairs(points) do course.waypoints[i].y=p.y end
     self:startCourse(course,1)
     self.preparingAt=g_time
+    self:setStreetSensorHeights(true)
     CpStreetDiagnostics.setCourse(self.vehicle,self.course)
     local surface=self.streetSearch.constraints.streetSurface
     CpStreetDiagnostics.log(self.vehicle,'road heights: %d surface queries, %d map-spline hints, %d missing surface hits, %d uncertain height hints',
@@ -92,9 +99,17 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     local search=self.streetSearch
     if not search then return end
     if not search.pathfinder then
-        local done,model,pairs,sources,stats=self.streetPreparation:update()
-        if not done then return end
-        self.streetPreparation=nil
+        local cached=search.prepared
+        if not cached then
+            local done,model,pairs,sources,stats=self.streetPreparation:update()
+            if not done then return end
+            cached={revision=g_cpStreetNetwork.revision,range=self.routeRequest.junctionRange,
+                model=model,pairs=pairs,sources=sources,stats=stats}
+            g_cpStreetNetwork.streetVirtualCache=cached
+            self.streetPreparation=nil
+        end
+        local model,pairs,sources,stats=cached.model,cached.pairs,cached.sources,cached.stats
+        search.prepared=nil
         local request=self.routeRequest
         local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
         local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
@@ -202,7 +217,36 @@ end
 function AIDriveStrategyStreet:onWaypointPassed(ix,course)
     if not self.planning and ix>=course:getNumberOfWaypoints() then self.arrived=true end
 end
+--- Interpolate only the local, validated course window, not a road above/below
+--- us or the terrain. No per-frame surface rays or unbounded position cache.
+function AIDriveStrategyStreet:getStreetSensorHeight(x,z)
+    if not self.course or not self.course.waypoints then return nil end
+    local points=self.course.waypoints
+    local current=self.ppc:getRelevantWaypointIx() or 1
+    local best,height,bestStation=math.huge,nil,math.huge
+    for i=math.max(1,current-25),math.min(#points-1,current+40) do
+        local a,b=points[i],points[i+1]
+        local dx,dz=b.x-a.x,b.z-a.z;local length=dx*dx+dz*dz
+        local t=length>0 and math.max(0,math.min(1,((x-a.x)*dx+(z-a.z)*dz)/length)) or 0
+        local distance=(x-a.x-t*dx)^2+(z-a.z-t*dz)^2
+        local station=math.abs(i-current)
+        if a.y~=nil and b.y~=nil and (distance<best-0.001 or (math.abs(distance-best)<=0.001 and station<bestStation)) then
+            best=distance;bestStation=station;height=a.y+(b.y-a.y)*t
+        end
+    end
+    return height
+end
+function AIDriveStrategyStreet:setStreetSensorHeights(enabled)
+    local controller=self.proximityController
+    if not controller then return end
+    local provider=enabled and function(x,z) return self:getStreetSensorHeight(x,z) end or nil
+    for _,key in ipairs({'forwardLookingProximitySensorPack','backwardLookingProximitySensorPack'}) do
+        local pack=controller[key]
+        for _,sensor in ipairs(pack and pack.sensors or {}) do sensor.streetHeightProvider=provider end
+    end
+end
 function AIDriveStrategyStreet:delete()
+    self:setStreetSensorHeights(false)
     if self.streetSearch and self.streetSearch.pathfinder and self.streetSearch.pathfinder.initialized then self.streetSearch.pathfinder:finishRun(true,nil) end
     if self.streetSearch and self.streetSearch.pathfinder then self.streetSearch.pathfinder.coroutine=nil end
     self.streetSearch=nil;self.streetPreparation=nil

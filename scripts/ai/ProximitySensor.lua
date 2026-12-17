@@ -99,14 +99,18 @@ function ProximitySensor:update()
                 2 * self.maxRotation))
     end
 
+    -- Only street-mode packs provide a validated road-level profile. Other
+    -- strategies retain their existing terrain-parallel rays unchanged.
     local x, _, z = localToWorld(self.node, self.xOffset, 0, 0)
     -- we want the rays run parallel to the terrain, so always use the terrain height (because the node itself
     -- can be under ground at sudden elevation changes, even node y + height, and when the ray starts from under
     -- the ground, it seems to cause a hit, even if it should not for the terrain
-    local y1 = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, 0, z)
+    local y1 = self.streetHeightProvider and self.streetHeightProvider(x,z)
+    y1 = y1 or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, 0, z)
     -- get the terrain height at the end of the raycast line
     local tx, _, tz = localToWorld(self.node, self.dx + self.xOffset, 0, self.dz)
-    local y2 = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, tx, 0, tz)
+    local y2 = self.streetHeightProvider and self.streetHeightProvider(tx,tz)
+    y2 = y2 or getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, tx, 0, tz)
     -- make sure the raycast line is parallel with the ground
     local ny = (y2 - y1) / self.range
     local nx, _, nz = localDirectionToWorld(self.node, self.lx, 0, self.lz)
