@@ -115,6 +115,7 @@ end
 
 ---@param course Course
 function PurePursuitController:setCourse(course)
+    self.speedRadiusCourse, self.speedRadii = nil, nil
     self.course = course
 end
 
@@ -255,6 +256,50 @@ end
 -- meters/seconds; the public speed limit uses the usual CP km/h.
 function PurePursuitController:setSpeedProfile(profile)
     self.speedProfile = profile
+    self.speedRadiusCourse, self.speedRadii = nil, nil
+end
+
+-- Estimate curvature from points sampled at equal *arc distances* on each
+-- side. The ordinary waypoint radius uses adjacent segments and is sensitive
+-- to very short/unequal spacing at road joins. This is speed evaluation only:
+-- steering and the validated route geometry are never moved or smoothed here.
+function PurePursuitController:getSpeedRadius(ix)
+    local span = self.speedProfile.curvatureSampleDistance
+    if not span then return self.course:getCalculatedRadiusAtIx(ix) end
+    if self.speedRadiusCourse ~= self.course or self.speedRadiusSpan ~= span then
+        self.speedRadiusCourse, self.speedRadiusSpan, self.speedRadii = self.course, span, {}
+    end
+    if self.speedRadii[ix] ~= nil then return self.speedRadii[ix] or nil end
+    local course = self.course
+    local x, _, z = course:getWaypointPosition(ix)
+    local function sample(direction)
+        local px, pz, remaining = x, z, span
+        local i = ix + direction
+        while i >= 1 and i <= course:getNumberOfWaypoints() do
+            local qx, _, qz = course:getWaypointPosition(i)
+            local dx, dz = qx - px, qz - pz
+            local length = math.sqrt(dx * dx + dz * dz)
+            if length >= remaining and length > 0 then
+                return px + dx * remaining / length, pz + dz * remaining / length
+            end
+            remaining = remaining - length
+            px, pz = qx, qz
+            i = i + direction
+        end
+        return px, pz
+    end
+    local ax, az = sample(-1)
+    local bx, bz = sample(1)
+    local ux, uz, vx, vz = x - ax, z - az, bx - x, bz - z
+    local a, b = math.sqrt(ux * ux + uz * uz), math.sqrt(vx * vx + vz * vz)
+    local c = math.sqrt((bx - ax)^2 + (bz - az)^2)
+    local cross = math.abs(ux * vz - uz * vx)
+    local radius
+    if a > 0.01 and b > 0.01 and c > 0.01 and cross > 0.000001 then
+        radius = a * b * c / (2 * cross)
+    end
+    self.speedRadii[ix] = radius or false
+    return radius
 end
 
 function PurePursuitController:getSpeedLimit(maxSpeed)
@@ -267,17 +312,21 @@ function PurePursuitController:getSpeedLimit(maxSpeed)
     -- until the steering goal has already entered a tight bend.
     local preview = math.max(15, speed * profile.previewTime + speed * speed / (2 * profile.deceleration))
     local limit = maxSpeed
+    local limitingRadius, limitingDistance, limitingIx
     for i = ix, course:getNumberOfWaypoints() do
         local distance = course:getDistanceBetweenWaypoints(ix, i)
         if distance > preview then break end
-        local radius = course:getCalculatedRadiusAtIx(i)
+        local radius = self:getSpeedRadius(i)
         if radius and radius == radius and radius > 0 and radius < math.huge then
             local curveSpeedSquared = profile.lateralAcceleration * radius
             local brakingDistance = math.max(0, distance - self:getLookaheadDistance())
-            limit = math.min(limit, 3.6 * math.sqrt(curveSpeedSquared + 2 * profile.deceleration * brakingDistance))
+            local candidate = 3.6 * math.sqrt(curveSpeedSquared + 2 * profile.deceleration * brakingDistance)
+            if candidate < limit then
+                limit, limitingRadius, limitingDistance, limitingIx = candidate, radius, distance, i
+            end
         end
     end
-    return limit
+    return limit, limitingRadius, limitingDistance, limitingIx
 end
 
 --- get index of current waypoint (one we are driving towards)

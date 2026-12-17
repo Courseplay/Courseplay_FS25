@@ -23,7 +23,7 @@ function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldVa
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
 -- Conservative initial road tuning; the geometric trailer offset stays independent.
-AIDriveStrategyStreet.SPEED_PROFILE={previewTime=0.8,maxLookahead=12,lateralAcceleration=1.5,deceleration=1.5}
+AIDriveStrategyStreet.SPEED_PROFILE={previewTime=0.8,maxLookahead=12,curvatureSampleDistance=3,lateralAcceleration=1.5,deceleration=1.5}
 function AIDriveStrategyStreet:init(task,job)
     AIDriveStrategyCourse.init(self,task,job)
     self.state=self.states.INITIAL
@@ -320,7 +320,9 @@ function AIDriveStrategyStreet:getDriveData(dt)
     local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
     self:setMaxSpeed(math.max(2,math.min(roadSpeed,distance*2)))
-    self:setMaxSpeed(self.ppc:getSpeedLimit(self:getMaxSpeed()))
+    local requestedSpeed=self:getMaxSpeed()
+    local curveSpeed,curveRadius,curveDistance,curveIx=self.ppc:getSpeedLimit(requestedSpeed)
+    self:setMaxSpeed(curveSpeed)
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end
@@ -346,7 +348,16 @@ function AIDriveStrategyStreet:getDriveData(dt)
             else self:setCurrentTaskFinished() end
         end
     end
+    local beforeSensors=self:getMaxSpeed()
     self:checkProximitySensors(true)
+    if CpStreetDiagnostics.enabled(self.vehicle) and g_time>=(self.nextSpeedLogAt or 0) then
+        self.nextSpeedLogAt=g_time+2000
+        CpStreetDiagnostics.log(self.vehicle,
+            'speed: actual %.1f, road %.1f, approach %.1f, curve %.1f, service/goal %.1f, final %.1f km/h; radius %.1fm, raw radius %.1fm, ahead %.1fm, WP %d, lookahead %.1fm',
+            math.abs(self.vehicle.lastSpeedReal or 0)*3600,roadSpeed,requestedSpeed,curveSpeed,beforeSensors,self:getMaxSpeed(),
+            curveRadius or -1,curveIx and self.course:getCalculatedRadiusAtIx(curveIx) or -1,
+            curveDistance or -1,curveIx or -1,self.ppc:getLookaheadDistance())
+    end
     return gx,gz,true,self:getMaxSpeed(),100
 end
 function AIDriveStrategyStreet:onWaypointPassed(ix,course)

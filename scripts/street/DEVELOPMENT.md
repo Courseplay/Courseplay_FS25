@@ -264,3 +264,17 @@ vehicle/native speed limits and proximity stops still apply. The road vehicle
 setting defaults to 30 km/h; destination/trigger positioning remains at 5 km/h.
 The former fixed 15 km/h curve cap is removed. Geometric outward offset remains
 30 percent, with unchanged 30–60 degree activation. Street mode remains SP only.
+
+
+## Road speed curvature correction
+The first speed profile took the minimum native waypoint radius. Short and
+unequal segment lengths can produce spuriously tiny values at slight joins.
+Road speed now estimates a circumcircle from polyline samples 3 m before/after
+each point, using actual distances and independent of waypoint density. This
+does not modify the steering path or its collision-checked geometry. Results
+are cached for the immutable road course and invalidated by setCourse/profile.
+The 1.5 m/s² speed tuning, lookahead and 30 percent geometric offset remain.
+With pathfinder debug active, one speed diagnostic per two seconds distinguishes
+road/approach/curve/service-goal/final caps, actual speed, spatial/raw radius,
+limiting waypoint, distance ahead and steering lookahead. Radius -1 means no
+curve imposed an additional cap. Final below service-goal indicates a sensor cap.
