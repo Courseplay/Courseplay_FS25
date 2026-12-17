@@ -1,6 +1,9 @@
 --- Move the tractor's curve outside the nominal lane so the approximate inner
 --- trailer track can follow that lane. This is not a swept-area simulation.
 CpStreetCurveOffset={}
+-- Temporary street-prototype tuning: scale lateral displacement only.
+-- Keep the existing lead-in/out length and all final validation unchanged.
+CpStreetCurveOffset.OUTWARD_FACTOR=0.5
 local function smooth(t)
     t=math.max(0,math.min(1,t))
     return t*t*t*(10+t*(-15+6*t))
@@ -54,7 +57,7 @@ function CpStreetCurveOffset.apply(reference,profile)
                 positive=math.max(positive,value);negative=math.min(negative,value)
             end
         end
-        offset=(positive+negative)*math.min(smooth(stations[i]/lead),smooth((total-stations[i])/lead))
+        offset=CpStreetCurveOffset.OUTWARD_FACTOR*(positive+negative)*math.min(smooth(stations[i]/lead),smooth((total-stations[i])/lead))
         local a,b=path[math.max(1,i-1)],path[math.min(#path,i+1)]
         local dx,dy=b.x-a.x,b.y-a.y;local length=math.sqrt(dx*dx+dy*dy)
         if length>0.01 then dx,dy=dx/length,dy/length else dx,dy=1,0 end
