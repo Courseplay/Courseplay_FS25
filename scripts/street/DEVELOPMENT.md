@@ -227,9 +227,10 @@ displacements by 0.6, including the transition, while retaining the existing
 vehicle turning-radius constraints and lead-in/out. The compartment dialog shows
 only existing cards: 1 -> 1, 2 -> 2, 5 -> 3 plus 2 on the next horizontal page.
 
-Loading-position refinement: when native trigger/fill-root geometry is available,
-the vehicle may advance at most 0.5m towards the trigger centre before loading.
-It never advances past the planned destination; a 1.5s movement timeout or missing
+Transfer-position refinement: native fill-root to loading-trigger node on loading;
+actual selected discharge node to the receiver's exact fill-root on unloading.
+Only longitudinal positioning on the accepted route is added, capped at half the
+body length (at most 6m), never past the destination. A 5s timeout or missing
 geometry retains the previous stop. Lost source contact is not accepted as a zero-
 minimum partial load. Native filling is discrete: the observed 12000/9000-litre
 targets produced 12031/9023 litres, so exact litre delivery cannot be guaranteed
@@ -239,3 +240,14 @@ Street InfoTexts are localOnly and have negative local IDs. They remain visible
 through the existing info panel, but do not enter the unchanged 32-bit network
 mask. Existing network flags retain their IDs. The network registration limit is
 checked before calling bitShiftLeft, preventing startup errors from excess texts.
+
+CpStreetUnloadTarget considers all trailer discharge nodes for the current fill
+unit, respecting native side availability. Native trigger/activation overlaps can
+identify a candidate even before the inactive node has dischargeObject populated.
+Selecting a side uses setPreferedTipSide and waits 250ms for native updates; only
+getCanDischargeToObject plus getAICanStartDischarge permits startAIDischarge.
+Registered unloading receivers only: no ground or vehicle-to-vehicle discharge.
+Uncommitted side probes restore the original when safe and still owned; a committed
+native unload retains the chosen side, like the base-game AI. No shared native
+function is patched. Debug includes trailer/node/side at start and remaining litres
+on finish, plus a once-only diagnostic for each still-loaded unit at the destination.

@@ -65,6 +65,7 @@ function CpStreetTransport:init(vehicle,fillType,method,plan)
     self.vehicle=vehicle;self.method=method
     self.units=plan or self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0;self.seenAtSource={}
     self.consistSignature=plan and plan.consistSignature
+    self.unloadTarget=CpStreetUnloadTarget(self.vehicle)
     for _,unit in ipairs(self.units) do
         unit.fillType=unit.fillType or fillType;unit.min=unit.min or 0.99;unit.max=unit.max or 0.99
     end
@@ -99,14 +100,11 @@ function CpStreetTransport:isClosed()
     return self.discharge==nil
 end
 function CpStreetTransport:isUnloadTrigger(object)
-    if not object or object.getRootVehicle then return false end
-    for _,wrapper in pairs(g_triggerManager and g_triggerManager.unloadTriggers or {}) do
-        if wrapper:getTrigger()==object or wrapper:getTarget()==object then return true end
-    end
-    return false
+    return CpStreetUnloadTarget.getTrigger(object)~=nil
 end
 function CpStreetTransport:finishedDischarge()
-    self.discharge=nil
+    -- Required native task callback. Keep the operation until update() confirms
+    -- getAIHasFinishedDischarge, including the trailer's closing animation.
 end
 function CpStreetTransport:hasAvailableSource()
     for trigger in pairs(self.loadTriggers) do
@@ -125,29 +123,56 @@ function CpStreetTransport:hasAvailableSource()
     end
     return false
 end
-function CpStreetTransport:isLoadingPositionReached(trigger,unit,atDestination)
+function CpStreetTransport:isTransferPositionReached(unit,referenceNode,targetNode,atDestination,approaches,receiver)
     if atDestination then return true end -- Never extend the accepted route.
-    local object=unit.object
-    local fillNode=object.getFillUnitExactFillRootNode and object:getFillUnitExactFillRootNode(unit.index)
     local directionNode=self.vehicle.getAIDirectionNode and self.vehicle:getAIDirectionNode()
-    if not trigger.triggerNode or not fillNode or not directionNode or not entityExists or
-        not entityExists(trigger.triggerNode) or not entityExists(fillNode) then return true end
+    if not targetNode or not referenceNode or not directionNode or not entityExists or
+        not entityExists(targetNode) or not entityExists(referenceNode) then return true end
     local x,y,z=getWorldTranslation(directionNode)
-    local sx,sy,sz=getWorldTranslation(trigger.triggerNode)
-    local fx,fy,fz=getWorldTranslation(fillNode)
-    local _,_,sourceZ=worldToLocal(directionNode,sx,sy,sz)
-    local _,_,fillZ=worldToLocal(directionNode,fx,fy,fz)
-    self.loadingApproaches=self.loadingApproaches or {}
-    local approach=self.loadingApproaches[unit]
-    if not approach or approach.trigger~=trigger then
-        approach={trigger=trigger,x=x,z=z,time=g_time};self.loadingApproaches[unit]=approach
+    local tx,ty,tz=getWorldTranslation(targetNode)
+    local rx,ry,rz=getWorldTranslation(referenceNode)
+    local _,_,targetZ=worldToLocal(directionNode,tx,ty,tz)
+    local _,_,referenceZ=worldToLocal(directionNode,rx,ry,rz)
+    local limit=math.max(0.5,math.min(6,(unit.object.size and unit.object.size.length or 6)*0.5))
+    local approach=approaches[unit]
+    if not approach or approach.trigger~=receiver or approach.reference~=referenceNode then
+        approach={trigger=receiver,reference=referenceNode,x=x,z=z,time=g_time};approaches[unit]=approach
+        if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,'transport alignment: trailer %s, reference %s, target %s, %.2fm ahead, movement cap %.2fm',
+            tostring(unit.object.id or unit.object.rootNode or '?'),tostring(referenceNode),tostring(targetNode),targetZ-referenceZ,limit) end
     end
     if approach.ready then return true end
-    -- Move towards the trigger centre only, up to 0.5m, not past the fill root.
-    -- Native source membership is rechecked each update by the caller. Missing
-    -- geometry uses the previous stop; blocked movement times out to that stop.
-    approach.ready=sourceZ-fillZ<=0.1 or (x-approach.x)^2+(z-approach.z)^2>=0.25 or g_time-approach.time>=1500
+    -- Align the native transfer point longitudinally. A half-body-length cap,
+    -- a 5s timeout and native contact checks bound this positioning movement.
+    approach.ready=targetZ-referenceZ<=0.15 or (x-approach.x)^2+(z-approach.z)^2>=limit*limit or g_time-approach.time>=5000
+    if approach.ready and CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,'transport alignment complete: trailer %s, remaining longitudinal offset %.2fm, moved %.2fm, elapsed %dms',
+        tostring(unit.object.id or unit.object.rootNode or '?'),targetZ-referenceZ,math.sqrt((x-approach.x)^2+(z-approach.z)^2),g_time-approach.time) end
     return approach.ready
+end
+function CpStreetTransport:isLoadingPositionReached(trigger,unit,atDestination)
+    self.loadingApproaches=self.loadingApproaches or {}
+    local object=unit.object
+    local reference=object.getFillUnitExactFillRootNode and object:getFillUnitExactFillRootNode(unit.index)
+    return self:isTransferPositionReached(unit,reference,trigger.triggerNode,atDestination,self.loadingApproaches,trigger)
+end
+function CpStreetTransport:isUnloadingPositionReached(unit,node,receiver,receiverIndex,atDestination)
+    self.unloadingApproaches=self.unloadingApproaches or {}
+    local target=CpStreetUnloadTarget.getReceiverNode(receiver,receiverIndex)
+    return self:isTransferPositionReached(unit,node.node,target,atDestination,self.unloadingApproaches,receiver)
+end
+function CpStreetTransport:reportUnloadWait(unit,reason)
+    self.unloadNotified=self.unloadNotified or {}
+    self.unloadNotified[unit]=self.unloadNotified[unit] or {}
+    if self.unloadNotified[unit][reason] then return end
+    self.unloadNotified[unit][reason]=true
+    self:logUnit('waiting at unload destination: '..reason,unit)
+    if CpStreetDiagnostics then
+        for _,candidate in ipairs(self.unloadTarget:nodes(unit)) do
+            CpStreetDiagnostics.log(self.vehicle,'transport unload diagnostic: trailer %s, node %s, preferred side %s, native receiver %s, can discharge %s, AI ready %s',
+                tostring(unit.object.id or unit.object.rootNode or '?'),tostring(candidate.index or '?'),
+                tostring(unit.object.spec_trailer and unit.object.spec_trailer.preferedTipSideIndex or '-'),
+                tostring(candidate.dischargeObject),tostring(unit.object:getCanDischargeToObject(candidate)),tostring(unit.object:getAICanStartDischarge(candidate)))
+        end
+    end
 end
 function CpStreetTransport:observeLoadingTriggers()
     local present={}
@@ -209,7 +234,9 @@ function CpStreetTransport:update(phase,atDestination)
     end
     if self.discharge then
         local d=self.discharge
-        if d.object:getAIHasFinishedDischarge(d.node) then self.discharge=nil
+        if d.object:getAIHasFinishedDischarge(d.node) then
+            if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,'transport native discharge finished: trailer %s, remaining %.0fl',tostring(d.object.id or d.object.rootNode or '?'),d.object:getFillUnitFillLevel(d.node.fillUnitIndex)) end
+            self.discharge=nil
         else return false,true,'unloading' end
     end
     if (phase=='load' and full) or (phase=='unload' and empty) then
@@ -273,17 +300,32 @@ function CpStreetTransport:update(phase,atDestination)
     if phase=='unload' then
         for _,unit in ipairs(self.units) do
             if unit.object:getFillUnitFillLevel(unit.index)>0.01 then
-                for _,node in pairs(unit.nodes) do
-                    if node.fillUnitIndex==unit.index and self:isUnloadTrigger(node.dischargeObject) then
-                        if unit.object:getCanDischargeToObject(node) and unit.object:getAICanStartDischarge(node) then
-                            self.discharge={object=unit.object,node=node}
-                            unit.object:startAIDischarge(node,self)
-                            return false,true,'unloading'
-                        end
-                        -- Storage full / animations not ready: keep the current
-                        -- trailer at the receiver until GIANTS allows discharge.
+                local node,receiver,receiverIndex,pending=self.unloadTarget:select(unit)
+                if node then
+                    if pending then
+                        if atDestination then self:reportUnloadWait(unit,'tip side update') end
                         return false,true,'waitingUnload'
                     end
+                    if not self:isUnloadingPositionReached(unit,node,receiver,receiverIndex,atDestination) then
+                        return false,false,'positioning'
+                    end
+                    if self:isUnloadTrigger(node.dischargeObject) and
+                        unit.object:getCanDischargeToObject(node) and unit.object:getAICanStartDischarge(node) then
+                        -- Positioning can only approach a native receiver. Never
+                        -- synthesize a dischargeObject or enable ground discharge.
+                        self.discharge={object=unit.object,node=node}
+                        self.unloadTarget:started(unit)
+                        self:logUnit('unloading started',unit)
+                        if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,'transport native discharge: trailer %s, node %s, side %s, receiver %s',
+                            tostring(unit.object.id or unit.object.rootNode or '?'),tostring(node.index or '?'),
+                            tostring(unit.object.spec_trailer and unit.object.spec_trailer.preferedTipSideIndex or '-'),tostring(receiver)) end
+                        unit.object:startAIDischarge(node,self)
+                        return false,true,'unloading'
+                    end
+                    if atDestination then self:reportUnloadWait(unit,'native discharge not ready') end
+                    return false,true,'waitingUnload'
+                elseif atDestination then
+                    self:reportUnloadWait(unit,'no compatible receiver')
                 end
             end
         end
@@ -297,6 +339,7 @@ function CpStreetTransport:delete()
         self.discharge.object:setManualDischargeState(Dischargeable.DISCHARGE_STATE_OFF)
     end
     self.discharge=nil
+    if self.unloadTarget then self.unloadTarget:delete() end
 end
 
 -- Registration only: never override activation rules or another worker's load.
