@@ -143,7 +143,7 @@ function DevHelper:overlapBoxCallback(transformId, subShapeIndex)
     end
     for i = 0, getNumOfUserAttributes(transformId) - 1 do
         local type, name, x = getUserAttributeByIndex(transformId, i)
-        text = text .. ' ' .. tostring(i) .. ':' .. (type or '?') .. '/' .. (name or '?') .. '/' .. (x or '?')
+        text = text .. ' ' .. tostring(i) .. ':' .. tostring(type == nil and '?' or type) .. '/' .. tostring(name == nil and '?' or name) .. '/' .. tostring(x == nil and '?' or x)
     end
     table.insert(self.data.collidingShapes, text)
 end
