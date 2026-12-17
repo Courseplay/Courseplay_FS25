@@ -10,7 +10,7 @@ local function smooth(t)
     t=math.max(0,math.min(1,t))
     return t*t*t*(10+t*(-15+6*t))
 end
-function CpStreetCurveOffset.apply(reference,profile)
+function CpStreetCurveOffset.apply(reference,profile,options)
     local path=reference:clone();path:splitEdges(1)
     local clean={}
     for _,p in ipairs(path) do
@@ -45,8 +45,18 @@ function CpStreetCurveOffset.apply(reference,profile)
                 end
                 group.last=stations[i]
                 local n=#group.points+1
-                group.points[n]={s=stations[i],offset=-sign*offset}
+                group.points[n]={s=stations[i],x=p.x,y=p.y,offset=-sign*offset}
                 group.angles[n+1]=group.angles[n]+turn
+            end
+        end
+    end
+    local selectedGroup,bestGroup=nil,60*60
+    if options and options.focus then
+        local focus=options.focus
+        for _,group in ipairs(groups) do
+            for _,p in ipairs(group.points) do
+                local score=(p.x-focus.x)^2+(p.y-focus.y)^2
+                if score<bestGroup then selectedGroup=group;bestGroup=score end
             end
         end
     end
@@ -63,7 +73,7 @@ function CpStreetCurveOffset.apply(reference,profile)
             local gain=smooth((turn-CpStreetCurveOffset.MIN_TURN)/(CpStreetCurveOffset.FULL_TURN-CpStreetCurveOffset.MIN_TURN))
             local offset=p.offset*gain
             if math.abs(offset)>0.03 then
-                targets[#targets+1]={s=p.s,offset=offset}
+                targets[#targets+1]={s=p.s,offset=offset,adjusted=group==selectedGroup}
                 maximum=math.max(maximum,math.abs(offset))
             end
         end
@@ -71,19 +81,31 @@ function CpStreetCurveOffset.apply(reference,profile)
     table.sort(targets,function(a,b) return a.s<b.s end)
     local total=stations[#path] or 0
     local lead=math.max(12,2*(profile.planningRadius or profile.vehicleRadius),5*maximum)
+    local reach=lead
+    for _,target in ipairs(targets) do
+        target.center=target.s
+        target.before=lead;target.after=lead
+        if target.adjusted then
+            target.center=target.s+(options.bias or 0)
+            target.before=lead*(options.leadIn or 1);target.after=lead*(options.leadOut or 1)
+        end
+        reach=math.max(reach,target.before,target.after)
+    end
+    table.sort(targets,function(a,b) return a.center<b.center end)
     local result=Polyline();local shifted=0;local actualMaximum=0;local first,last=1,0
     for i,p in ipairs(path) do
         local offset,positive,negative=0,0,0
         -- Nearby bends contribute one envelope, never a sum of offsets. Smooth
         -- ramps preserve the original course endpoints and avoid abrupt steps.
-        while first<=#targets and targets[first].s<stations[i]-lead do first=first+1 end
+        while first<=#targets and targets[first].center<stations[i]-reach do first=first+1 end
         last=math.max(last,first-1)
-        while last<#targets and targets[last+1].s<=stations[i]+lead do last=last+1 end
+        while last<#targets and targets[last+1].center<=stations[i]+reach do last=last+1 end
         for j=first,last do
             local target=targets[j]
-            local d=math.abs(stations[i]-target.s)
-            if d<lead then
-                local value=target.offset*smooth(1-d/lead)
+            local d=math.abs(stations[i]-target.center)
+            local extent=stations[i]<target.center and target.before or target.after
+            if d<extent then
+                local value=target.offset*smooth(1-d/extent)
                 positive=math.max(positive,value);negative=math.min(negative,value)
             end
         end

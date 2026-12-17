@@ -7,18 +7,23 @@ local function delta(a,b) return math.abs((a-b+math.pi)%(2*math.pi)-math.pi) end
 local function append(points,p)
     if #points==0 or distance(points[#points],p)>0.01 then points[#points+1]=Vertex(p.x,p.y) end
 end
-function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle,consist)
+function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle,consist,options)
     self.edges={};self.vehicleRadius=radius;self.radius=consist and consist.planningRadius or radius
     self.consist=consist and consist.lossSquared and consist.lossSquared>0 and consist or nil
     self.geometryRadius=self.consist and radius or self.radius
     self.constraints=constraints;self.vehicle=vehicle
+    self.options=options or {};self.junctions={}
     self.output={};self.edgeIndex=1;self.entryIndex=1;self.attempts=0
     self.solver=DubinsSolver()
     for _,edge in ipairs(edges or {}) do
         local previous=self.edges[#self.edges]
         if previous and previous.id==edge.id and distance(previous.points[#previous.points],edge.points[1])<0.01 then
             for i=2,#edge.points do previous.points[#previous.points+1]=edge.points[i] end
-        else self.edges[#self.edges+1]={id=edge.id,points=edge.points} end
+        else
+            local points={}
+            for _,p in ipairs(edge.points) do local v=Vertex(p.x,p.y);v.streetNodeId=p.streetNodeId;points[#points+1]=v end
+            self.edges[#self.edges+1]={id=edge.id,points=points}
+        end
     end
 end
 function CpStreetJunctionPlanner:getCandidates(a,b)
@@ -55,6 +60,18 @@ function CpStreetJunctionPlanner:getCandidates(a,b)
         end
         return x.exit>y.exit or (x.exit==y.exit and x.entry<y.entry)
     end)
+    local base=self.options.selection
+    if self.edgeIndex==self.options.junction and base then
+        local filtered={}
+        for _,c in ipairs(candidates) do
+            local mode=self.options.candidateMode
+            local allowed=(mode=='earlierExit' and c.exit<base.exit and c.entry>=base.entry) or
+                (mode=='laterEntry' and c.entry>base.entry and c.exit<=base.exit) or
+                (mode=='both' and c.exit<base.exit and c.entry>base.entry)
+            if allowed then filtered[#filtered+1]=c end
+        end
+        candidates=filtered
+    end
     return candidates
 end
 function CpStreetJunctionPlanner:makeTransition(a,b,candidate)
@@ -121,6 +138,8 @@ function CpStreetJunctionPlanner:update()
                 self.checkIndex=i+1
             end
             if self.transition and self.checkIndex>#self.transition then
+                self.junctions[self.edgeIndex]={index=self.edgeIndex,exit=candidate.exit,entry=candidate.entry,
+                    from={x=a[candidate.exit].x,y=a[candidate.exit].y},to={x=b[candidate.entry].x,y=b[candidate.entry].y}}
                 for i=self.entryIndex,candidate.exit do append(self.output,a[i]) end
                 for _,p in ipairs(self.transition) do append(self.output,p) end
                 CpStreetDiagnostics.log(self.vehicle,'junction %d accepted: exit WP %s (%.1fm earlier), entry WP %s (%.1fm later), pair %d/%d',
@@ -143,7 +162,7 @@ function CpStreetJunctionPlanner:update()
     path:ensureMinimumRadius(self.geometryRadius,false,0.5)
     if self.consist then
         self.referencePath=path:clone()
-        local shifted,stats=CpStreetCurveOffset.apply(path,self.consist)
+        local shifted,stats=CpStreetCurveOffset.apply(path,self.consist,self.options.offsetOptions)
         path=shifted
         CpStreetDiagnostics.log(self.vehicle,'outward curve offset: max %.2fm, lead-in/out %.1fm, %d shifted points',stats.maximum,stats.lead,stats.shifted)
         -- Legal steering remains mandatory after adding the lateral maneuver.

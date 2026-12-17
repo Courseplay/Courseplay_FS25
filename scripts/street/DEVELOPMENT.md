@@ -136,10 +136,34 @@ start and goal remain unchanged. Opposite bends blend instead of adding offsets.
 The nominal candidate is not a driven pose and is not rejected for collisions;
 the corrected complete course is radius-smoothed for legal tractor steering,
 height-resolved and collision-validated before driving. A collision on the final
-corrected path currently stops the job; no global alternate-road search or
-lateral-offset reduction is attempted. This remains an approximate offset method,
+corrected path now triggers the bounded local fallback described below. No global
+alternate-road search or global lateral-offset reduction is attempted. This remains an approximate offset method,
 not full trailer swept-volume validation or a guarantee of lane availability.
 
 Debug + Dev Helper: blue = unshifted nominal reference, cyan = accepted driven
 course, magenta = estimated inner track computed from actual course curvature.
 The reference height is resolved incrementally as well, preserving bridge levels.
+
+## Bounded local fallback after a final collision
+
+The selected street sequence and 50% factor remain fixed. On a final corrected-
+course collision, CpStreetLocalFallback tries at most seven alternatives: shorter
+lead-in, earlier return, earlier/later distribution of the swing, an earlier exit,
+a later entry, and both waypoint changes. Timing changes affect the coherent bend
+nearest the collision, not every road curve. Waypoint alternatives use the original
+junction's selection as baseline. Source edge arrays are copied before fragment
+merging so rebuilding a local plan cannot corrupt the selected street sequence.
+
+Every resulting complete course is height-resolved and native collision-checked
+again while the vehicle remains stopped. Valid candidates are compared by sampled
+mean squared displacement from the failed original course; the least intrusive
+checked candidate is selected. This is a bounded heuristic, not a global optimum.
+No alternate street route is searched, no obstacle is ignored, and no global
+reduction of the offset strength is used. Without an offset profile, only waypoint
+alternatives apply. If all alternatives fail, the last actual collision snapshot
+remains inspectable. Normal planning keeps its 30s budget; a collision fallback
+has a 90s total budget, retaining an already fully checked valid solution if the
+budget expires. Search/geometry work is spread over normal updates.
+
+Logs identify attempted/valid/selected/exhausted local variants. There are no new
+settings, translations, native helper agents or changes to other work modes.

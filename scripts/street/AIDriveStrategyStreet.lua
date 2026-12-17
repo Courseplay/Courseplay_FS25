@@ -66,9 +66,54 @@ function AIDriveStrategyStreet:startWithoutCourse()
         CpStreetDiagnostics.log(self.vehicle,'virtual junction cache MISS: checking %d segments',#model:getSegmentIds())
     end
 end
+--- Retry only the local geometry on the previously selected street sequence.
+--- The cached topology, obstacles, offset strength and vehicle radius stay intact.
+function AIDriveStrategyStreet:retryStreetRoute(reason,path,index)
+    local search=self.streetSearch
+    if not search then return false end
+    if not search.fallback then
+        if not path or not index then return false end
+        search.fallback=CpStreetLocalFallback(path,index,search.junctions,
+            self.streetEnvelope and self.streetEnvelope.lossSquared>0)
+    end
+    local preview=self.vehicle.cpStreetRoutePreview
+    if path and preview then
+        search.retryPreview={points=preview.points,blocked=preview.blocked,reference=preview.reference}
+    end
+    local variant,attempt,total=search.fallback:next()
+    if not variant then
+        local best=search.fallback.best
+        if best then
+            CpStreetDiagnostics.log(self.vehicle,'local fallback selected: %s (%d/%d), deviation score %.3f',best.name,best.attempt,total,best.score)
+            self.streetReference=best.reference
+            if preview then preview.blocked=nil;preview.failed=false;preview.reference=nil end
+            if best.reference then CpStreetDiagnostics.setReference(self.vehicle,best.reference) end
+            self:acceptStreetPath(best.path)
+            return true
+        end
+        if preview and search.retryPreview then
+            preview.points=search.retryPreview.points;preview.blocked=search.retryPreview.blocked;preview.reference=search.retryPreview.reference
+        end
+        CpStreetDiagnostics.log(self.vehicle,'local fallback exhausted: %d variants, last rejection: %s',total,reason)
+        return false
+    end
+    self.streetFallbackAttempts=attempt
+    CpStreetDiagnostics.log(self.vehicle,'local fallback %d/%d: %s; rejection: %s',attempt,total,variant.name,reason)
+    search.junctionPlanner=CpStreetJunctionPlanner(search.pathfinder.streetEdges,self.routeRequest.radius,
+        search.constraints,self.vehicle,self.streetEnvelope,variant)
+    search.junctionsDone=false;search.referenceShown=nil
+    self.heightIndex=nil;self.validationIndex=nil;self.streetReference=nil
+    if preview then preview.points=nil;preview.reference=nil;preview.blocked=nil;preview.failed=false;preview.current=1 end
+    return true
+end
 function AIDriveStrategyStreet:failStreetRoute(reason)
     self.planning=false;self.failedReason=reason
-    local preview=self.vehicle.cpStreetRoutePreview;if preview then preview.failed=true;if not preview.blocked then preview.points=nil end end
+    local preview=self.vehicle.cpStreetRoutePreview
+    local saved=self.streetSearch and self.streetSearch.retryPreview
+    if preview and not preview.blocked and saved then
+        preview.points=saved.points;preview.blocked=saved.blocked;preview.reference=saved.reference
+    end
+    if preview then preview.failed=true;if not preview.blocked then preview.points=nil end end
     CpStreetDiagnostics.log(self.vehicle,'NO ROUTE: %s',reason)
     local surface=self.streetSearch and self.streetSearch.constraints.streetSurface
     if surface then CpStreetDiagnostics.log(self.vehicle,'road heights: %d queries, %d map-spline hints, %d missing surface hits, %d uncertain hints',
@@ -100,7 +145,15 @@ function AIDriveStrategyStreet:acceptStreetPath(path)
     self.streetSearch=nil -- release map-wide search copies once the course is accepted
 end
 function AIDriveStrategyStreet:updateStreetPlanning()
-    if g_time-self.searchAt>30000 then self:failStreetRoute('search/geometry validation timed out after 30 seconds');return end
+    local budget=self.streetSearch and self.streetSearch.fallback and 90000 or 30000
+    if g_time-self.searchAt>budget then
+        local fallback=self.streetSearch and self.streetSearch.fallback
+        if fallback and fallback.best then
+            fallback.index=#fallback.variants
+            self:retryStreetRoute('time budget reached; selecting a fully checked variant')
+        else self:failStreetRoute('search/local validation timed out') end
+        return
+    end
     local search=self.streetSearch
     if not search then return end
     if not search.pathfinder then
@@ -144,8 +197,10 @@ function AIDriveStrategyStreet:updateStreetPlanning()
         if not path then
             local planner=search.junctionPlanner
             if planner.blockedPath then CpStreetDiagnostics.setBlockedPath(self.vehicle,planner.blockedPath,planner.blockedIndex,search.constraints,true) end
+            if self:retryStreetRoute(reason) then return end
             self:failStreetRoute(reason);return
         end
+        search.junctions=search.junctionPlanner.junctions
         self.streetReference=search.junctionPlanner.referencePath
         search.result.path=path;search.junctionsDone=true;search.junctionPlanner=nil
     end
@@ -175,11 +230,18 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     for i=self.validationIndex,last do
         if not CpStreetGraphPathfinder.validatePoint(path[i],search.constraints) then
             CpStreetDiagnostics.setBlockedPath(self.vehicle,path,i,search.constraints)
-            self:failStreetRoute(string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path));return
+            local reason=string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path)
+            if self:retryStreetRoute(reason,path,i) then return end
+            self:failStreetRoute(reason);return
         end
     end
     self.validationIndex=last+1
-    if self.validationIndex>#path then self:acceptStreetPath(path)
+    if self.validationIndex>#path then
+        if search.fallback then
+            local score=search.fallback:consider(path,self.streetReference,search.junctions)
+            CpStreetDiagnostics.log(self.vehicle,'local fallback %d valid, deviation score %.3f',search.fallback.index,score)
+            self:retryStreetRoute('valid local curve; comparing remaining variants')
+        else self:acceptStreetPath(path) end
     elseif g_time>=(self.nextValidationLogAt or 0) then
         CpStreetDiagnostics.log(self.vehicle,'checking route geometry: %d/%d points',last,#path)
         self.nextValidationLogAt=g_time+1000
