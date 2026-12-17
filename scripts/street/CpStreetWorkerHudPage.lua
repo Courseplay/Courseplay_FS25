@@ -4,19 +4,34 @@ function CpStreetWorkerHudPageElement.new(overlay,parent,customMt)
     return CpHudPageElement.new(overlay,parent,customMt or mt)
 end
 function CpStreetWorkerHudPageElement:setupElements(baseHud,vehicle,lines,wMargin,hMargin)
-    self.editorAction={setNextItem=function() CpStreetNetworkEditor.openForVehicle(vehicle) end}
-    self.editorButton=baseHud:addLineTextButton(self,5,CpBaseHud.defaultFontSize,self.editorAction)
-    self.targetButton=baseHud:addLineTextButton(self,4,CpBaseHud.defaultFontSize,vehicle:getCpStreetWorkerJobParameters().target)
-    self.hint=baseHud:addLineTextButton(self,2,CpBaseHud.defaultFontSize,{setNextItem=function() end})
+    local parameters=vehicle:getCpStreetWorkerJobParameters()
+    local function button(line,setting,targets)
+        return baseHud:addLineTextButton(self,line,CpBaseHud.defaultFontSize,
+            {setNextItem=function() CpStreetDestinationMenu.show(vehicle,setting,targets) end})
+    end
+    self.editorButton=baseHud:addLineTextButton(self,5,CpBaseHud.defaultFontSize,
+        {setNextItem=function() CpStreetNetworkEditor.openForVehicle(vehicle) end})
+    self.modeButton=button(4,parameters.mode)
+    self.loadButton=button(3,parameters.loadTarget,true)
+    self.targetButton=button(2,parameters.target,true)
+    self.cargoButton=button(1,parameters.cargo)
+    self.loadButton:setCallback({callbackStr='onClickPrimary',class=vehicle,
+        func=function() CpStreetDestinationMenu.show(vehicle,parameters.loadMethod) end},nil)
 end
 function CpStreetWorkerHudPageElement:updateContent(vehicle,status)
     local parameters=vehicle:getCpStreetWorkerJobParameters()
     if self.revision~=g_cpStreetNetwork.revision and not vehicle:getIsAIActive() then
         parameters:validateSettings();self.revision=g_cpStreetNetwork.revision
     end
+    local active=vehicle:getIsAIActive();local transport=parameters.mode:getValue()>1
     self.editorButton:setTextDetails(g_i18n:getText('CP_street_editor'),'3D')
-    self.editorButton:setDisabled(vehicle:getIsAIActive() or g_cpStreetNetwork:hasActiveDriver())
-    self.targetButton:setTextDetails(parameters.target:getTitle(),parameters.target:getString())
-    self.targetButton:setDisabled(vehicle:getIsAIActive())
-    self.hint:setTextDetails(g_i18n:getText('CP_street_testHint'),'');self.hint:setDisabled(true)
+    self.editorButton:setDisabled(active or g_cpStreetNetwork:hasActiveDriver())
+    for _,pair in ipairs({{self.modeButton,parameters.mode},{self.loadButton,parameters.loadTarget},
+        {self.targetButton,parameters.target},{self.cargoButton,parameters.cargo}}) do
+        pair[1]:setTextDetails(pair[2]:getTitle(),pair[2]:getString());pair[1]:setDisabled(active)
+    end
+    self.loadButton:setVisible(transport);self.cargoButton:setVisible(transport)
+    if transport then
+        self.loadButton:setTextDetails(parameters.loadMethod:getString(),parameters.loadTarget:getString())
+        self.targetButton:setTextDetails(g_i18n:getText('CP_street_unloadTarget'),parameters.target:getString()) end
 end

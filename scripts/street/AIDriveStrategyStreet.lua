@@ -36,12 +36,21 @@ function AIDriveStrategyStreet:startWithoutCourse()
     self.vehicle:prepareForAIDriving()
     self.preparing=true;self.preparingAt=g_time;self.planning=true;self.searchAt=g_time
     local request=self.routeRequest
+    if request.transport then
+        self.transportConfig=request.transport;self.transportPhase=request.transport.phase
+        self.transportService=CpStreetTransport(self.vehicle,request.transport.cargo,request.transport.method)
+        self.transportZone=math.max(15,AIUtil.getLength(self.vehicle)*2)
+        CpStreetDiagnostics.log(self.vehicle,'transport leg: %s to #%d, cargo %d, loading method %d',self.transportPhase,request.goalId,request.transport.cargo,request.transport.method)
+    end
     CpStreetDiagnostics.begin(self.vehicle,request)
     self.streetEnvelope=CpStreetConsistEnvelope.create(self.vehicle,request.radius)
     self.vehicle.cpStreetRoutePreview.consist=self.streetEnvelope
     CpStreetDiagnostics.log(self.vehicle,'consist estimate: %s, %d links, %d ignored; steering radius %.1fm, curve radius %.1fm, estimated cut-in %.1fm',
         self.streetEnvelope.source,self.streetEnvelope.links,self.streetEnvelope.ignored,request.radius,
         self.streetEnvelope.planningRadius,self.streetEnvelope.cutIn)
+    if request.atTarget then
+        self.planning=false;self.arrived=true;self.destination={x=request.x,z=request.z};return
+    end
     local network=g_cpStreetNetwork
     if network.segmentModelRevision~=network.revision then
         network.segmentModel=CpStreetSegmentModel.fromNetwork(network);network.segmentModelRevision=network.revision
@@ -251,6 +260,31 @@ function AIDriveStrategyStreet:update(dt)
     AIDriveStrategyCourse.update(self,dt)
     if self.planning and not self.failedReason then self:updateStreetPlanning() end
 end
+function AIDriveStrategyStreet:setTransportStatus(status)
+    if self.transportStatus==status then return end
+    if self.transportInfo then self:clearInfoText(self.transportInfo);self.transportInfo=nil end
+    self.transportStatus=status
+    local names={waitingLoad='STREET_WAIT_LOAD',waitingUnload='STREET_WAIT_UNLOAD',
+        loading='STREET_LOADING',unloading='STREET_UNLOADING',closing='STREET_CLOSING'}
+    if names[status] then self.transportInfo=InfoTextManager[names[status]];self:setInfoText(self.transportInfo) end
+    if status then CpStreetDiagnostics.log(self.vehicle,'transport status: %s',status) end
+end
+function AIDriveStrategyStreet:nextTransportLeg()
+    local config=self.transportConfig
+    if self.transportPhase=='unload' and config.mode==2 then
+        self:setTransportStatus(nil);self:setCurrentTaskFinished();return
+    end
+    local goal=self.transportPhase=='load' and config.unload or config.load
+    self.transportService:delete();self.transportService=nil;self:setTransportStatus(nil)
+    local request,error,details=self.job:getStreetRouteRequest(goal)
+    if not request then CpStreetDiagnostics.failure(self.vehicle,error,details);self:failStreetRoute('transport next leg: '..tostring(error));return end
+    self.routeRequest=request
+    self.streetSearch=nil;self.streetPreparation=nil;self.streetReference=nil
+    self.heightIndex=nil;self.validationIndex=nil;self.streetFallbackAttempts=nil
+    self.nextHeightLogAt=nil;self.nextValidationLogAt=nil;self.arrived=false;self.arrivalLogged=nil
+    self:setStreetSensorHeights(false)
+    self:startWithoutCourse()
+end
 function AIDriveStrategyStreet:getDriveData(dt)
     local gx,_,gz=self.ppc:getGoalPointPosition()
     self:setMaxSpeed(self.MAX_SPEED)
@@ -277,11 +311,26 @@ function AIDriveStrategyStreet:getDriveData(dt)
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end
+    local transportDone=false
+    if self.transportService and (self.arrived or self.course:isCloseToLastWaypoint(self.transportZone)) then
+        local hold,status
+        transportDone,hold,status=self.transportService:update(self.transportPhase,self.arrived)
+        if self.transportService.error then
+            CpStreetDiagnostics.log(self.vehicle,'transport stopped: %s',self.transportService.error)
+            self:setMaxSpeed(0);self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+            return gx,gz,true,0,100
+        end
+        self:setTransportStatus(hold and status or nil)
+        self:setMaxSpeed(5)
+        if hold then self:setMaxSpeed(0) end
+    end
     if self.arrived then
         self:setMaxSpeed(0)
         if (self.vehicle.lastSpeedReal or 0)*3600<0.5 then
             if not self.arrivalLogged then CpStreetDiagnostics.log(self.vehicle,'destination reached; vehicle stopped');self.arrivalLogged=true end
-            self:setCurrentTaskFinished()
+            if self.transportService then
+                if transportDone then self:nextTransportLeg() end
+            else self:setCurrentTaskFinished() end
         end
     end
     self:checkProximitySensors(true)
@@ -319,6 +368,8 @@ function AIDriveStrategyStreet:setStreetSensorHeights(enabled)
     end
 end
 function AIDriveStrategyStreet:delete()
+    if self.transportService then self.transportService:delete();self.transportService=nil end
+    if self.transportInfo then self:clearInfoText(self.transportInfo);self.transportInfo=nil end
     self:setStreetSensorHeights(false)
     if self.streetSearch and self.streetSearch.pathfinder and self.streetSearch.pathfinder.initialized then self.streetSearch.pathfinder:finishRun(true,nil) end
     if self.streetSearch and self.streetSearch.pathfinder then self.streetSearch.pathfinder.coroutine=nil end

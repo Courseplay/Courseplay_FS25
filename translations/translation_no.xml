@@ -750,5 +750,30 @@
     <text name="CP_street_importButton" text="Import map road network"/>
     <text name="CP_street_importButtonDone" text="Map road network already imported"/>
     <text name="CP_street_importGlobalResult" text="Imported %d splines / %d points; skipped %d. The network is applied and will be saved with the savegame."/>
+    <!---->
+    <!--Street transport prototype-->
+    <!---->
+    <text name="CP_street_mode_title" text="Operation"/>
+    <text name="CP_street_mode_tooltip" text="Drive to a destination or transport cargo between two destinations."/>
+    <text name="CP_street_mode_driveOnly" text="Drive to destination"/>
+    <text name="CP_street_mode_transportOnce" text="Transport once"/>
+    <text name="CP_street_mode_transportLoop" text="Transport: repeat"/>
+    <text name="CP_street_loadTarget_title" text="Loading destination"/>
+    <text name="CP_street_loadTarget_tooltip" text="Loading trigger destination or waypoint for external loading."/>
+    <text name="CP_street_loadMethod_title" text="Loading"/>
+    <text name="CP_street_loadMethod_tooltip" text="Use a GIANTS loading trigger or wait at the waypoint for external loading."/>
+    <text name="CP_street_loadMethod_loadStation" text="Load at station"/>
+    <text name="CP_street_loadMethod_loadWait" text="Wait for loading"/>
+    <text name="CP_street_cargo_title" text="Cargo"/>
+    <text name="CP_street_cargo_tooltip" text="Cargo for compatible compartments of all attached trailers."/>
+    <text name="CP_street_selectCargo" text="Select cargo"/>
+    <text name="CP_street_unloadTarget" text="Unloading destination"/>
+    <text name="CP_street_transportTargets" text="Select different loading and unloading destinations."/>
+    <text name="CP_street_transportCargo" text="Select compatible cargo and trailers. Unload other cargo first."/>
+    <text name="CP_infoTexts_streetWaitLoad" text="Waiting for cargo / compatible loading trigger"/>
+    <text name="CP_infoTexts_streetWaitUnload" text="Waiting for compatible unloading trigger / storage space"/>
+    <text name="CP_infoTexts_streetLoading" text="Loading trailers"/>
+    <text name="CP_infoTexts_streetUnloading" text="Unloading trailers"/>
+    <text name="CP_infoTexts_streetClosing" text="Waiting for loading/unloading preparation to finish"/>
   </texts>
 </l10n>

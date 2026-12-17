@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Settings prefixText="CP_street_">
     <SettingSubTitle title="route">
+        <Setting classType="AIParameterSettingList" name="mode" default="1">
+            <Values><Value>1</Value><Value>2</Value><Value>3</Value></Values>
+            <Texts><Text>driveOnly</Text><Text>transportOnce</Text><Text>transportLoop</Text></Texts>
+        </Setting>
+        <Setting classType="CpStreetTargetParameter" name="loadTarget" generateValuesFunction="generateTargets"/>
+        <Setting classType="AIParameterSettingList" name="loadMethod" default="1">
+            <Values><Value>1</Value><Value>2</Value></Values>
+            <Texts><Text>loadStation</Text><Text>loadWait</Text></Texts>
+        </Setting>
+        <Setting classType="CpStreetFillTypeParameter" name="cargo" generateValuesFunction="generateCargo"/>
         <Setting classType="CpStreetTargetParameter" name="target" generateValuesFunction="generateTargets"/>
     </SettingSubTitle>
 </Settings>

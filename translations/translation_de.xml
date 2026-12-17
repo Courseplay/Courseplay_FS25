@@ -1171,5 +1171,30 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_street_importButton" text="Karten-Straßennetz importieren"/>
     <text name="CP_street_importButtonDone" text="Karten-Straßennetz bereits importiert"/>
     <text name="CP_street_importGlobalResult" text="%d Splines / %d Punkte importiert, %d übersprungen. Das Netz ist übernommen und wird mit dem Spielstand gespeichert."/>
+    <!---->
+    <!--Street transport prototype-->
+    <!---->
+    <text name="CP_street_mode_title" text="Betrieb"/>
+    <text name="CP_street_mode_tooltip" text="Einzelne Zielfahrt oder Lade-/Entladetransport."/>
+    <text name="CP_street_mode_driveOnly" text="Zum Ziel fahren"/>
+    <text name="CP_street_mode_transportOnce" text="Ein Transport"/>
+    <text name="CP_street_mode_transportLoop" text="Transport: Dauerschleife"/>
+    <text name="CP_street_loadTarget_title" text="Ladeziel"/>
+    <text name="CP_street_loadTarget_tooltip" text="Ziel für den Ladetrigger oder zum Warten auf Befüllung."/>
+    <text name="CP_street_loadMethod_title" text="Beladung"/>
+    <text name="CP_street_loadMethod_tooltip" text="Am GIANTS-Ladetrigger laden oder am Wegpunkt auf Befüllung warten."/>
+    <text name="CP_street_loadMethod_loadStation" text="Station laden"/>
+    <text name="CP_street_loadMethod_loadWait" text="Am WP beladen"/>
+    <text name="CP_street_cargo_title" text="Ladegut"/>
+    <text name="CP_street_cargo_tooltip" text="Ladegut für die kompatiblen Laderäume aller Anhänger."/>
+    <text name="CP_street_selectCargo" text="Ladegut auswählen"/>
+    <text name="CP_street_unloadTarget" text="Entladeziel"/>
+    <text name="CP_street_transportTargets" text="Verschiedene Lade- und Entladeziele auswählen."/>
+    <text name="CP_street_transportCargo" text="Passendes Ladegut und kompatible Anhänger erforderlich. Andere Ladung vorher entladen."/>
+    <text name="CP_infoTexts_streetWaitLoad" text="Warte auf Beladung / passenden Ladetrigger"/>
+    <text name="CP_infoTexts_streetWaitUnload" text="Warte auf passenden Entladetrigger / freien Lagerplatz"/>
+    <text name="CP_infoTexts_streetLoading" text="Anhänger werden beladen"/>
+    <text name="CP_infoTexts_streetUnloading" text="Anhänger werden entladen"/>
+    <text name="CP_infoTexts_streetClosing" text="Warte auf Abschluss der Lade-/Entladevorbereitung"/>
   </texts>
 </l10n>

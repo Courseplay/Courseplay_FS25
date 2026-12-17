@@ -1,0 +1,176 @@
+--- Street-only commodity handling. Native triggers keep ownership, storage and
+--- purchase logic; this class never edits fill levels or unloads to the ground.
+CpStreetTransport=CpObject()
+CpStreetTransport.loadTriggers=setmetatable({},{__mode='k'})
+function CpStreetTransport.getUnits(vehicle,fillType)
+    local units,seenObjects={},{}
+    local objects={vehicle}
+    for _,object in pairs(vehicle.getChildVehicles and vehicle:getChildVehicles() or {}) do objects[#objects+1]=object end
+    for _,object in ipairs(objects) do
+        if not seenObjects[object] and object.getFillUnitFillLevel and object.getFillUnitCapacity and
+            object.getFillUnitFillType and object.getAICanStartDischarge and object.startAIDischarge and
+            object.getAIHasFinishedDischarge and object.setManualDischargeState then
+            seenObjects[object]=true
+            local seenUnits={}
+            local nodes=object.getAIDischargeNodes and object:getAIDischargeNodes() or
+                (object.spec_dischargeable and object.spec_dischargeable.dischargeNodes) or {}
+            for _,node in pairs(nodes) do
+                local index=node.fillUnitIndex
+                if index and not seenUnits[index] and (not fillType or
+                    (object.getFillUnitSupportsFillType and object:getFillUnitSupportsFillType(index,fillType))) then
+                    seenUnits[index]=true
+                    if object:getFillUnitCapacity(index)>0 then units[#units+1]={object=object,index=index,nodes=nodes} end
+                end
+            end
+        end
+    end
+    return units
+end
+function CpStreetTransport.getLevels(units,fillType)
+    local full,empty=true,true
+    for _,unit in ipairs(units) do
+        local object,index=unit.object,unit.index
+        if object.isDeleted then return false,false,'trailer removed' end
+        local level,capacity=object:getFillUnitFillLevel(index),object:getFillUnitCapacity(index)
+        if capacity<=0 then return false,false,'cargo capacity lost' end
+        if level>0.01 and object:getFillUnitFillType(index)~=fillType then return false,false,'different cargo in trailer' end
+        full=full and level/capacity>=0.99;empty=empty and level<=0.01
+    end
+    return full,empty
+end
+function CpStreetTransport:init(vehicle,fillType,method)
+    self.vehicle=vehicle;self.fillType=fillType;self.method=method
+    self.units=self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0
+end
+function CpStreetTransport:prepare()
+    for _,unit in ipairs(self.units) do
+        if not self.opened[unit] and unit.object.aiPrepareLoading then
+            unit.object:aiPrepareLoading(unit.index);self.opened[unit]=true
+        end
+    end
+end
+function CpStreetTransport:stopLoading()
+    local owned=self.loading
+    if owned and self.loadTriggers[owned.trigger] and owned.trigger.isLoading and
+        owned.trigger.currentFillableObject==owned.object and
+        (owned.trigger.fillUnitIndex==nil or owned.trigger.fillUnitIndex==owned.index) then owned.trigger:setIsLoading(false) end
+    self.loading=nil
+end
+function CpStreetTransport:close()
+    if self.closingAt then return end
+    self:stopLoading();self.closingAt=g_time
+    for unit in pairs(self.opened) do
+        if not unit.object.isDeleted and unit.object.aiFinishLoading then unit.object:aiFinishLoading(unit.index) end
+    end
+end
+function CpStreetTransport:isClosed()
+    if not self.closingAt or g_time-self.closingAt<500 then return false end
+    for _,unit in ipairs(self.units) do
+        if unit.object.spec_cover and unit.object.spec_cover.isDirty then return false end
+    end
+    return self.discharge==nil
+end
+function CpStreetTransport:isUnloadTrigger(object)
+    if not object or object.getRootVehicle then return false end
+    for _,wrapper in pairs(g_triggerManager and g_triggerManager.unloadTriggers or {}) do
+        if wrapper:getTrigger()==object or wrapper:getTarget()==object then return true end
+    end
+    return false
+end
+function CpStreetTransport:finishedDischarge()
+    self.discharge=nil
+end
+function CpStreetTransport:update(phase,atDestination)
+    if self.cancelled then return false,true,'stopped' end
+    if #self.units==0 then self.error='no compatible cargo trailer';return false,true,'error' end
+    local full,empty,error=self.getLevels(self.units,self.fillType)
+    if error then self.error=error;return false,true,'error' end
+    if self.discharge then
+        local d=self.discharge
+        if d.object:getAIHasFinishedDischarge(d.node) then self.discharge=nil
+        else return false,true,'unloading' end
+    end
+    if (phase=='load' and full) or (phase=='unload' and empty) then
+        self:close()
+        if self:isClosed() then return true,false,'ready' end
+        return false,true,'closing'
+    end
+    self:prepare()
+    if phase=='load' and self.method==2 then return false,atDestination,'waitingLoad' end
+    if phase=='load' then
+        if self.loading then
+            local t=self.loading.trigger
+            if self.loadTriggers[t] and t.isLoading and t.currentFillableObject==self.loading.object then
+                local u=self.loading
+                if u.object:getFillUnitFillLevel(u.index)/u.object:getFillUnitCapacity(u.index)<0.99 then return false,true,'loading' end
+                self:stopLoading()
+            else self.loading=nil end
+        end
+        for trigger in pairs(self.loadTriggers) do
+            if trigger.setIsLoading and trigger.source and trigger.source.getAllFillLevels and
+                (not trigger.fillTypes or trigger.fillTypes[self.fillType]) then
+                for _,candidate in pairs(trigger.fillableObjects or {}) do
+                    for _,unit in ipairs(self.units) do
+                        local object,index=unit.object,unit.index
+                        if candidate.object==object and candidate.fillUnitIndex==index and
+                            object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)<0.99 then
+                            -- Wait at THIS compartment even if the source is
+                            -- empty/busy or its cover is still opening. Driving
+                            -- past would strand an unfilled first trailer.
+                            if not trigger.isLoading and g_time>=self.nextAttempt then
+                                self.nextAttempt=g_time+750
+                                local levels=trigger.source:getAllFillLevels(self.vehicle:getActiveFarm())
+                                if levels and (levels[self.fillType] or 0)>0 and
+                                    object:getFillUnitAllowsFillType(index,self.fillType) and
+                                    object:getFillUnitSupportsToolType(index,ToolType.TRIGGER) then
+                                    trigger:setIsLoading(true,object,index,self.fillType)
+                                    self.loading={trigger=trigger,object=object,index=index}
+                                    return false,true,'loading'
+                                end
+                            end
+                            return false,true,'waitingLoad'
+                        end
+                    end
+                end
+            end
+        end
+        return false,atDestination,'waitingLoad'
+    end
+    if phase=='unload' then
+        for _,unit in ipairs(self.units) do
+            if unit.object:getFillUnitFillLevel(unit.index)>0.01 then
+                for _,node in pairs(unit.nodes) do
+                    if node.fillUnitIndex==unit.index and self:isUnloadTrigger(node.dischargeObject) then
+                        if unit.object:getCanDischargeToObject(node) and unit.object:getAICanStartDischarge(node) then
+                            self.discharge={object=unit.object,node=node}
+                            unit.object:startAIDischarge(node,self)
+                            return false,true,'unloading'
+                        end
+                        -- Storage full / animations not ready: keep the current
+                        -- trailer at the receiver until GIANTS allows discharge.
+                        return false,true,'waitingUnload'
+                    end
+                end
+            end
+        end
+        return false,atDestination,'waitingUnload'
+    end
+    self.error='unknown transport phase';return false,true,'error'
+end
+function CpStreetTransport:delete()
+    self.cancelled=true;self:close()
+    if self.discharge and not self.discharge.object.isDeleted then
+        self.discharge.object:setManualDischargeState(Dischargeable.DISCHARGE_STATE_OFF)
+    end
+    self.discharge=nil
+end
+
+-- Registration only: never override activation rules or another worker's load.
+LoadTrigger.load=Utils.overwrittenFunction(LoadTrigger.load,function(trigger,super,...)
+    local result=super(trigger,...)
+    if result~=false then CpStreetTransport.loadTriggers[trigger]=true end
+    return result
+end)
+LoadTrigger.delete=Utils.prependedFunction(LoadTrigger.delete,function(trigger)
+    CpStreetTransport.loadTriggers[trigger]=nil
+end)

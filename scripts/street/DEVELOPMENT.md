@@ -31,7 +31,7 @@ complete or guaranteed classification of every map intersection.
 - Maximum 30 km/h; tight bends are capped at 15 km/h and final approach at 5 km/h. GraphPathfinder rounds junction transitions using the actual vehicle turning radius.
 - GIANTS AI road spline import creates separate one-way chains at approximately 6 m spacing. Short junction connectors are filtered geometrically; maps differ and the result needs review. No persistent cross-spline joining or opposing-lane merging; the live planner may bridge suitable endpoint gaps up to 30 m.
 - No recording, traffic priority/reservations or overtaking.
-- No loading, unloading, transport loops, refill jobs or automatic connection to fieldwork.
+- No refill jobs or automatic connection to fieldwork. Initial commodity transport is described below.
 - Do not use the legacy experiment's graph files as this new format.
 - Network changes are blocked while a street driver is active.
 
@@ -43,9 +43,42 @@ Existing fieldwork strategies and PathfinderController are unchanged. GraphPathf
 The graph is not assigned to a vehicle's fieldwork course manager.
 
 Future work: verify junction driving in game, add trailer swept paths and vehicle-length-aware junction corridors,
-then authoritative MP graph revisions/synchronization and transport operations.
+then authoritative MP graph revisions/synchronization and further transport operations.
 
 Tests and build scripts stay outside the mod, in the Codex work folder.
+
+## Commodity transport prototype
+
+The street HUD offers drive only, transport once and repeat transport. Native
+selection dialogs replace destination cycling. On the loading row, click the
+left label to choose station loading or external loading; click the right value
+to choose a named loading waypoint. Select a different unloading waypoint and
+a cargo supported by the attached discharge compartments. Choices are saved;
+cargo uses its fill type name rather than a save-dependent numeric ID.
+
+Station loading uses native LoadTrigger APIs and native source/farm checks.
+External loading waits at the waypoint until every compatible compartment is
+at least 99% full. Unloading uses native AI discharge at registered unloading
+triggers, one compartment after another, until all compatible compartments are
+empty. No ground unloading or transfer into another vehicle is attempted.
+Native cover/discharge animations finish before departing. Empty sources and
+full receivers cause waiting at the compartment currently inside the trigger.
+
+Trigger handling starts on the last approach, within two estimated train lengths
+(at least 15 m). Place each station destination far enough AFTER its trigger
+that the last trailer can reach it before the tractor stops at the waypoint.
+There is deliberately no unchecked extension beyond the accepted route. External
+loading instead stops the tractor at the chosen loading waypoint. Build a forward
+continuation between both destinations; reversing or automatic dead-end U-turns
+are not part of this milestone. Partial loads continue loading; a fully loaded
+start heads directly to the unloading destination.
+
+The same strategy plans each leg with the existing graph cache, vehicle-specific
+curves, height resolution and local collision fallback. It does not restart the
+helper between legs. Stopping releases only its own loading/discharge operation.
+These operations remain singleplayer-only, like street driving itself. Existing
+fieldwork and multiplayer modes are unchanged. Test actual native station and
+cover behavior in game before relying on unattended repeat transport.
 
 ## Flexible junctions, step 1
 
