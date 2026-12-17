@@ -291,3 +291,18 @@ stationary destination retries are limited to once per 3 seconds. Probing alone
 never starts discharge: native object discharge permission and AI readiness
 remain mandatory. Cleanup preserves later player selections and open trailers.
 Only street service instantiates this selector. No PPC or translations changed.
+
+
+## Tolerant direct road entry
+With actual start coordinates, the street graph adapter projects onto directed
+road lines within 3 m lateral distance, up to 60 degrees of heading difference.
+Known waypoint heights reject another deck more than 3 m away. A per-search
+directed suffix begins at that projection and retains the original segment
+source ID. It replaces the artificial one-meter heading seed for these starts;
+continuous source fragments can still merge normally in the junction planner.
+Saved graph and virtual junction cache are untouched. No direct match retains
+the previous start-seed approach. The job's entry gate also accepts proximity to
+a directed line if the closest stored waypoint exceeds the ordinary entry range.
+The PPC tracks the initial lateral error. Final road geometry validation and
+driving proximity sensors remain enabled; this is not a new fully simulated
+collision-free swept corridor for the lateral convergence of every trailer.

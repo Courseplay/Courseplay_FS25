@@ -166,11 +166,30 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
     end
     local request={goalId=goalId,junctionRange=30,revision=g_cpStreetNetwork.revision,transport=transport}
     if not g_cpStreetNetwork.nodes[goalId] or not g_cpStreetNetwork.nodes[goalId].name then return nil,'CP_street_noTarget',request end
-    request.x,_,request.z=getWorldTranslation(vehicle:getAIDirectionNode())
+    request.x,request.y,request.z=getWorldTranslation(vehicle:getAIDirectionNode())
     request.dx,_,request.dz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
     request.startId,request.distance=g_cpStreetNetwork:nearest(request.x,request.z)
     request.radius=AIUtil.getTurningRadius(vehicle)
-    if not request.startId or request.distance>g_cpStreetNetwork.MAX_ENTRY_DISTANCE+0.001 then return nil,'CP_street_nearStart',request end
+    -- Sparse roads may have no nearby saved waypoint even though the vehicle
+    -- is directly beside the line. Let the graph adapter project that entry.
+    local nearRoad=false
+    if request.startId and request.distance>g_cpStreetNetwork.MAX_ENTRY_DISTANCE+0.001 then
+        for from,targets in pairs(g_cpStreetNetwork.edges) do
+            local a=g_cpStreetNetwork.nodes[from]
+            for to in pairs(targets) do
+                local b=g_cpStreetNetwork.nodes[to]
+                local dx,dz=b.x-a.x,b.z-a.z;local lengthSquared=dx*dx+dz*dz
+                if lengthSquared>0.0001 and (dx*request.dx+dz*request.dz)/math.sqrt(lengthSquared)>=0.5 then
+                    local t=math.max(0,math.min(1,((request.x-a.x)*dx+(request.z-a.z)*dz)/lengthSquared))
+                    local height=a.y and b.y and a.y+t*(b.y-a.y)
+                    if (request.x-a.x-t*dx)^2+(request.z-a.z-t*dz)^2<=9 and
+                        (not height or math.abs(height-request.y)<=3) then nearRoad=true;break end
+                end
+            end
+            if nearRoad then break end
+        end
+    end
+    if not request.startId or (request.distance>g_cpStreetNetwork.MAX_ENTRY_DISTANCE+0.001 and not nearRoad) then return nil,'CP_street_nearStart',request end
     if request.startId==goalId then
         if transport and request.distance<=3 then request.atTarget=true
         else return nil,'CP_street_noRoute',request end

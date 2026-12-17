@@ -188,9 +188,14 @@ function AIDriveStrategyStreet:updateStreetPlanning()
         local request=self.routeRequest
         local heading=CpMathUtil.angleFromGame(MathUtil.getYRotationFromDirection(request.dx,request.dz))
         local pathfinder,start,goal,radius=CpStreetGraphAdapter.create(model,request.startId,request.goalId,request.radius,
-            {junctionRange=request.junctionRange,startHeading=heading,deferGeometryValidation=true,flexibleTransitions=true,
+            {junctionRange=request.junctionRange,startHeading=heading,startX=request.x,startY=request.y,startZ=request.z,deferGeometryValidation=true,flexibleTransitions=true,
             virtualPairs=pairs,segmentSources=sources})
         if not pathfinder then self:failStreetRoute('no usable segment entry/exit');return end
+        if pathfinder.options.directEntry then
+            local entry=pathfinder.options.directEntry
+            CpStreetDiagnostics.log(self.vehicle,'direct segment entry: section %d, lateral distance %.2fm, projection %.1f/%.1f; using road suffix without heading seed',
+                entry.segment,entry.distance,entry.x,-entry.y)
+        end
         search.pathfinder=pathfinder
         CpStreetDiagnostics.log(self.vehicle,'virtual junctions: %d connections, %d cuts, %d height rejections; graph ready: %d sections, radius %.1fm',
             stats.connections,stats.cuts,stats.heightRejected,#model:getSegmentIds(),radius)
