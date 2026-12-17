@@ -125,10 +125,36 @@ function CpStreetTransport:hasAvailableSource()
     end
     return false
 end
+function CpStreetTransport:isLoadingPositionReached(trigger,unit,atDestination)
+    if atDestination then return true end -- Never extend the accepted route.
+    local object=unit.object
+    local fillNode=object.getFillUnitExactFillRootNode and object:getFillUnitExactFillRootNode(unit.index)
+    local directionNode=self.vehicle.getAIDirectionNode and self.vehicle:getAIDirectionNode()
+    if not trigger.triggerNode or not fillNode or not directionNode or not entityExists or
+        not entityExists(trigger.triggerNode) or not entityExists(fillNode) then return true end
+    local x,y,z=getWorldTranslation(directionNode)
+    local sx,sy,sz=getWorldTranslation(trigger.triggerNode)
+    local fx,fy,fz=getWorldTranslation(fillNode)
+    local _,_,sourceZ=worldToLocal(directionNode,sx,sy,sz)
+    local _,_,fillZ=worldToLocal(directionNode,fx,fy,fz)
+    self.loadingApproaches=self.loadingApproaches or {}
+    local approach=self.loadingApproaches[unit]
+    if not approach or approach.trigger~=trigger then
+        approach={trigger=trigger,x=x,z=z,time=g_time};self.loadingApproaches[unit]=approach
+    end
+    if approach.ready then return true end
+    -- Move towards the trigger centre only, up to 0.5m, not past the fill root.
+    -- Native source membership is rechecked each update by the caller. Missing
+    -- geometry uses the previous stop; blocked movement times out to that stop.
+    approach.ready=sourceZ-fillZ<=0.1 or (x-approach.x)^2+(z-approach.z)^2>=0.25 or g_time-approach.time>=1500
+    return approach.ready
+end
 function CpStreetTransport:observeLoadingTriggers()
+    local present={}
     for trigger in pairs(self.loadTriggers) do
         for _,candidate in pairs(trigger.fillableObjects or {}) do
             for _,unit in ipairs(self.units) do
+                if candidate.object==unit.object and candidate.fillUnitIndex==unit.index then present[unit]=true end
                 if candidate.object==unit.object and candidate.fillUnitIndex==unit.index and not self.seenAtSource[unit] then
                     self.seenAtSource[unit]=true
                     self:logUnit('entered loading trigger',unit)
@@ -142,6 +168,12 @@ function CpStreetTransport:observeLoadingTriggers()
                     end
                 end
             end
+        end
+    end
+    for unit,approach in pairs(self.loadingApproaches or {}) do
+        if not approach.ready and not present[unit] then
+            self.seenAtSource[unit]=nil;self.loadingApproaches[unit]=nil
+            self:logUnit('loading alignment left trigger; source contact required again',unit)
         end
     end
     for _,unit in ipairs(self.units) do
@@ -214,6 +246,10 @@ function CpStreetTransport:update(phase,atDestination)
                                 if levels and (levels[unit.fillType] or 0)>0 and
                                     object:getFillUnitAllowsFillType(index,unit.fillType) and
                                     object:getFillUnitSupportsToolType(index,ToolType.TRIGGER) then
+                                    if not self:isLoadingPositionReached(trigger,unit,atDestination) then
+                                        self.nextAttempt=g_time -- Recheck position next update, not after 750ms.
+                                        return false,false,'positioning'
+                                    end
                                     trigger:setIsLoading(true,object,index,unit.fillType)
                                     self:logUnit('loading started',unit)
                                     self.loading={trigger=trigger,object=object,index=index,max=unit.max}

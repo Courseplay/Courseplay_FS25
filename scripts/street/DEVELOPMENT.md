@@ -226,3 +226,16 @@ transition, and a 30% maximum at/above 60 degrees. This scales previous 50%-fact
 displacements by 0.6, including the transition, while retaining the existing
 vehicle turning-radius constraints and lead-in/out. The compartment dialog shows
 only existing cards: 1 -> 1, 2 -> 2, 5 -> 3 plus 2 on the next horizontal page.
+
+Loading-position refinement: when native trigger/fill-root geometry is available,
+the vehicle may advance at most 0.5m towards the trigger centre before loading.
+It never advances past the planned destination; a 1.5s movement timeout or missing
+geometry retains the previous stop. Lost source contact is not accepted as a zero-
+minimum partial load. Native filling is discrete: the observed 12000/9000-litre
+targets produced 12031/9023 litres, so exact litre delivery cannot be guaranteed
+without changing native material transfer. No direct fill-level corrections occur.
+
+Street InfoTexts are localOnly and have negative local IDs. They remain visible
+through the existing info panel, but do not enter the unchanged 32-bit network
+mask. Existing network flags retain their IDs. The network registration limit is
+checked before calling bitShiftLeft, preventing startup errors from excess texts.

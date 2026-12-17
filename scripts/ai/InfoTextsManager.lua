@@ -92,6 +92,7 @@ function InfoTextManager:registerXmlSchema()
 	self.xmlSchema:register(XMLValueType.STRING, self.xmlKey.."(?)#event", "Event to call with the message.")
 	self.xmlSchema:register(XMLValueType.STRING, self.xmlKey.."(?)#class", "AI message class.")
 	self.xmlSchema:register(XMLValueType.STRING, self.xmlKey.."(?)#isOnlyShownOnPlayerStart", "AI message only shown, when started by player.")
+    self.xmlSchema:register(XMLValueType.BOOL, self.xmlKey.."(?)#localOnly", "Local status without a multiplayer bit.", false)
 end
 
 --- Load the info text xml File.
@@ -102,20 +103,27 @@ function InfoTextManager:loadFromXml()
     if xmlFile then
 		local name, text, id, aiMessageClass, event, hasFinished, isOnlyShownOnPlayerStart
 		local prefix = xmlFile:getValue(self.baseXmlKey.."#prefix", "")
+        local networkIndex=0
         xmlFile:iterate(self.xmlKey, function (ix, key)
 			name = xmlFile:getValue(key .. "#name")
 			text = xmlFile:getValue(key .. "#text")
 			text = g_i18n:getText(prefix..text)
-			id = bitShiftLeft(1, ix-1)
-			if ix > self.NUM_BITS then 
-				CpUtil.info("Max number of info texts for MP Sync is reached with %s!", name)
-				return
-			end    
+            local localOnly=xmlFile:getValue(key.."#localOnly",false)
+            if localOnly then id=-ix
+            else
+                networkIndex=networkIndex+1
+                if networkIndex > self.NUM_BITS then
+                    CpUtil.info("Max number of info texts for MP Sync is reached with %s!", name)
+                    return
+                end
+                id=bitShiftLeft(1,networkIndex-1)
+            end
 			hasFinished = xmlFile:getValue(key .. "#hasFinished", false)
 			event = xmlFile:getValue(key .. "#event")
 			aiMessageClass = xmlFile:getValue(key .. "#class")
 			isOnlyShownOnPlayerStart = xmlFile:getValue(key .. "#isOnlyShownOnPlayerStart")
 			InfoTextManager[name] = CpInfoTextElement(name, text, id, hasFinished, event, aiMessageClass, isOnlyShownOnPlayerStart)
+            InfoTextManager[name].localOnly=localOnly
 			self.infoTextsById[id] = InfoTextManager[name]		
 			table.insert(self.infoTexts, InfoTextManager[name])
         end)

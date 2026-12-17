@@ -159,7 +159,9 @@ function CpInfoTexts:getBitMask()
 	local mask = 0
 	local spec = self.spec_cpInfoTexts
 	for id, _ in pairs(spec.activeInfoTexts) do 
-		mask = mask + id
+        -- Local-only street statuses use negative IDs and never enter the
+        -- existing 32-bit network payload.
+        if id>0 then mask = mask + id end
 	end
 	CpUtil.debugVehicle(CpDebug.DBG_HUD, self, "server bit mask: %d", mask)
 	return mask

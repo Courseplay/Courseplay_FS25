@@ -47,9 +47,9 @@
     <InfoText name="WAITING_FOR_HOSE_TOOL" text="waitingForHoseTool"/>
     <InfoText name="MANUAL_CHOPPER_WAITING" text="manualChopperWaiting"/>
     <InfoText name="WAITING_FOR_TPS_POSITIONS" text="waitingForTpsPositions"/>
-    <InfoText name="STREET_WAIT_LOAD" text="streetWaitLoad"/>
-    <InfoText name="STREET_WAIT_UNLOAD" text="streetWaitUnload"/>
-    <InfoText name="STREET_LOADING" text="streetLoading"/>
-    <InfoText name="STREET_UNLOADING" text="streetUnloading"/>
-    <InfoText name="STREET_CLOSING" text="streetClosing"/>
+    <InfoText name="STREET_WAIT_LOAD" text="streetWaitLoad" localOnly="true"/>
+    <InfoText name="STREET_WAIT_UNLOAD" text="streetWaitUnload" localOnly="true"/>
+    <InfoText name="STREET_LOADING" text="streetLoading" localOnly="true"/>
+    <InfoText name="STREET_UNLOADING" text="streetUnloading" localOnly="true"/>
+    <InfoText name="STREET_CLOSING" text="streetClosing" localOnly="true"/>
 </InfoTexts>
