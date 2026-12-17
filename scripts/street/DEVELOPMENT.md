@@ -197,7 +197,7 @@ The reference height is resolved incrementally as well, preserving bridge levels
 
 ## Bounded local fallback after a final collision
 
-The selected street sequence and 50% factor remain fixed. On a final corrected-
+The selected street sequence and 30% factor remain fixed. On a final corrected-
 course collision, CpStreetLocalFallback tries at most seven alternatives: shorter
 lead-in, earlier return, earlier/later distribution of the swing, an earlier exit,
 a later entry, and both waypoint changes. Timing changes affect the coherent bend
@@ -220,3 +220,9 @@ Logs identify attempted/valid/selected/exhausted local variants. There are no ne
 settings, translations, native helper agents or changes to other work modes.
 
 Legacy saved mode 2 (once) migrates to transport mode 3 with one complete trip. Saved fill limits convert to litres where unambiguous; new minimums default to 0 litres. Mode IDs 1/3/4 remain stable.
+
+Current outward-offset tuning: below 30 degrees no offset, a smooth 30-to-60-degree
+transition, and a 30% maximum at/above 60 degrees. This scales previous 50%-factor
+displacements by 0.6, including the transition, while retaining the existing
+vehicle turning-radius constraints and lead-in/out. The compartment dialog shows
+only existing cards: 1 -> 1, 2 -> 2, 5 -> 3 plus 2 on the next horizontal page.

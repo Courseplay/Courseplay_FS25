@@ -3,7 +3,7 @@
 CpStreetCurveOffset={}
 -- Temporary street-prototype tuning: scale lateral displacement only.
 -- Keep the existing lead-in/out length and all final validation unchanged.
-CpStreetCurveOffset.OUTWARD_FACTOR=0.5
+CpStreetCurveOffset.OUTWARD_FACTOR=0.3
 CpStreetCurveOffset.MIN_TURN=math.rad(30)
 CpStreetCurveOffset.FULL_TURN=math.rad(60)
 local function smooth(t)
