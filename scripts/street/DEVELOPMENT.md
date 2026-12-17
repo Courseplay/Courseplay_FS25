@@ -306,3 +306,22 @@ a directed line if the closest stored waypoint exceeds the ordinary entry range.
 The PPC tracks the initial lateral error. Final road geometry validation and
 driving proximity sensors remain enabled; this is not a new fully simulated
 collision-free swept corridor for the lateral convergence of every trailer.
+
+
+## Moving outlet discovery and named-target continuity
+Supersedes the previous blind-probe hold: a closed trailer now checks sides at
+the existing 5 km/h service approach speed without reporting a hold solely for
+blind probing. Actual receiver contact still holds for native refresh/alignment,
+and native discharge permission remains mandatory. Failed scans restore the
+original side; successful native unloading supplies a first-choice side hint for
+matching configFileName trailers within this service. Hints never override native
+availability or permission. Stationary destination waits remain intentional.
+
+Named targets split a saved physical road into different source sections. The
+graph adapter now retains degree-two topology metadata in rolled-up street edges.
+The local junction planner joins sections at the exact same saved point when
+there are exactly two physical neighbours and no near-reversal (150 degrees).
+Coincident coordinates alone, real branching intersections and reversals do not
+qualify. This allows ordinary road radius smoothing and final collision validation
+to operate across a named target rather than solving a tiny artificial junction.
+Saved graph, targets, cache, PPC profiles and translations are unchanged.

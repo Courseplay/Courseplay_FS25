@@ -2,7 +2,7 @@
 --- may have trigger overlap but no current dischargeObject: let GIANTS refresh
 --- the selected side before trusting its unloading permission.
 CpStreetUnloadTarget=CpObject()
-function CpStreetUnloadTarget:init(vehicle) self.vehicle=vehicle;self.sides={};self.probes={} end
+function CpStreetUnloadTarget:init(vehicle) self.vehicle=vehicle;self.sides={};self.probes={};self.preferredSides={} end
 function CpStreetUnloadTarget.getTrigger(object)
     if not object or object.getRootVehicle then return nil end
     for _,wrapper in pairs(g_triggerManager and g_triggerManager.unloadTriggers or {}) do
@@ -49,6 +49,10 @@ function CpStreetUnloadTarget:nodes(unit)
             (not side or not object.getIsTipSideAvailable or object:getIsTipSideAvailable(side.index)) then nodes[#nodes+1]=node end
     end
     table.sort(nodes,function(a,b)
+        local hint=object.configFileName and self.preferredSides[object.configFileName]
+        local sa=spec and spec.dischargeNodeIndexToTipSide and spec.dischargeNodeIndexToTipSide[a.index]
+        local sb=spec and spec.dischargeNodeIndexToTipSide and spec.dischargeNodeIndexToTipSide[b.index]
+        if hint and (sa and sa.index==hint)~=(sb and sb.index==hint) then return sa and sa.index==hint or false end
         if a==current or b==current then return a==current and b~=current end
         return (a.index or 0)<(b.index or 0)
     end)
@@ -87,7 +91,17 @@ function CpStreetUnloadTarget:select(unit,atDestination)
     local object=unit.object;local nodes=self:nodes(unit)
     local record=self.sides[object]
     if record and record.pending then
-        if g_time-record.pendingAt<250 then return record.pending,record.receiver,record.receiverIndex,true end
+        if g_time-record.pendingAt<250 then
+            if record.probe then
+                -- Blind side discovery is harmless while the closed trailer
+                -- approaches at service speed. Only actual receiver contact
+                -- warrants a hold; proximity to a trigger alone does not.
+                local receiver,index=self:receiver(record.pending,unit)
+                if not receiver then return nil end
+                return record.pending,receiver,index,true
+            end
+            return record.pending,record.receiver,record.receiverIndex,true
+        end
         record.pending=nil
     end
     local contacts={};local selected
@@ -109,7 +123,7 @@ function CpStreetUnloadTarget:select(unit,atDestination)
         end
         if probe then
             if not object:getCanTogglePreferdTipSide() or object:getTipState()~=Trailer.TIPSTATE_CLOSED then
-                return nil,nil,nil,true
+                return nil
             end
             for _,node in ipairs(nodes) do
                 local side=object.spec_trailer.dischargeNodeIndexToTipSide[node.index]
@@ -120,9 +134,9 @@ function CpStreetUnloadTarget:select(unit,atDestination)
                     object:setPreferedTipSide(side.index)
                     if object.raiseActive then object:raiseActive() end
                     if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,
-                        'transport tip probe: trailer %s, side %d, node %d; holding for native update',
+                        'transport tip probe: trailer %s, side %d, node %d; checking during approach',
                         tostring(object.id or object.rootNode or '?'),side.index,node.index) end
-                    return node,nil,nil,true
+                    return nil
                 end
             end
             local x,z
@@ -155,6 +169,10 @@ end
 function CpStreetUnloadTarget:started(unit)
     local record=self.sides[unit.object]
     if record then record.committed=true end -- Native AI also retains the selected side after unloading.
+    local object=unit.object
+    if object.configFileName and object.spec_trailer then
+        self.preferredSides[object.configFileName]=object.spec_trailer.preferedTipSideIndex
+    end
 end
 function CpStreetUnloadTarget:restore(object)
     local r=self.sides[object]

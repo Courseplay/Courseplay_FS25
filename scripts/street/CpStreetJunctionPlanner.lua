@@ -17,7 +17,19 @@ function CpStreetJunctionPlanner:init(edges,radius,constraints,vehicle,consist,o
     self.solver=DubinsSolver()
     for _,edge in ipairs(edges or {}) do
         local previous=self.edges[#self.edges]
-        if previous and previous.id==edge.id and distance(previous.points[#previous.points],edge.points[1])<0.01 then
+        local through=false
+        if previous and edge.throughStart then
+            local a,b=previous.points[#previous.points],edge.points[1]
+            -- Named targets split roads, but are not intersections. Only join
+            -- identical topology nodes with exactly two physical neighbours.
+            -- Never collapse a reversal or a real branching junction.
+            if a.streetNodeId and a.streetNodeId==b.streetNodeId then
+                local incoming=angle(previous.points[#previous.points-1],a)
+                local outgoing=angle(b,edge.points[2])
+                through=delta(incoming,outgoing)<math.rad(150)
+            end
+        end
+        if previous and (previous.id==edge.id or through) and distance(previous.points[#previous.points],edge.points[1])<0.01 then
             for i=2,#edge.points do previous.points[#previous.points+1]=edge.points[i] end
         else
             local points={}

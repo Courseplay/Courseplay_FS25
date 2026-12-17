@@ -152,7 +152,9 @@ function CpStreetGraphPathfinder:rollUpPath(node,goal)
                 for _,p in current.edge:rollUpIterator(current.entry) do
                     local v=Vertex(p.x,p.y);v.streetNodeId=p.streetNodeId;table.insert(points,1,v)
                 end
-                if #points>1 then table.insert(self.streetEdges,1,{points=points,id=self.options.segmentSources and self.options.segmentSources[current.edge.streetSegmentId] or current.edge.streetSegmentId}) end
+                if #points>1 then table.insert(self.streetEdges,1,{points=points,
+                    throughStart=self.options.throughNodes and self.options.throughNodes[points[1].streetNodeId],
+                    id=self.options.segmentSources and self.options.segmentSources[current.edge.streetSegmentId] or current.edge.streetSegmentId}) end
             end
             current=current.pred
         end
@@ -188,8 +190,11 @@ function CpStreetGraphAdapter.toGraph(model)
             neighbors[a][b]=true;neighbors[b][a]=true
         end
     end
-    local endpoints={}
-    for id,adjacent in pairs(neighbors) do local count=0;for _ in pairs(adjacent) do count=count+1 end;endpoints[id]=count==1 end
+    local endpoints,throughNodes={},{}
+    for id,adjacent in pairs(neighbors) do
+        local count=0;for _ in pairs(adjacent) do count=count+1 end
+        endpoints[id]=count==1;throughNodes[id]=count==2
+    end
     for _,id in ipairs(model:getSegmentIds()) do
         local segment=model.segments[id];local vertices={}
         local first,last,step=1,#segment.points,1
@@ -203,7 +208,7 @@ function CpStreetGraphAdapter.toGraph(model)
         edge.streetEndpointIds=endpoints
         graph[#graph+1]=edge
     end
-    return graph
+    return graph,throughNodes
 end
 -- Detached entry suffix: project onto an allowed direction of the actual road,
 -- rather than constructing a one-meter fake road in the vehicle's heading.
@@ -259,8 +264,9 @@ function CpStreetGraphAdapter.directEntry(graph,model,options)
 end
 function CpStreetGraphAdapter.create(model,startId,goalId,turnRadius,options)
     if type(turnRadius)~='number' or turnRadius~=turnRadius or turnRadius<=0 or turnRadius>=1000 then return nil end
-    local graph=CpStreetGraphAdapter.toGraph(model)
+    local graph,throughNodes=CpStreetGraphAdapter.toGraph(model)
     if not graph or #graph==0 or not model.nodes[startId] or not model.nodes[goalId] or startId==goalId then return nil end
+    options=options or {};options.throughNodes=throughNodes
     local a,b=model.nodes[startId],model.nodes[goalId]
     local direct=CpStreetGraphAdapter.directEntry(graph,model,options)
     if direct then
