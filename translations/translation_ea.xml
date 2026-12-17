@@ -756,8 +756,7 @@
     <text name="CP_street_mode_title" text="Operation"/>
     <text name="CP_street_mode_tooltip" text="Drive to a destination or transport cargo between two destinations."/>
     <text name="CP_street_mode_driveOnly" text="Drive to destination"/>
-    <text name="CP_street_mode_transportOnce" text="Transport once"/>
-    <text name="CP_street_mode_transportLoop" text="Transport: repeat"/>
+    <text name="CP_street_mode_transport" text="Transport cargo"/>
     <text name="CP_street_loadTarget_title" text="Loading destination"/>
     <text name="CP_street_loadTarget_tooltip" text="Loading trigger destination or waypoint for external loading."/>
     <text name="CP_street_loadMethod_title" text="Loading"/>

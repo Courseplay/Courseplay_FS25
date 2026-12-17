@@ -1,13 +1,4 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<!-- 
-	- All translation have to be defined here.
-	- The other languages will be set to english by default, 
-	  if there is no declaration.
-	- The category names will be added as a comment in the translation files.
-	
-	<![CDATA[ ]]> is only needed for texts with a new line feed.
-	
--->
 <Translations>
 	<Category name="These translations are automatically reformated on a github push."/>
 	<Category name="basic">
@@ -2015,8 +2006,8 @@ The course is saved automatically on closing of the editor and overrides the sel
 			<Text language="en">A Modification for Farming Simulator 25</Text>
 		</Translation>
 		<Translation name="CP_help_page_blank">
-			<Text language="de"></Text>
-			<Text language="en"></Text>
+			<Text language="de"/>
+			<Text language="en"/>
 		</Translation>
 		<Translation name="CP_help_page_General_title">
 			<Text language="de">Generelle Informationen</Text>
@@ -3579,13 +3570,9 @@ TPS extension
             <Text language="de"><![CDATA[Zum Ziel fahren]]></Text>
             <Text language="en"><![CDATA[Drive to destination]]></Text>
         </Translation>
-        <Translation name="CP_street_mode_transportOnce">
-            <Text language="de"><![CDATA[Ein Transport]]></Text>
-            <Text language="en"><![CDATA[Transport once]]></Text>
-        </Translation>
-        <Translation name="CP_street_mode_transportLoop">
-            <Text language="de"><![CDATA[Transport: Dauerschleife]]></Text>
-            <Text language="en"><![CDATA[Transport: repeat]]></Text>
+        <Translation name="CP_street_mode_transport">
+            <Text language="de">Transportieren</Text>
+            <Text language="en">Transport cargo</Text>
         </Translation>
         <Translation name="CP_street_loadTarget_title">
             <Text language="de"><![CDATA[Ladeziel]]></Text>

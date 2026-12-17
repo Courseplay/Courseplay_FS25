@@ -1177,8 +1177,7 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_street_mode_title" text="Betrieb"/>
     <text name="CP_street_mode_tooltip" text="Einzelne Zielfahrt oder Lade-/Entladetransport."/>
     <text name="CP_street_mode_driveOnly" text="Zum Ziel fahren"/>
-    <text name="CP_street_mode_transportOnce" text="Ein Transport"/>
-    <text name="CP_street_mode_transportLoop" text="Transport: Dauerschleife"/>
+    <text name="CP_street_mode_transport" text="Transportieren"/>
     <text name="CP_street_loadTarget_title" text="Ladeziel"/>
     <text name="CP_street_loadTarget_tooltip" text="Ziel für den Ladetrigger oder zum Warten auf Befüllung."/>
     <text name="CP_street_loadMethod_title" text="Beladung"/>

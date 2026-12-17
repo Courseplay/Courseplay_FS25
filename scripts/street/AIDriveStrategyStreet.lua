@@ -286,7 +286,7 @@ function AIDriveStrategyStreet:nextTransportLeg()
             end
         end
         local remaining=CpStreetCargoPlan.hasRemaining(self.job.cpJobParameters:getCargoEntries(),self.job.streetCompleted)
-        if config.mode==2 or config.mode==4 or not remaining then
+        if config.mode==4 or not remaining then
             self:setTransportStatus(nil);self:setCurrentTaskFinished();return
         end
     end

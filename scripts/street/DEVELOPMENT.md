@@ -49,7 +49,7 @@ Tests and build scripts stay outside the mod, in the Codex work folder.
 
 ## Commodity transport prototype
 
-The street HUD offers drive only, unload only, transport once and repeat transport.
+The street HUD offers drive only, unload only and transport.
 Click a destination or the operation row to open the common native destination
 dialog. Loading/unloading lists are shown together. Switch to the cargo view to
 configure up to three entries, each with a minimum, maximum and trip limit.
@@ -60,7 +60,7 @@ type name rather than a save-dependent numeric ID.
 
 Station loading uses native LoadTrigger APIs and native source/farm checks.
 External loading waits at the waypoint until every assigned compartment reaches
-its configured minimum (default 99%). Station loading targets the maximum; it
+its configured minimum (default 0%). Station loading targets the maximum; it
 accepts the minimum if the source is exhausted. A configured 100% maximum uses
 99% as a fill reserve. Unloading uses native AI discharge at registered unloading
 triggers, one compartment after another, until all compatible compartments are
@@ -76,7 +76,7 @@ specialised compartment with a general-purpose assignment. Incompatible, duplica
 or overcommitted configurations are rejected. Loaded unselected cargo is rejected.
 The assignment remains fixed inside each service phase. Each completed unloading
 increments a slot once, regardless of trailer count; slots at their limit are
-omitted on the next trip. If all slots are complete, repeat transport ends. Counters
+omitted on the next trip. If all slots are complete, transport ends. Counters
 reset at helper start and are not persistent in-progress job resumption state.
 Unload only snapshots all currently loaded discharge compartments of any cargo;
 it needs no loading waypoint or cargo selection and ends after delivery.
@@ -217,3 +217,5 @@ budget expires. Search/geometry work is spread over normal updates.
 
 Logs identify attempted/valid/selected/exhausted local variants. There are no new
 settings, translations, native helper agents or changes to other work modes.
+
+Legacy saved mode 2 (once) migrates to transport mode 3 with one delivery per active cargo entry. Saved fill limits are preserved; new minimum settings default to 0%. Mode IDs 1/3/4 remain stable.

@@ -1,17 +1,15 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <Settings prefixText="CP_street_">
     <SettingSubTitle title="route">
-        <Setting classType="AIParameterSettingList" name="mode" default="1">
+        <Setting classType="CpStreetModeParameter" name="mode" default="1">
             <Values>
                 <Value>1</Value>
-                <Value>2</Value>
                 <Value>3</Value>
                 <Value>4</Value>
             </Values>
             <Texts>
                 <Text>driveOnly</Text>
-                <Text>transportOnce</Text>
-                <Text>transportLoop</Text>
+                <Text>transport</Text>
                 <Text>unloadOnly</Text>
             </Texts>
         </Setting>
@@ -29,15 +27,15 @@
         <Setting classType="CpStreetFillTypeParameter" name="cargo" generateValuesFunction="generateCargo"/>
         <Setting classType="CpStreetTargetParameter" name="target" generateValuesFunction="generateTargets"/>
         <Setting classType="AIParameterBooleanSetting" name="multipleCargo" defaultBool="false"/>
-        <Setting classType="AIParameterSettingList" name="min1" min="0" max="100" default="99" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
+        <Setting classType="AIParameterSettingList" name="min1" min="0" max="100" default="0" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="max1" min="1" max="100" default="100" title="CP_street_max_title" tooltip="CP_street_max_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="runs1" min="0" max="100" default="0" title="CP_street_runs_title" tooltip="CP_street_runs_tooltip"/>
         <Setting classType="CpStreetFillTypeParameter" name="cargo2" generateValuesFunction="generateCargo"/>
-        <Setting classType="AIParameterSettingList" name="min2" min="0" max="100" default="99" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
+        <Setting classType="AIParameterSettingList" name="min2" min="0" max="100" default="0" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="max2" min="1" max="100" default="100" title="CP_street_max_title" tooltip="CP_street_max_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="runs2" min="0" max="100" default="0" title="CP_street_runs_title" tooltip="CP_street_runs_tooltip"/>
         <Setting classType="CpStreetFillTypeParameter" name="cargo3" generateValuesFunction="generateCargo"/>
-        <Setting classType="AIParameterSettingList" name="min3" min="0" max="100" default="99" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
+        <Setting classType="AIParameterSettingList" name="min3" min="0" max="100" default="0" title="CP_street_min_title" tooltip="CP_street_min_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="max3" min="1" max="100" default="100" title="CP_street_max_title" tooltip="CP_street_max_tooltip" unit="4"/>
         <Setting classType="AIParameterSettingList" name="runs3" min="0" max="100" default="0" title="CP_street_runs_title" tooltip="CP_street_runs_tooltip"/>
     </SettingSubTitle>

@@ -2,6 +2,21 @@ CpStreetJobParameters=CpObject(CpJobParameters)
 function CpStreetJobParameters:init(job)
     CpJobParameters.init(self,job,CpStreetJobParameters,'StreetJobParameterSetup.xml')
 end
+function CpStreetJobParameters:loadFromXMLFile(xmlFile,baseKey)
+    CpJobParameters.loadFromXMLFile(self,xmlFile,baseKey)
+    if self.mode.legacyOnce then
+        -- Run only after all settings were loaded, regardless of XML order or
+        -- whether attached trailers are available yet during savegame loading.
+        for i=1,3 do
+            local cargo=self[i==1 and 'cargo' or 'cargo'..i]
+            if (cargo.pendingCargo or cargo:getValue())>0 then
+                self['runs'..i]:setValue(1,true)
+                self['runs'..i].loadedValue=1
+            end
+        end
+        self.mode.legacyOnce=nil
+    end
+end
 function CpStreetJobParameters:generateTargets(setting,lastValue)
     local values,texts={0},{g_i18n:getText('CP_street_noTarget')}
     if g_cpStreetNetwork then

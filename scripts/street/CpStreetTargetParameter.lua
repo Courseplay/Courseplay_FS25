@@ -1,5 +1,14 @@
 --- Target IDs must cross the job stream as IDs, never as indices into the
 --- settings template: targets can be created after the template was loaded.
+CpStreetModeParameter=CpObject(AIParameterSettingList)
+function CpStreetModeParameter:clone(...) return CpStreetModeParameter(self.data,...) end
+function CpStreetModeParameter:loadFromXMLFile(xmlFile,key)
+    self.legacyOnce=tonumber(xmlFile:getString(key..'#currentValue'))==2 or nil
+    if self.legacyOnce then
+        self.loadedValue=3;self:setValue(3,true)
+    else AIParameterSettingList.loadFromXMLFile(self,xmlFile,key) end
+end
+
 CpStreetTargetParameter=CpObject(AIParameterSettingList)
 function CpStreetTargetParameter:clone(...) return CpStreetTargetParameter(self.data,...) end
 function CpStreetTargetParameter:writeStreamInternal(streamId,connection)
