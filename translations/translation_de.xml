@@ -1217,5 +1217,27 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_street_switchMenu" text="Ziele / Ladegut"/>
     <text name="CP_street_copyTransport" text="Kopieren"/>
     <text name="CP_street_pasteTransport" text="Einfügen"/>
+    <!---->
+    <!--Street trailer litre configuration-->
+    <!---->
+    <text name="CP_street_loadConfiguration_title" text="Ladefächer"/>
+    <text name="CP_street_loadConfiguration_tooltip" text="Ladegut und Liter je Anhängerfach konfigurieren."/>
+    <text name="CP_street_compartments" text="Anhänger / Ladefächer"/>
+    <text name="CP_street_compartmentMenu" text="Transport: Anhänger und Lademengen"/>
+    <text name="CP_street_fillCompartment" text="Fach"/>
+    <text name="CP_street_capacityLitres" text="Kapazität: %d l"/>
+    <text name="CP_street_minimumLitres" text="Mindestmenge (l)"/>
+    <text name="CP_street_targetLitres" text="Zielmenge (l)"/>
+    <text name="CP_street_tripLimit" text="Transporte (0 = unbegrenzt)"/>
+    <text name="CP_street_skipCompartment" text="Dieses Fach nicht beladen"/>
+    <text name="CP_street_invalidNumber" text="Bitte eine ganze, nicht negative Zahl eingeben."/>
+    <text name="CP_street_changedConsist" text="Gespann geändert. Menü schließen und erneut öffnen."/>
+    <text name="CP_street_configureCompartments" text="Bitte alle Fächer und passende Lademengen konfigurieren."/>
+    <text name="CP_street_previousCompartments" text="Vorherige Anhänger"/>
+    <text name="CP_street_nextCompartments" text="Weitere Anhänger"/>
+    <!---->
+    <!--Street loading configuration action-->
+    <!---->
+    <text name="CP_street_configure" text="Konfigurieren"/>
   </texts>
 </l10n>

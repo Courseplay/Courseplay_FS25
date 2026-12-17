@@ -1233,5 +1233,27 @@ Now your selection should look similar to the image.
     <text name="CP_street_switchMenu" text="Destinations / cargo"/>
     <text name="CP_street_copyTransport" text="Copy"/>
     <text name="CP_street_pasteTransport" text="Paste"/>
+    <!---->
+    <!--Street trailer litre configuration-->
+    <!---->
+    <text name="CP_street_loadConfiguration_title" text="Loading compartments"/>
+    <text name="CP_street_loadConfiguration_tooltip" text="Configure cargo and litres for each trailer compartment."/>
+    <text name="CP_street_compartments" text="Trailers / compartments"/>
+    <text name="CP_street_compartmentMenu" text="Transport: trailers and loading amounts"/>
+    <text name="CP_street_fillCompartment" text="Compartment"/>
+    <text name="CP_street_capacityLitres" text="Capacity: %d l"/>
+    <text name="CP_street_minimumLitres" text="Minimum amount (l)"/>
+    <text name="CP_street_targetLitres" text="Target amount (l)"/>
+    <text name="CP_street_tripLimit" text="Trips (0 = unlimited)"/>
+    <text name="CP_street_skipCompartment" text="Do not load this compartment"/>
+    <text name="CP_street_invalidNumber" text="Enter a non-negative whole number."/>
+    <text name="CP_street_changedConsist" text="Consist changed. Close and reopen the menu."/>
+    <text name="CP_street_configureCompartments" text="Configure all compartments and valid loading amounts."/>
+    <text name="CP_street_previousCompartments" text="Previous trailers"/>
+    <text name="CP_street_nextCompartments" text="More trailers"/>
+    <!---->
+    <!--Street loading configuration action-->
+    <!---->
+    <text name="CP_street_configure" text="Configure"/>
   </texts>
 </l10n>

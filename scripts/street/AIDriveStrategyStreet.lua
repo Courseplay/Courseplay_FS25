@@ -278,17 +278,10 @@ end
 function AIDriveStrategyStreet:nextTransportLeg()
     local config=self.transportConfig
     if self.transportPhase=='unload' then
-        self.job.streetCompleted=self.job.streetCompleted or {}
-        local seen={}
-        for _,unit in ipairs(config.plan or {}) do
-            if unit.slot and not seen[unit.slot] then
-                seen[unit.slot]=true
-                self.job.streetCompleted[unit.slot]=(self.job.streetCompleted[unit.slot] or 0)+1
-                CpStreetDiagnostics.log(self.vehicle,'transport cargo slot %d: %d completed deliveries',unit.slot,self.job.streetCompleted[unit.slot])
-            end
-        end
-        local remaining=CpStreetCargoPlan.hasRemaining(self.job.cpJobParameters:getCargoEntries(),self.job.streetCompleted)
-        if config.mode==4 or not remaining then
+        self.job.streetCompleted=(self.job.streetCompleted or 0)+1
+        CpStreetDiagnostics.log(self.vehicle,'transport completed trips: %d / %s',self.job.streetCompleted,
+            config.trips==0 and 'unlimited' or tostring(config.trips))
+        if config.mode==4 or (config.trips>0 and self.job.streetCompleted>=config.trips) then
             self:setTransportStatus(nil);self:setCurrentTaskFinished();return
         end
     end

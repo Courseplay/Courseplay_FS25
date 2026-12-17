@@ -3721,4 +3721,72 @@ TPS extension
             <Text language="en">Paste</Text>
         </Translation>
     </Category>
+    <Category name="Street trailer litre configuration">
+        <Translation name="CP_street_loadConfiguration_title">
+            <Text language="de">Ladefächer</Text>
+            <Text language="en">Loading compartments</Text>
+        </Translation>
+        <Translation name="CP_street_loadConfiguration_tooltip">
+            <Text language="de">Ladegut und Liter je Anhängerfach konfigurieren.</Text>
+            <Text language="en">Configure cargo and litres for each trailer compartment.</Text>
+        </Translation>
+        <Translation name="CP_street_compartments">
+            <Text language="de">Anhänger / Ladefächer</Text>
+            <Text language="en">Trailers / compartments</Text>
+        </Translation>
+        <Translation name="CP_street_compartmentMenu">
+            <Text language="de">Transport: Anhänger und Lademengen</Text>
+            <Text language="en">Transport: trailers and loading amounts</Text>
+        </Translation>
+        <Translation name="CP_street_fillCompartment">
+            <Text language="de">Fach</Text>
+            <Text language="en">Compartment</Text>
+        </Translation>
+        <Translation name="CP_street_capacityLitres">
+            <Text language="de">Kapazität: %d l</Text>
+            <Text language="en">Capacity: %d l</Text>
+        </Translation>
+        <Translation name="CP_street_minimumLitres">
+            <Text language="de">Mindestmenge (l)</Text>
+            <Text language="en">Minimum amount (l)</Text>
+        </Translation>
+        <Translation name="CP_street_targetLitres">
+            <Text language="de">Zielmenge (l)</Text>
+            <Text language="en">Target amount (l)</Text>
+        </Translation>
+        <Translation name="CP_street_tripLimit">
+            <Text language="de">Transporte (0 = unbegrenzt)</Text>
+            <Text language="en">Trips (0 = unlimited)</Text>
+        </Translation>
+        <Translation name="CP_street_skipCompartment">
+            <Text language="de">Dieses Fach nicht beladen</Text>
+            <Text language="en">Do not load this compartment</Text>
+        </Translation>
+        <Translation name="CP_street_invalidNumber">
+            <Text language="de">Bitte eine ganze, nicht negative Zahl eingeben.</Text>
+            <Text language="en">Enter a non-negative whole number.</Text>
+        </Translation>
+        <Translation name="CP_street_changedConsist">
+            <Text language="de">Gespann geändert. Menü schließen und erneut öffnen.</Text>
+            <Text language="en">Consist changed. Close and reopen the menu.</Text>
+        </Translation>
+        <Translation name="CP_street_configureCompartments">
+            <Text language="de">Bitte alle Fächer und passende Lademengen konfigurieren.</Text>
+            <Text language="en">Configure all compartments and valid loading amounts.</Text>
+        </Translation>
+        <Translation name="CP_street_previousCompartments">
+            <Text language="de">Vorherige Anhänger</Text>
+            <Text language="en">Previous trailers</Text>
+        </Translation>
+        <Translation name="CP_street_nextCompartments">
+            <Text language="de">Weitere Anhänger</Text>
+            <Text language="en">More trailers</Text>
+        </Translation>
+    </Category>
+    <Category name="Street loading configuration action">
+        <Translation name="CP_street_configure">
+            <Text language="de">Konfigurieren</Text>
+            <Text language="en">Configure</Text>
+        </Translation>
+    </Category>
 </Translations>

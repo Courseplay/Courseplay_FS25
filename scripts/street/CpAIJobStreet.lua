@@ -1,22 +1,67 @@
 CpStreetJobParameters=CpObject(CpJobParameters)
 function CpStreetJobParameters:init(job)
     CpJobParameters.init(self,job,CpStreetJobParameters,'StreetJobParameterSetup.xml')
+    local legacy=CpStreetLegacyParameters(job)
+    self.legacyImportSettings=legacy.settings
+    for _,setting in ipairs(legacy.settings) do self[setting.name]=setting end
+end
+function CpStreetJobParameters:saveToXMLFile(xmlFile,baseKey,usedModNames)
+    local vehicle=self.job and self.job:getVehicle()
+    local config=self:getLoadConfiguration(vehicle)
+    if not config.initialized and #self:getCargoEntries()>0 then
+        -- No compartments available yet: do not discard an old configuration
+        -- merely because the game was saved before it could be converted.
+        local settings={}
+        for _,setting in ipairs(self.settings) do settings[#settings+1]=setting end
+        for _,setting in ipairs(self.legacyImportSettings) do settings[#settings+1]=setting end
+        CpSettingsUtil.saveToXmlFile(settings,xmlFile,baseKey..self.xmlKey,vehicle)
+    else CpJobParameters.saveToXMLFile(self,xmlFile,baseKey,usedModNames) end
+end
+function CpStreetJobParameters:copyFrom(other)
+    other:getLoadConfiguration((other.job and other.job:getVehicle()) or (self.job and self.job:getVehicle()))
+    CpJobParameters.copyFrom(self,other)
 end
 function CpStreetJobParameters:loadFromXMLFile(xmlFile,baseKey)
     CpJobParameters.loadFromXMLFile(self,xmlFile,baseKey)
-    if self.mode.legacyOnce then
-        -- Run only after all settings were loaded, regardless of XML order or
-        -- whether attached trailers are available yet during savegame loading.
+    self.legacyOnce=self.mode.legacyOnce;self.mode.legacyOnce=nil
+    if self.legacyOnce then
         for i=1,3 do
             local cargo=self[i==1 and 'cargo' or 'cargo'..i]
             if (cargo.pendingCargo or cargo:getValue())>0 then
-                self['runs'..i]:setValue(1,true)
-                self['runs'..i].loadedValue=1
+                self['runs'..i]:setValue(1,true);self['runs'..i].loadedValue=1
             end
         end
-        self.mode.legacyOnce=nil
     end
 end
+function CpStreetJobParameters:getLoadConfiguration(vehicle)
+    local config=self.loadConfiguration.config
+    if config.initialized or not vehicle then return config end
+    local records=CpStreetLoadConfiguration.capture(vehicle,config)
+    if #records==0 then return config end -- Attachments may arrive later during loading.
+    local entries=self:getCargoEntries();local unambiguous=true;local trips
+    for _,e in ipairs(entries) do
+        if trips~=nil and trips~=e.runs then unambiguous=false end
+        trips=e.runs
+    end
+    if not self.multipleCargo:getValue() and #entries>1 then unambiguous=false end
+    local plan=unambiguous and #entries>0 and CpStreetCargoPlan.assignLegacy(vehicle,entries,self.multipleCargo:getValue()) or nil
+    local assigned={}
+    for _,unit in ipairs(plan or {}) do assigned[CpStreetLoadConfiguration.key(CpStreetLoadConfiguration.identity(unit),unit.index)]=unit end
+    config={initialized=true,trips=self.legacyOnce and 1 or (unambiguous and trips or 0) or 0,entries={}}
+    for _,record in ipairs(records) do
+        local e=record.entry
+        e.cargo=''
+        local unit=assigned[CpStreetLoadConfiguration.key(e.id,e.index)]
+        if unit then
+            e.cargo=g_fillTypeManager:getFillTypeNameByIndex(unit.fillType)
+            e.minimum=math.floor(unit.min*record.capacity+0.5);e.maximum=math.floor(unit.max*record.capacity+0.5)
+        end
+        config.entries[#config.entries+1]=e
+    end
+    self.loadConfiguration.config=config;self.legacyOnce=nil
+    return config
+end
+
 function CpStreetJobParameters:generateTargets(setting,lastValue)
     local values,texts={0},{g_i18n:getText('CP_street_noTarget')}
     if g_cpStreetNetwork then
@@ -49,12 +94,19 @@ function CpStreetJobParameters:getCargoEntries()
     local entries={}
     for i=1,3 do
         local cargo=self[i==1 and 'cargo' or 'cargo'..i]
-        if cargo and cargo:getValue()>0 then
-            entries[#entries+1]={slot=i,fillType=cargo:getValue(),min=self['min'..i]:getValue()/100,
+        if cargo and (cargo.pendingCargo or cargo:getValue())>0 then
+            entries[#entries+1]={slot=i,fillType=(cargo.pendingCargo or cargo:getValue()),min=self['min'..i]:getValue()/100,
                 max=self['max'..i]:getValue()/100,runs=self['runs'..i]:getValue()}
         end
     end
     return entries
+end
+
+-- Import-only settings: old names are readable but never saved/streamed again.
+CpStreetLegacyParameters=CpObject(CpJobParameters)
+CpStreetLegacyParameters.generateCargo=CpStreetJobParameters.generateCargo
+function CpStreetLegacyParameters:init(job)
+    CpJobParameters.init(self,job,CpStreetLegacyParameters,'StreetLegacyImportSetup.xml')
 end
 
 CpAIJobStreet=CpObject(CpAIJob)
@@ -80,7 +132,7 @@ function CpAIJobStreet:applyCurrentState(vehicle,mission,farmId,isDirectStart)
     self.cpJobParameters:validateSettings()
 end
 function CpAIJobStreet:setValues()
-    self.streetCompleted={} -- Counts belong to this helper session, not the saved configuration.
+    self.streetCompleted=0 -- One completed trip includes every configured compartment.
     self:resetTasks();self.streetTask:setVehicle(self:getVehicle())
 end
 --- Basic start validation is cheap; graph search runs once in the strategy,
@@ -98,21 +150,19 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
             (mode~=4 and (not g_cpStreetNetwork.nodes[load] or not g_cpStreetNetwork.nodes[load].name or load==unload)) then
             return nil,'CP_street_transportTargets'
         end
-        local entries=parameters:getCargoEntries()
+        local configuration=parameters:getLoadConfiguration(vehicle)
         local plan
         if mode==4 then
             plan=CpStreetCargoPlan.forUnloading(vehicle)
             if #plan==0 then return nil,'CP_street_transportCargo' end
         else
-            -- Only an in-session next leg consumes counters. Validation of a
-            -- fresh start must still work after a previous session exhausted them.
-            plan=CpStreetCargoPlan.assign(vehicle,entries,parameters.multipleCargo:getValue(),overrideGoal and self.streetCompleted or nil)
+            plan=CpStreetLoadConfiguration.plan(vehicle,configuration)
             if not plan then return nil,'CP_street_transportCargo' end
         end
         local full=CpStreetCargoPlan.levels(plan)
         goalId=overrideGoal or ((mode==4 or full) and unload or load)
         transport={mode=mode,load=load,unload=unload,cargo=plan[1].fillType,
-            method=parameters.loadMethod:getValue(),phase=goalId==unload and 'unload' or 'load',plan=plan}
+            method=parameters.loadMethod:getValue(),phase=goalId==unload and 'unload' or 'load',plan=plan,trips=configuration.trips}
     end
     local request={goalId=goalId,junctionRange=30,revision=g_cpStreetNetwork.revision,transport=transport}
     if not g_cpStreetNetwork.nodes[goalId] or not g_cpStreetNetwork.nodes[goalId].name then return nil,'CP_street_noTarget',request end

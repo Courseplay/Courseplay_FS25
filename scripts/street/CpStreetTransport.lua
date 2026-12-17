@@ -55,15 +55,16 @@ end
 function CpStreetTransport:logUnit(action,unit)
     if not CpStreetDiagnostics or unit.object.isDeleted then return end
     local object,index=unit.object,unit.index
-    CpStreetDiagnostics.log(self.vehicle,'transport %s: %s/%s, compartment %d, slot %d, cargo %s, %.0f/%.0fl (%.1f%%), target %.0f%%',
+    CpStreetDiagnostics.log(self.vehicle,'transport %s: %s/%s, compartment %d, slot %d, cargo %s, %.0f/%.0fl (%.1f%%), target %.0fl',
         action,object.getName and object:getName() or 'vehicle',tostring(object.id or object.rootNode or '?'),
         index,unit.slot or 0,g_fillTypeManager and g_fillTypeManager:getFillTypeNameByIndex(unit.fillType) or tostring(unit.fillType),
         object:getFillUnitFillLevel(index),object:getFillUnitCapacity(index),
-        object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)*100,unit.max*100)
+        object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)*100,unit.maximumLitres or unit.max*object:getFillUnitCapacity(index))
 end
 function CpStreetTransport:init(vehicle,fillType,method,plan)
     self.vehicle=vehicle;self.method=method
     self.units=plan or self.getUnits(vehicle,fillType);self.opened={};self.nextAttempt=0;self.seenAtSource={}
+    self.consistSignature=plan and plan.consistSignature
     for _,unit in ipairs(self.units) do
         unit.fillType=unit.fillType or fillType;unit.min=unit.min or 0.99;unit.max=unit.max or 0.99
     end
@@ -145,12 +146,17 @@ function CpStreetTransport:observeLoadingTriggers()
     end
     for _,unit in ipairs(self.units) do
         local ratio=unit.object:getFillUnitFillLevel(unit.index)/unit.object:getFillUnitCapacity(unit.index)
-        if not self.seenAtSource[unit] and ratio+0.00001<unit.max then return false end
+        local unfinished=unit.maximumLitres and unit.object:getFillUnitFillLevel(unit.index)+0.01<unit.maximumLitres or
+            (not unit.maximumLitres and ratio+0.00001<unit.max)
+        if not self.seenAtSource[unit] and unfinished then return false end
     end
     return true
 end
 function CpStreetTransport:update(phase,atDestination)
     if self.cancelled then return false,true,'stopped' end
+    if self.consistSignature and self.consistSignature~=CpStreetLoadConfiguration.signature(self.vehicle) then
+        self.error='consist or compartment capacity changed';return false,true,'error'
+    end
     if #self.units==0 then self.error='no compatible cargo trailer';return false,true,'error' end
     local full,empty,error=CpStreetCargoPlan.levels(self.units)
     if error then self.error=error;return false,true,'error' end
@@ -216,7 +222,9 @@ function CpStreetTransport:update(phase,atDestination)
                             end
                             local levels=trigger.source:getAllFillLevels(self.vehicle:getActiveFarm()) or {}
                             local ratio=object:getFillUnitFillLevel(index)/object:getFillUnitCapacity(index)
-                            if ratio+0.00001<math.min(unit.min,0.99) or (levels[unit.fillType] or 0)>0 then
+                            local belowMinimum=unit.minimumLitres and object:getFillUnitFillLevel(index)+0.01<unit.minimumLitres or
+                                (not unit.minimumLitres and ratio+0.00001<math.min(unit.min,0.99))
+                            if belowMinimum or (levels[unit.fillType] or 0)>0 then
                                 return false,true,'waitingLoad'
                             end
                         end

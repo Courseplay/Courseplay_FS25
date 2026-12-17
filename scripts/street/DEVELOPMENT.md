@@ -47,55 +47,56 @@ then authoritative MP graph revisions/synchronization and further transport oper
 
 Tests and build scripts stay outside the mod, in the Codex work folder.
 
-## Commodity transport prototype
+## Vehicle-bound litre transport configuration
 
-The street HUD offers drive only, unload only and transport.
-Click a destination or the operation row to open the common native destination
-dialog. Loading/unloading lists are shown together. Switch to the cargo view to
-configure up to three entries, each with a minimum, maximum and trip limit.
-HUD cargo opens that view directly. Both views share one private draft; only OK
-applies it. Back cancels the draft. Copy/paste uses a value snapshot rather than
-retaining references to a source vehicle. Choices are saved; cargo uses its fill
-type name rather than a save-dependent numeric ID.
+Street operation offers drive, unload only and transport. One trip limit controls
+the complete transport job: zero is unlimited; a completed unloading counts once,
+regardless of compartment count. Counts reset at helper start. Native destination
+lists and compartment configuration share one private dialog draft. OK applies;
+Back cancels. The compartment view pages three cards at a time without a fixed
+three-cargo limit. Cards show actual vehicle names, fill-unit indices and capacities.
 
-Station loading uses native LoadTrigger APIs and native source/farm checks.
-External loading waits at the waypoint until every assigned compartment reaches
-its configured minimum (default 0%). Station loading targets the maximum; it
-accepts the minimum if the source is exhausted. A configured 100% maximum uses
-99% as a fill reserve. Unloading uses native AI discharge at registered unloading
-triggers, one compartment after another, until all compatible compartments are
-empty. No ground unloading or transfer into another vehicle is attempted.
-Native cover/discharge animations finish before departing. Empty sources and
-full receivers cause waiting at the compartment currently inside the trigger.
+Each card filters materials through that specific unit's supported fill types.
+Minimum and target litres use native fs25_dialogTextInput elements, digit filtering,
+whole-number validation and capacity clamping. Minimum defaults to zero. A material
+target must be positive and minimum cannot exceed target. NONE explicitly excludes
+an empty unit. An unconfigured new unit blocks transport; excluded loaded units
+are rejected. Same cargo in several units is allowed. Literal targets, including
+full capacity, use litre comparisons with 0.01-litre numerical tolerance, not the
+old percentage reserve. Actual flow can overshoot a threshold by one engine update.
 
-With multiple cargo off, entries run in slot order until their trip limits are
-used. Zero means unlimited, so an unlimited first entry deliberately keeps running.
-With multiple cargo on, every active entry gets at least one separate compatible
-compartment. A bounded three-entry matching search avoids consuming the only
-specialised compartment with a general-purpose assignment. Incompatible, duplicate
-or overcommitted configurations are rejected. Loaded unselected cargo is rejected.
-The assignment remains fixed inside each service phase. Each completed unloading
-increments a slot once, regardless of trailer count; slots at their limit are
-omitted on the next trip. If all slots are complete, transport ends. Counters
-reset at helper start and are not persistent in-progress job resumption state.
-Unload only snapshots all currently loaded discharge compartments of any cargo;
-it needs no loading waypoint or cargo selection and ends after delivery.
+Configuration binds to saved vehicle unique IDs, config filenames and fill indices.
+Changing order keeps each vehicle's cargo. Replacing/adding a trailer does not
+inherit the previous vehicle's settings. Consist/capacity changes while editing
+require reopening the menu. Validation runs before each leg, and the active service
+checks a consist/capacity signature. User-initiated cross-vehicle paste maps by
+position but retains destination IDs, clamps litres and clears unsupported cargo.
+The clipboard contains values only, never source vehicle references.
 
-Trigger handling starts on the last approach, within two estimated train lengths
-(at least 15 m). Place each station destination far enough AFTER its trigger
-that the last trailer can reach it before the tractor stops at the waypoint.
-There is deliberately no unchecked extension beyond the accepted route. External
-loading instead stops the tractor at the chosen loading waypoint. Build a forward
-continuation between both destinations; reversing or automatic dead-end U-turns
-are not part of this milestone. Partial loads continue loading; a fully loaded
-start heads directly to the unloading destination.
+CpStreetLoadConfigurationParameter serializes a bounded versioned plain-text
+representation into the existing currentValue STRING field and streams that same
+representation. Material names remain stable across fill-type index changes.
+Malformed data is treated as unconfigured. Old percentage parameters live only in
+StreetLegacyImportSetup.xml for importing; they are not saved or streamed again.
+Unambiguous old configurations with a shared trip limit convert to litres. Old
+sequential multi-cargo setups or conflicting per-cargo limits require manual review.
+No saved configuration is assigned to another vehicle merely because its name matches.
 
-The same strategy plans each leg with the existing graph cache, vehicle-specific
-curves, height resolution and local collision fallback. It does not restart the
-helper between legs. Stopping releases only its own loading/discharge operation.
-These operations remain singleplayer-only, like street driving itself. Existing
-fieldwork and multiplayer modes are unchanged. Test actual native station and
-cover behavior in game before relying on unattended repeat transport.
+Station loading aims for the target; a source-exhausted compartment may pass once
+its minimum is met. Every unfinished unit must actually have reached a source
+before zero minimum can accept a partial load at the final waypoint. Monitoring
+starts using both native AI-agent length and physical consist length so leading
+trailers are not missed. External loading waits at the waypoint for each minimum;
+zero minimum deliberately permits empty departure. Native GIANTS loading/discharge
+APIs handle storage and transfer; no fill levels are written directly. Native cover
+and discharge animations finish before departing. Stop releases own transfers only.
+
+Place station destinations far enough AFTER the trigger for the last trailer to
+reach it before the tractor stops. No unchecked extension beyond the planned route
+or automatic reversing is added. Every leg retains graph caching, height resolution,
+vehicle curves and collision fallback. Unload only snapshots all currently loaded
+discharge compartments and needs no cargo selection. Ground unloading is not part
+of this prototype. Street operations remain singleplayer-only.
 
 ## Flexible junctions, step 1
 
@@ -218,4 +219,4 @@ budget expires. Search/geometry work is spread over normal updates.
 Logs identify attempted/valid/selected/exhausted local variants. There are no new
 settings, translations, native helper agents or changes to other work modes.
 
-Legacy saved mode 2 (once) migrates to transport mode 3 with one delivery per active cargo entry. Saved fill limits are preserved; new minimum settings default to 0%. Mode IDs 1/3/4 remain stable.
+Legacy saved mode 2 (once) migrates to transport mode 3 with one complete trip. Saved fill limits convert to litres where unambiguous; new minimums default to 0 litres. Mode IDs 1/3/4 remain stable.

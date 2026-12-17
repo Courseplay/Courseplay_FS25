@@ -2,13 +2,7 @@
 --- It is snapshotted for the complete load/unload trip: unloading must never
 --- reassign an empty first trailer while a second trailer is still loaded.
 CpStreetCargoPlan={}
-function CpStreetCargoPlan.hasRemaining(entries,completed)
-    for _,e in ipairs(entries) do
-        if e.runs==0 or (completed and completed[e.slot] or 0)<e.runs then return true end
-    end
-    return false
-end
-function CpStreetCargoPlan.assign(vehicle,entries,multiple,completed)
+function CpStreetCargoPlan.assignLegacy(vehicle,entries,multiple,completed)
     local active,seen={},{}
     for _,e in ipairs(entries) do
         if e.min<0 or e.max>1 or e.max<=0 or e.min>e.max then return nil,'invalid fill limits' end
@@ -72,7 +66,9 @@ function CpStreetCargoPlan.levels(plan,minimum)
         local level,capacity=o:getFillUnitFillLevel(i),o:getFillUnitCapacity(i)
         if capacity<=0 then return false,false,'cargo capacity lost' end
         if level>0.01 and o:getFillUnitFillType(i)~=u.fillType then return false,false,'different cargo in trailer' end
-        full=full and level/capacity+0.00001>=math.min(minimum and u.min or u.max,0.99)
+        if u.maximumLitres then
+            full=full and level+0.01>=(minimum and u.minimumLitres or u.maximumLitres)
+        else full=full and level/capacity+0.00001>=math.min(minimum and u.min or u.max,0.99) end
         empty=empty and level<=0.01
     end
     return full,empty

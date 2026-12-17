@@ -16,64 +16,72 @@
                 <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
                 <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
             </GuiElement>
-            <GuiElement id="multiple" position="760px 0px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="tripBox" position="760px 0px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_tripLimit"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" id="tripsInput" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <Text profile="fs25_dialogTitle" id="headers[1]" position="0px -100px" size="350px 35px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-            <SmoothList id="lists[1]" position="0px -145px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
+            <Text profile="fs25_dialogTitle" id="headers[1]" position="0px -95px" size="350px 55px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" textSize="18px" textMaxNumLines="2"/>
+            <SmoothList id="lists[1]" position="0px -160px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
                 <ListItem profile="fs25_pricesProductListItem" size="350px 40px">
                     <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px" anchors="0 0 1 1" pivot="0 1" position="10px 0px" textAlignment="left"/>
                 </ListItem>
             </SmoothList>
-            <GuiElement id="minimum[1]" position="0px -400px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="minimum[1]" position="0px -430px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_minimumLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="maximum[1]" position="0px -475px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="maximum[1]" position="0px -510px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_targetLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="runs[1]" position="0px -550px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
-            </GuiElement>
-            <Text profile="fs25_dialogTitle" id="headers[2]" position="380px -100px" size="350px 35px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-            <SmoothList id="lists[2]" position="380px -145px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
+            <Text profile="fs25_dialogTitle" id="headers[2]" position="380px -95px" size="350px 55px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" textSize="18px" textMaxNumLines="2"/>
+            <SmoothList id="lists[2]" position="380px -160px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
                 <ListItem profile="fs25_pricesProductListItem" size="350px 40px">
                     <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px" anchors="0 0 1 1" pivot="0 1" position="10px 0px" textAlignment="left"/>
                 </ListItem>
             </SmoothList>
-            <GuiElement id="minimum[2]" position="380px -400px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="minimum[2]" position="380px -430px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_minimumLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="maximum[2]" position="380px -475px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="maximum[2]" position="380px -510px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_targetLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="runs[2]" position="380px -550px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
-            </GuiElement>
-            <Text profile="fs25_dialogTitle" id="headers[3]" position="760px -100px" size="350px 35px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-            <SmoothList id="lists[3]" position="760px -145px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
+            <Text profile="fs25_dialogTitle" id="headers[3]" position="760px -95px" size="350px 55px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" textSize="18px" textMaxNumLines="2"/>
+            <SmoothList id="lists[3]" position="760px -160px" size="350px 220px" onClick="onClickList" onSelectionChanged="onListSelectionChanged" anchors="0 0 1 1" pivot="0 1">
                 <ListItem profile="fs25_pricesProductListItem" size="350px 40px">
                     <Text profile="fs25_pricesProductListItemName" name="title" size="330px 40px" anchors="0 0 1 1" pivot="0 1" position="10px 0px" textAlignment="left"/>
                 </ListItem>
             </SmoothList>
-            <GuiElement id="minimum[3]" position="760px -400px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="minimum[3]" position="760px -430px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_minimumLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="maximum[3]" position="760px -475px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
+            <GuiElement id="maximum[3]" position="760px -510px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
+                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left" text="$l10n_CP_street_targetLitres"/>
+                <TextInput profile="fs25_dialogTextInput" name="input" maxCharacters="10" onEnterPressed="onNumberEntered" onEscPressed="onNumberEscape" onIsUnicodeAllowed="onIsNumberAllowed" enterWhenClickOutside="false" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px">
+                    <ThreePartBitmap profile="fs25_textInputBg"/>
+                </TextInput>
             </GuiElement>
-            <GuiElement id="runs[3]" position="760px -550px" size="350px 65px" anchors="0 0 1 1" pivot="0 1">
-                <Text profile="fs25_aiCreateJobParameterTitle" name="title" size="350px 25px" position="0px 0px" anchors="0 0 1 1" pivot="0 1" textAlignment="left"/>
-                <OptionToggle profile="fs25_aiCreateJobMultiTextOption" name="option" onClick="onOptionChanged" anchors="0 0 1 1" pivot="0 1" position="0px -28px" size="350px 37px"/>
-            </GuiElement>
+            <Text profile="fs25_aiCreateJobParameterTitle" id="capacities[1]" textAlignment="left" anchors="0 0 1 1" pivot="0 1" position="0px -390px" size="350px 25px"/>
+            <Text profile="fs25_aiCreateJobParameterTitle" id="capacities[2]" textAlignment="left" anchors="0 0 1 1" pivot="0 1" position="380px -390px" size="350px 25px"/>
+            <Text profile="fs25_aiCreateJobParameterTitle" id="capacities[3]" textAlignment="left" anchors="0 0 1 1" pivot="0 1" position="760px -390px" size="350px 25px"/>
+            <Button profile="buttonActivate" id="previousPage" onClick="onPreviousPage" text="$l10n_CP_street_previousCompartments" inputAction="MENU_PAGE_PREV" anchors="0 0 1 1" pivot="0 1" position="0px -585px" size="350px 40px"/>
+            <Button profile="buttonActivate" id="nextPage" onClick="onNextPage" text="$l10n_CP_street_nextCompartments" inputAction="MENU_PAGE_NEXT" anchors="0 0 1 1" pivot="0 1" position="760px -585px" size="350px 40px"/>
+            <Text profile="fs25_aiCreateJobParameterTitle" id="pageLabel" textAlignment="center" anchors="0 0 1 1" pivot="0 1" position="380px -585px" size="350px 40px"/>
         </GuiElement>
         <GuiElement anchors="0 0 0 0" pivot="0 0" position="30px 65px" size="1140px 45px">
             <Button profile="buttonActivate" inputAction="MENU_ACTIVATE" onClick="onCargo" text="$l10n_CP_street_switchMenu" anchors="0 0 1 1" pivot="0 1" position="0px 0px" size="350px 45px"/>
