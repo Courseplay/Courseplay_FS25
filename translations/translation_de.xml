@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="Feldarbeit"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="Maximale Geschwindigkeit bei der Feldarbeit. Wert: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="Auf Straße"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximale Geschwindigkeit auf Straßen. In Kurven wird die Geschwindigkeit automatisch reduziert."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="Feld"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="Maximale Geschwindigkeit auf dem Feld. Wert: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="Wendemanöver"/>

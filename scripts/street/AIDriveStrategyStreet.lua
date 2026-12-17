@@ -22,7 +22,8 @@ function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldVa
     return node.collidingShapes==0
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
-AIDriveStrategyStreet.MAX_SPEED=30
+-- Conservative initial road tuning; the geometric trailer offset stays independent.
+AIDriveStrategyStreet.SPEED_PROFILE={previewTime=0.8,maxLookahead=12,lateralAcceleration=1.5,deceleration=1.5}
 function AIDriveStrategyStreet:init(task,job)
     AIDriveStrategyCourse.init(self,task,job)
     self.state=self.states.INITIAL
@@ -30,6 +31,7 @@ end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
 function AIDriveStrategyStreet:startWithoutCourse()
     self.state=self.states.INITIAL
+    self.ppc:setSpeedProfile(self.SPEED_PROFILE)
     -- Keep the PPC initialized while stopped and searching; this placeholder
     -- is never driven or displayed as the found route.
     self:startCourse(Course.createStraightForwardCourse(self.vehicle,10),1)
@@ -298,7 +300,8 @@ function AIDriveStrategyStreet:nextTransportLeg()
 end
 function AIDriveStrategyStreet:getDriveData(dt)
     local gx,_,gz=self.ppc:getGoalPointPosition()
-    self:setMaxSpeed(self.MAX_SPEED)
+    local roadSpeed=self.settings.streetSpeed:getValue()
+    self:setMaxSpeed(roadSpeed)
     if self.failedReason then
         self:setMaxSpeed(0)
         if not self.stopRequested then
@@ -316,9 +319,8 @@ function AIDriveStrategyStreet:getDriveData(dt)
     end
     local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
     local distance=math.sqrt((x-self.destination.x)^2+(z-self.destination.z)^2)
-    self:setMaxSpeed(math.max(2,math.min(self.MAX_SPEED,distance*2)))
-    local radius=self.course:getMinRadiusWithinDistance(self.ppc:getRelevantWaypointIx(),15)
-    if radius and radius<(self.streetEnvelope and self.streetEnvelope.planningRadius or self.turningRadius)*2 then self:setMaxSpeed(15) end
+    self:setMaxSpeed(math.max(2,math.min(roadSpeed,distance*2)))
+    self:setMaxSpeed(self.ppc:getSpeedLimit(self:getMaxSpeed()))
     if self.course:isCloseToLastWaypoint(15) then
         self:setMaxSpeed(5);if distance<1.5 then self.arrived=true end
     end

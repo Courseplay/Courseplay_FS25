@@ -830,6 +830,14 @@
 			<Text language="de">Maximale Geschwindigkeit bei der Feldarbeit. Wert: 5 - 50</Text>
 			<Text language="en">Maximum speed while working on the field. Value: 5 - 50</Text>
 		</Translation>
+		<Translation name="CP_vehicle_setting_streetSpeed_title">
+            <Text language="de">Auf Straße</Text>
+            <Text language="en">On roads</Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_streetSpeed_tooltip">
+            <Text language="de">Maximale Geschwindigkeit auf Straßen. In Kurven wird die Geschwindigkeit automatisch reduziert.</Text>
+            <Text language="en">Maximum road speed. Speed is automatically reduced for bends.</Text>
+        </Translation>
 		<Translation name="CP_vehicle_setting_fieldSpeed_title">
 			<Text language="de">Feld</Text>
 			<Text language="en">Field</Text>

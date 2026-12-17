@@ -242,7 +242,42 @@ end
 
 function PurePursuitController:setCurrentLookaheadDistance(cte)
     local la = self.temporaryLookAheadDistance:get() or self.baseLookAheadDistance
+    -- Opt-in for road driving. Temporary maneuver overrides and reverse keep
+    -- their short preview; other strategies retain their existing behavior.
+    if self.speedProfile and not self.temporaryLookAheadDistance:get() and not self:isReversing() then
+        local speed = math.abs(self.vehicle.lastSpeedReal or 0) * 1000
+        la = math.max(la, math.min(self.speedProfile.maxLookahead, speed * self.speedProfile.previewTime))
+    end
     self.lookAheadDistance = math.min(la + math.abs(cte), la * 2)
+end
+
+-- Speed control is explicitly enabled by the road strategy only. Values use
+-- meters/seconds; the public speed limit uses the usual CP km/h.
+function PurePursuitController:setSpeedProfile(profile)
+    self.speedProfile = profile
+end
+
+function PurePursuitController:getSpeedLimit(maxSpeed)
+    local profile = self.speedProfile
+    if not profile or not self.course or self:isReversing() then return maxSpeed end
+    local course = self.course
+    local ix = math.max(1, math.min(course:getNumberOfWaypoints(), self:getRelevantWaypointIx()))
+    local speed = math.max(math.abs(self.vehicle.lastSpeedReal or 0) * 1000, maxSpeed / 3.6)
+    -- Include stopping distance and a reaction margin, rather than waiting
+    -- until the steering goal has already entered a tight bend.
+    local preview = math.max(15, speed * profile.previewTime + speed * speed / (2 * profile.deceleration))
+    local limit = maxSpeed
+    for i = ix, course:getNumberOfWaypoints() do
+        local distance = course:getDistanceBetweenWaypoints(ix, i)
+        if distance > preview then break end
+        local radius = course:getCalculatedRadiusAtIx(i)
+        if radius and radius == radius and radius > 0 and radius < math.huge then
+            local curveSpeedSquared = profile.lateralAcceleration * radius
+            local brakingDistance = math.max(0, distance - self:getLookaheadDistance())
+            limit = math.min(limit, 3.6 * math.sqrt(curveSpeedSquared + 2 * profile.deceleration * brakingDistance))
+        end
+    end
+    return limit
 end
 
 --- get index of current waypoint (one we are driving towards)

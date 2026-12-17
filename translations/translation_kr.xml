@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="작업"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="작업 중 최대 속도를 설정합니다. 값: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="필드 주행"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="필드 주행 시 최대 속도를 설정합니다. 값: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="곡선주행"/>

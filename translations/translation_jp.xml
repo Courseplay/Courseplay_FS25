@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="野外作業"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="野外作業の走行速度を設定します（5～50km/h）"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="フィールド"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="フィールド上の走行速度を設定します（5～50km/h）"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="ターン"/>

@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="Польові роботи"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="Максимальна швидкість під час роботи на полі. Значення: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="Поле"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="Максимальна швидкість під час руху по полю. Значення: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="Поворот"/>

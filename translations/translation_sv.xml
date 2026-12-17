@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="Fältarbete"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="Maximal hastighet vid arbete på fältet. Värde: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="Fält"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="Högsta hastighet under körning på fältet. Värde: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="Vänd"/>

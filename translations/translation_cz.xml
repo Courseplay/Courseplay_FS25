@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="Polní práce"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="Maximální rychlost při práci na poli. Hodnota: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="Jízda na poli"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="Maximální rychlost při jízdě na poli. Hodnota: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="Zatáčky"/>

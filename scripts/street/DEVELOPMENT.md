@@ -251,3 +251,16 @@ Uncommitted side probes restore the original when safe and still owned; a commit
 native unload retains the chosen side, like the base-game AI. No shared native
 function is patched. Debug includes trailer/node/side at start and remaining litres
 on finish, plus a once-only diagnostic for each still-loaded unit at the destination.
+
+
+## Road PPC speed profile
+Road driving explicitly enables speed-dependent PPC lookahead (0.8 seconds,
+capped at 12 m before cross-track correction). Temporary short previews and
+reverse preserve existing handling. Other strategies do not enable this profile.
+The PPC previews course curvature over braking distance and limits speed using
+1.5 m/s² lateral acceleration and 1.5 m/s² nominal deceleration. These are initial
+tuning values, not a physical guarantee for every vehicle/consist. The existing
+vehicle/native speed limits and proximity stops still apply. The road vehicle
+setting defaults to 30 km/h; destination/trigger positioning remains at 5 km/h.
+The former fixed 15 km/h curve cap is removed. Geometric outward offset remains
+30 percent, with unchanged 30–60 degree activation. Street mode remains SP only.

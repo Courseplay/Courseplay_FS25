@@ -255,6 +255,8 @@
     <!---->
     <text name="CP_vehicle_setting_fieldWorkSpeed_title" text="车辆工作速度"/>
     <text name="CP_vehicle_setting_fieldWorkSpeed_tooltip" text="在田间工作时的最高速度。 调整范围: 5 - 50"/>
+    <text name="CP_vehicle_setting_streetSpeed_title" text="On roads"/>
+    <text name="CP_vehicle_setting_streetSpeed_tooltip" text="Maximum road speed. Speed is automatically reduced for bends."/>
     <text name="CP_vehicle_setting_fieldSpeed_title" text="车辆田间速度"/>
     <text name="CP_vehicle_setting_fieldSpeed_tooltip" text="在田间行驶时的最高速度。 调整范围: 5 - 50"/>
     <text name="CP_vehicle_setting_turnSpeed_title" text="车辆转向速度"/>
