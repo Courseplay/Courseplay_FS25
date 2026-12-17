@@ -2,7 +2,7 @@
 --- may have trigger overlap but no current dischargeObject: let GIANTS refresh
 --- the selected side before trusting its unloading permission.
 CpStreetUnloadTarget=CpObject()
-function CpStreetUnloadTarget:init(vehicle) self.vehicle=vehicle;self.sides={} end
+function CpStreetUnloadTarget:init(vehicle) self.vehicle=vehicle;self.sides={};self.probes={} end
 function CpStreetUnloadTarget.getTrigger(object)
     if not object or object.getRootVehicle then return nil end
     for _,wrapper in pairs(g_triggerManager and g_triggerManager.unloadTriggers or {}) do
@@ -54,7 +54,36 @@ function CpStreetUnloadTarget:nodes(unit)
     end)
     return nodes
 end
-function CpStreetUnloadTarget:select(unit)
+-- Some trailers only raycast the selected outlet. No contact on an inactive
+-- outlet is therefore not proof that its side is unsuitable. Probe only near
+-- a registered receiver (or at the destination), never along the whole route.
+function CpStreetUnloadTarget:canProbe(unit,atDestination)
+    local object=unit.object
+    local state=self.probes[unit]
+    local x,z
+    if object.rootNode and getWorldTranslation then
+        local y;x,y,z=getWorldTranslation(object.rootNode)
+    end
+    if state then
+        local moved=x and state.x and (x-state.x)^2+(z-state.z)^2>=4
+        if not moved and (not atDestination or g_time-state.time<3000) then return false end
+    end
+    if atDestination then return true end
+    if not x then return false end
+    local range=math.max(8,(object.size and object.size.length or 8)/2+4)
+    for _,wrapper in pairs(g_triggerManager and g_triggerManager.unloadTriggers or {}) do
+        if not wrapper.getIsFillTypeAllowed or wrapper:getIsFillTypeAllowed(unit.fillType) then
+            local node=wrapper.getNode and wrapper:getNode()
+            if node and node~=0 then
+                local tx,ty,tz=getWorldTranslation(node)
+                local _,y=getWorldTranslation(object.rootNode)
+                if math.abs(ty-y)<5 and (tx-x)^2+(tz-z)^2<=range^2 then return true end
+            end
+        end
+    end
+    return false
+end
+function CpStreetUnloadTarget:select(unit,atDestination)
     local object=unit.object;local nodes=self:nodes(unit)
     local record=self.sides[object]
     if record and record.pending then
@@ -70,7 +99,41 @@ function CpStreetUnloadTarget:select(unit)
         end
     end
     selected=selected or contacts[1]
-    if not selected then self:restore(object);return nil end
+    if not selected then
+        local probe=record and record.probe
+        if not probe and self:canProbe(unit,atDestination) and object.setPreferedTipSide and
+            object.getCanTogglePreferdTipSide and object:getCanTogglePreferdTipSide() and
+            object:getTipState()==Trailer.TIPSTATE_CLOSED then
+            if not record or record.committed then record={original=object.spec_trailer.preferedTipSideIndex} end
+            record.probe={tried={}};probe=record.probe;self.sides[object]=record
+        end
+        if probe then
+            if not object:getCanTogglePreferdTipSide() or object:getTipState()~=Trailer.TIPSTATE_CLOSED then
+                return nil,nil,nil,true
+            end
+            for _,node in ipairs(nodes) do
+                local side=object.spec_trailer.dischargeNodeIndexToTipSide[node.index]
+                if side and not probe.tried[side.index] then
+                    probe.tried[side.index]=true
+                    record.ours=side.index;record.pending=node;record.pendingAt=g_time
+                    record.receiver=nil;record.receiverIndex=nil
+                    object:setPreferedTipSide(side.index)
+                    if object.raiseActive then object:raiseActive() end
+                    if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,
+                        'transport tip probe: trailer %s, side %d, node %d; holding for native update',
+                        tostring(object.id or object.rootNode or '?'),side.index,node.index) end
+                    return node,nil,nil,true
+                end
+            end
+            local x,z
+            if object.rootNode and getWorldTranslation then local y;x,y,z=getWorldTranslation(object.rootNode) end
+            self.probes[unit]={time=g_time,x=x,z=z}
+            if CpStreetDiagnostics then CpStreetDiagnostics.log(self.vehicle,
+                'transport tip probe exhausted: trailer %s; restoring side, resume approach',tostring(object.id or object.rootNode or '?')) end
+        end
+        self:restore(object);return nil
+    end
+    if record then record.probe=nil end
     local spec=object.spec_trailer
     local side=spec and spec.dischargeNodeIndexToTipSide and spec.dischargeNodeIndexToTipSide[selected.node.index]
     if side and object.setPreferedTipSide and spec.preferedTipSideIndex~=side.index then

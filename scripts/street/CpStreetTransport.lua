@@ -300,12 +300,12 @@ function CpStreetTransport:update(phase,atDestination)
     if phase=='unload' then
         for _,unit in ipairs(self.units) do
             if unit.object:getFillUnitFillLevel(unit.index)>0.01 then
-                local node,receiver,receiverIndex,pending=self.unloadTarget:select(unit)
+                local node,receiver,receiverIndex,pending=self.unloadTarget:select(unit,atDestination)
+                if pending then
+                    if atDestination then self:reportUnloadWait(unit,'tip side update') end
+                    return false,true,'waitingUnload'
+                end
                 if node then
-                    if pending then
-                        if atDestination then self:reportUnloadWait(unit,'tip side update') end
-                        return false,true,'waitingUnload'
-                    end
                     if not self:isUnloadingPositionReached(unit,node,receiver,receiverIndex,atDestination) then
                         return false,false,'positioning'
                     end

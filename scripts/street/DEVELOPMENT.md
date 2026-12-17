@@ -278,3 +278,16 @@ With pathfinder debug active, one speed diagnostic per two seconds distinguishes
 road/approach/curve/service-goal/final caps, actual speed, spatial/raw radius,
 limiting waypoint, distance ahead and steering lookahead. Radius -1 means no
 curve imposed an additional cap. Final below service-goal indicates a sensor cap.
+
+
+## Native ray-only outlet discovery
+Street unloading now probes available closed tip sides even when none of the
+inactive outlets reports trigger contact. The service holds the train while
+the native side refresh runs (250 ms per side). Probing is limited to proximity
+of a registered compatible unload trigger or the destination. Each available
+side is tested once; unsuccessful cycles restore the original selection and
+resume approach. Another approach cycle requires at least 2 m of movement;
+stationary destination retries are limited to once per 3 seconds. Probing alone
+never starts discharge: native object discharge permission and AI readiness
+remain mandatory. Cleanup preserves later player selections and open trailers.
+Only street service instantiates this selector. No PPC or translations changed.
