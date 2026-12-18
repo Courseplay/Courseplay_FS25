@@ -266,7 +266,8 @@ end
 function PurePursuitController:getSpeedRadius(ix)
     local span = self.speedProfile.curvatureSampleDistance
     if not span then return self.course:getCalculatedRadiusAtIx(ix) end
-    if self.speedRadiusCourse ~= self.course or self.speedRadiusSpan ~= span then
+    if self.speedRadiusCourse ~= self.course or self.speedRadiusSpan ~= span or self.speedRadiusRevision ~= self.course.swerveOffsetRevision then
+        self.speedRadiusRevision = self.course.swerveOffsetRevision
         self.speedRadiusCourse, self.speedRadiusSpan, self.speedRadii = self.course, span, {}
     end
     if self.speedRadii[ix] ~= nil then return self.speedRadii[ix] or nil end

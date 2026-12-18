@@ -1,30 +1,31 @@
---- Opt-in field/pathfinder encounter handling. Does not change the nominal
---- course, its offsets, waypoint listeners, or the common PPC speed profile.
---- The first implementation deliberately rejects bends and narrow corridors.
+--- Reactive, additive course-offset steering. No extra Course, PPC, pathfinder
+--- or full-route validation. All decisions are server-side and explicit opt-in.
 CpSwerveController=CpObject()
-local function smooth(t) t=math.max(0,math.min(1,t));return t*t*t*(10+t*(-15+6*t)) end
-local function heading(node) local x,_,z=localDirectionToWorld(node,0,0,1);return x,z end
 function CpSwerveController:init(strategy)
-    self.strategy=strategy;self.vehicle=strategy.vehicle;self.nextCheck=0
+    self.strategy=strategy;self.vehicle=strategy.vehicle;self.offset=0;self.nextCheck=0
 end
 function CpSwerveController:log(format,...)
-    CpUtil.debugVehicle(CpDebug.DBG_TRAFFIC,self.vehicle,'Swerve: '..format,...)
+    CpUtil.debugVehicle(CpDebug.DBG_TRAFFIC,self.vehicle,'Swerve offset: '..format,...)
 end
 function CpSwerveController:reset()
-    if self.ppc then self.ppc:delete();self.ppc=nil end
-    self.active=nil;self.blocked=false;self.validation=nil
+    if self.course then self.course:setSwerveOffset(0) end
+    self.course=nil;self.offset=0;self.active=nil;self.probe=nil;self.nextCheck=0;self.nextProbe=0
+    self.travel=0;self.unsafe=false;self.checkCurrent=false;self.failedWasCurrent=nil;self.body=nil
+    self.lastReason=nil;self.lastLoggedReason=nil;self.nextDiagnostic=0
 end
 function CpSwerveController:delete()
     self:reset()
     if self.helper then CpUtil.destroyNode(self.helper);self.helper=nil end
 end
-function CpSwerveController.allowed(strategy)
+function CpSwerveController.fieldAllowed(strategy)
     return strategy and strategy.isSwerveAllowed and strategy:isSwerveAllowed() and
         strategy.course and strategy.course.cpPathfinderTravel==true and
         not strategy.ppc:isReversing() and not strategy.pathfinderController:isActive()
 end
--- A deliberately conservative whole-consist rectangle, including every child,
--- so a second trailer or wide attached tool cannot be silently omitted.
+function CpSwerveController.allowed(strategy)
+    return strategy and (CpSwerveController.fieldAllowed(strategy) or
+        (strategy.isStreetSwerveAllowed and strategy:isStreetSwerveAllowed()))
+end
 function CpSwerveController.bounds(vehicle)
     local node=vehicle:getAIDirectionNode();local front,rear,left,right=0,0,0,0
     for _,object in ipairs(vehicle:getChildVehicles()) do
@@ -41,177 +42,262 @@ function CpSwerveController.bounds(vehicle)
     return {front=front+0.75,rear=rear-0.75,left=left+0.75,right=right-0.75,
         width=left-right+1.5,length=front-rear+1.5}
 end
+
+function CpSwerveController:geometry()
+    local node=self.vehicle:getAIDirectionNode();local parts={}
+    -- Actual current child transforms, not getChildVehicles ordering. Each
+    -- rigid body gets its own conservative box, preserving trailer articulation.
+    for _,object in ipairs(self.vehicle:getChildVehicles()) do
+        if #parts>=6 or not object.rootNode or not object.size then return nil end
+        local width=math.max(object.size.width or 0,AIUtil.getWidth(object) or 0)
+        local length=object.size.length or 0
+        if width<=0 or length<=0 then return nil end
+        local x,_,z=localToLocal(object.rootNode,node,0,0,object.size.lengthOffset or 0)
+        local dx,_,dz=localDirectionToWorld(object.rootNode,0,0,1)
+        local vx,_,vz=localDirectionToWorld(node,0,0,1)
+        parts[#parts+1]={x=x,z=z,width=width/2+0.35,length=length/2+0.35,
+            angle=math.atan2(dx* vz-dz*vx,dx*vx+dz*vz)}
+    end
+    return parts
+end
+function CpSwerveController:sample(distance,offset)
+    local c=self.course;local ix=self.strategy.ppc:getRelevantWaypointIx()
+    local ax,_,az=c:getWaypointPositionWithSwerveOffset(ix,0)
+    local bx,_,bz=c:getWaypointPositionWithSwerveOffset(math.min(ix+1,c:getNumberOfWaypoints()),0)
+    local vx,_,vz=getWorldTranslation(self.vehicle:getAIDirectionNode())
+    local length=math.sqrt((bx-ax)^2+(bz-az)^2)
+    local remaining=distance+(length>0.01 and math.max(0,math.min(length,((vx-ax)*(bx-ax)+(vz-az)*(bz-az))/length)) or 0)
+    for i=ix,math.min(c:getNumberOfWaypoints()-1,ix+80) do
+        local x,_,z=c:getWaypointPositionWithSwerveOffset(i,0)
+        local nx,_,nz=c:getWaypointPositionWithSwerveOffset(i+1,0)
+        local d=math.sqrt((nx-x)^2+(nz-z)^2)
+        if d>0.01 and remaining<=d then
+            local px,py,pz=c:getWaypointPositionWithSwerveOffset(i,offset)
+            local qx,qy,qz=c:getWaypointPositionWithSwerveOffset(i+1,offset)
+            local t=remaining/d;local heading=MathUtil.getYRotationFromDirection(qx-px,qz-pz)
+            return {x=px+t*(qx-px),y=py+t*(qy-py),z=pz+t*(qz-pz),heading=heading,index=i}
+        end
+        remaining=remaining-d
+    end
+end
 function CpSwerveController:findEncounter()
-    local node=self.vehicle:getAIDirectionNode();local dx,dz=heading(node)
+    local node=self.vehicle:getAIDirectionNode();local dx,_,dz=localDirectionToWorld(node,0,0,1)
     local best,distance
     for _,vehicle in pairs(g_currentMission.vehicleSystem.vehicles) do
         if vehicle~=self.vehicle and vehicle.getRootVehicle and vehicle:getRootVehicle()==vehicle and
-            vehicle.getIsCpActive and vehicle:getIsCpActive() and vehicle.getCpDriveStrategy then
-            local other=vehicle:getCpDriveStrategy()
-            if CpSwerveController.allowed(other) then
-                local ox,oz=heading(vehicle:getAIDirectionNode())
-                local x,_,z=localToLocal(vehicle:getAIDirectionNode(),node,0,0,0)
-                if dx*ox+dz*oz< -0.8 and z>18 and z<60 and math.abs(x)<6 and (not distance or z<distance) then
-                    best=vehicle;distance=z
-                end
-            end
+            vehicle.getIsCpActive and vehicle:getIsCpActive() and vehicle.getCpDriveStrategy and
+            CpSwerveController.fieldAllowed(vehicle:getCpDriveStrategy()) then
+            local ox,_,oz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
+            local x,_,z=localToLocal(vehicle:getAIDirectionNode(),node,0,0,0)
+            if dx*ox+dz*oz< -0.8 and z>18 and z<60 and math.abs(x)<6 and (not distance or z<distance) then best=vehicle;distance=z end
         end
     end
     return best,distance
 end
--- Quintic lateral shift, a passing plateau, then a smooth return. Right is
--- negative vehicle-local X. Both opposing vehicles use their own right side.
-function CpSwerveController.makePath(x,z,dx,dz,initialError,shift,ramp,plateauEnd)
-    local points={};local total=plateauEnd+ramp
-    for s=0,math.ceil(total) do
-        s=math.min(s,total)
-        local amount=s<ramp and smooth(s/ramp) or (s>plateauEnd and 1-smooth((s-plateauEnd)/ramp) or 1)
-        local lateral=initialError*(1-smooth(s/ramp))-shift*amount
-        points[#points+1]={x=x+dx*s+dz*lateral,z=z+dz*s-dx*lateral,s=s}
-    end
-    return points,total
-end
-function CpSwerveController:plan(other,distance)
-    local strategy=self.strategy;local course=strategy.course
-    local own=CpSwerveController.bounds(self.vehicle);local theirs=CpSwerveController.bounds(other)
-    if not own or not theirs then return false end
-    local ix=strategy.ppc:getRelevantWaypointIx()
-    if ix>=course:getNumberOfWaypoints() then return false end
-    local ax,_,az=course:getWaypointPosition(ix);local bx,_,bz=course:getWaypointPosition(ix+1)
-    local dx,dz=bx-ax,bz-az;local length=math.sqrt(dx*dx+dz*dz)
-    if length<0.1 then return false end
-    dx,dz=dx/length,dz/length
-    local node=self.vehicle:getAIDirectionNode();local vx,_,vz=getWorldTranslation(node)
-    local hx,hz=heading(node)
-    if dx*hx+dz*hz<0.98 then return false end
-    local along=(vx-ax)*dx+(vz-az)*dz
-    local x,z=ax+dx*along,az+dz*along
-    local error=(vx-x)*dz-(vz-z)*dx
-    if math.abs(error)>1 then return false end
-    -- Margin for the simple whole-train envelope; narrow routes intentionally fail.
-    local radius=math.max(strategy.turningRadius or 0,own.length*0.6,8)
-    local cutIn=math.min(4,own.length*own.length/(8*radius))
-    local shift=math.max(own.width,theirs.width)/2+cutIn+0.75
-    local ramp=math.max(18,math.sqrt(8*(shift+math.abs(error))*radius))
-    local plateauEnd=math.max(ramp+10,distance+own.length+theirs.length+10)
-    local points,total=CpSwerveController.makePath(x,z,dx,dz,error,shift,ramp,plateauEnd)
-    if total>180 or course:getDistanceToLastWaypoint(ix)<total+25 then return false end
-    -- Do not shortcut a curved nominal route with the straight encounter path.
-    local covered=false
-    for i=ix,course:getNumberOfWaypoints() do
-        local px,_,pz=course:getWaypointPosition(i)
-        local forward=(px-x)*dx+(pz-z)*dz
-        if forward>=0 then
-            if math.abs((px-x)*dz-(pz-z)*dx)>0.75 or course:isReverseAt(i) then return false end
-            if forward>=total then covered=true;break end
+function CpSwerveController:curveSide()
+    local a,b,c=self:sample(0,0),self:sample(8,0),self:sample(16,0)
+    local reference=self.strategy.streetReference
+    if reference and #reference>3 then
+        -- Outward compensation has its own lead-in bends. Determine inward
+        -- from the nominal road where available, not from that lateral ramp.
+        local current=self.strategy.ppc:getRelevantWaypointIx()
+        local guess=math.floor(current/self.course:getNumberOfWaypoints()*#reference)
+        local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
+        local nearest,best=nil,225
+        for i=math.max(1,guess-80),math.min(#reference,guess+80) do
+            local p=reference[i];local d=(p.x-x)^2+(-p.y-z)^2
+            if d<best then best=d;nearest=i end
+        end
+        if nearest then
+            local function at(distance)
+                local used=0
+                for i=nearest,math.min(#reference-1,nearest+80) do
+                    local p,q=reference[i],reference[i+1]
+                    local d=math.sqrt((q.x-p.x)^2+(q.y-p.y)^2)
+                    if d>0.001 and used+d>=distance then
+                        local t=(distance-used)/d;return {x=p.x+t*(q.x-p.x),z=-(p.y+t*(q.y-p.y))}
+                    end
+                    used=used+d
+                end
+            end
+            a,b,c=at(0),at(8),at(16)
         end
     end
-    if not covered then return false end
-    local curvatureLimit=1/(strategy.turningRadius or 8)
-    for i=2,#points-1 do
-        local a,b,c=points[i-1],points[i],points[i+1]
-        local ux,uz,vx,vz=b.x-a.x,b.z-a.z,c.x-b.x,c.z-b.z
-        local ab,bc,ac=math.sqrt(ux*ux+uz*uz),math.sqrt(vx*vx+vz*vz),math.sqrt((c.x-a.x)^2+(c.z-a.z)^2)
-        if 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>curvatureLimit then return false end
+    if not a or not b or not c then return nil end
+    local ax,az,bx,bz=b.x-a.x,b.z-a.z,c.x-b.x,c.z-b.z
+    local angle=math.atan2(ax*bz-az*bx,ax*bx+az*bz)
+    if math.abs(angle)<math.rad(4) then return nil end
+    return angle>0 and 1 or -1
+end
+function CpSwerveController:outerHit(side)
+    local controller=self.strategy.proximityController
+    local pack=controller and controller.forwardLookingProximitySensorPack
+    if not pack then return nil end
+    pack:update()
+    local selected
+    for _,sensor in ipairs(pack.sensors) do
+        local distance=sensor:getClosestObjectDistance()
+        local shape=sensor.objectId
+        local vehicle=sensor:getClosestRootVehicle()
+        local object=sensor:getClosestObject()
+        if shape and not vehicle and not sensor:hasHitTerrain() and distance<pack:getRange() and
+            not CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.VEHICLE) and
+            not CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.TRAFFIC_VEHICLE) and
+            not controller:ignoreObject(object,vehicle,true,false) and sensor.closestObjectX then
+            local x,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),sensor.closestObjectX,sensor.closestObjectY,sensor.closestObjectZ)
+            if x*side>0.2 and z>0 and (not selected or distance<selected.distance) then
+                selected={x=sensor.closestObjectX,z=sensor.closestObjectZ,distance=distance,side=side,shape=shape}
+            end
+        end
     end
-    self.helper=self.helper or CpUtil.createNode('cpSwerveCheck',0,0,0)
-    -- The opposing CP vehicle is moving too: its present position must not
-    -- invalidate the complete future path. Only the initial static scan ignores
-    -- that one partner. Live checks below and native proximity never ignore it.
-    self.detector=PathfinderCollisionDetector(self.vehicle,{other})
-    -- Inflate sideways for trailer cut-in. This is a conservative envelope,
-    -- not an exact multi-articulation simulation.
-    local box={width=own.width/2+cutIn,length=own.length/2,
-        xOffset=(own.left+own.right)/2,zOffset=(own.front+own.rear)/2}
-    self.validation={points=points,index=1,box=box,other=other,nominal=course,
-        x=x,z=z,dx=dx,dz=dz,total=total,plateauEnd=plateauEnd,clearance=own.length+theirs.length+5,
-        avoidFruit=strategy.settings.avoidFruit:getValue(),started=g_time}
+    return selected
+end
+function CpSwerveController:startProbe(target,mode)
+    local parts=self:geometry()
+    if not parts then return false end
+    local poses={}
+    for _,d in ipairs({0,6,12}) do
+        local p=self:sample(d,target)
+        if not p or self.course:isReverseAt(p.index) then return false end
+        poses[#poses+1]=p
+    end
+    local a,b,c=poses[1],poses[2],poses[3]
+    local ux,uz,vx,vz=b.x-a.x,b.z-a.z,c.x-b.x,c.z-b.z
+    local ab,bc,ac=math.sqrt(ux*ux+uz*uz),math.sqrt(vx*vx+vz*vz),math.sqrt((c.x-a.x)^2+(c.z-a.z)^2)
+    if ab*bc*ac<0.01 or 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>1/math.max(2,self.strategy.turningRadius or 8) then return false end
+    self.helper=self.helper or CpUtil.createNode('cpSwerveOffsetCheck',0,0,0)
+    self.detector=self.detector or PathfinderCollisionDetector(self.vehicle)
+    self.probe={target=target,current=math.abs(target-self.offset)<0.00001,mode=mode,parts=parts,poses=poses,pose=1,part=1,started=g_time,
+        avoidFruit=mode=='field' and self.strategy.settings.avoidFruit:getValue()}
     return true
 end
-function CpSwerveController:validPose(p,q,box,avoidFruit)
-    local dx,dz=q.x-p.x,q.z-p.z;local length=math.sqrt(dx*dx+dz*dz)
-    if length<0.001 then return false end
-    dx,dz=dx/length,dz/length
-    -- Field-only initial milestone: require the conservative corridor on field.
-    for _,side in ipairs({-box.width,0,box.width}) do
-        local x,z=p.x+dz*(box.xOffset+side),p.z-dx*(box.xOffset+side)
-        if not CpFieldUtil.isOnField(x,z) then return false end
-        if avoidFruit then
-            local hasFruit,value=PathfinderUtil.hasFruit(x,z,3,3)
-            if hasFruit and value>0 then return false end
-        end
+function CpSwerveController:checkPart(p,part,mode,avoidFruit)
+    local dx,dz=math.sin(p.heading),math.cos(p.heading)
+    local x,z=p.x+dz*part.x+dx*part.z,p.z-dx*part.x+dz*part.z
+    local yaw=p.heading+part.angle
+    if mode=='field' then
+        for _,sx in ipairs({-part.width,part.width}) do for _,sz in ipairs({-part.length,part.length}) do
+            local px=x+math.cos(yaw)*sx+math.sin(yaw)*sz
+            local pz=z-math.sin(yaw)*sx+math.cos(yaw)*sz
+            if not CpFieldUtil.isOnField(px,pz) then return false,'field boundary' end
+            if avoidFruit then local hasFruit,value=PathfinderUtil.hasFruit(px,pz,2,2);if hasFruit and value>0 then return false,'crop' end end
+        end end
+        PathfinderUtil.setWorldPositionAndRotationOnTerrain(self.helper,x,z,yaw,0.5)
+    else
+        local surface=self.strategy.streetSwerveSurface
+        if not surface then return false,'no road surface context' end
+        local road=surface:resolve(x,z)
+        local expected=self.strategy:getStreetSensorHeight(x,z) or p.y
+        if road.fallback or math.abs(road.height-expected)>2 then return false,'road level unavailable' end
+        setTranslation(self.helper,x,road.height+0.5,z)
+        setRotation(self.helper,MathUtil.getYRotationFromDirection(road.nz,road.ny),0,-MathUtil.getYRotationFromDirection(road.nx,road.ny))
+        local rx,ry,rz=localRotationToWorld(self.helper,0,yaw,0);setRotation(self.helper,rx,ry,rz)
     end
-    for _,forward in ipairs({box.zOffset-box.length,box.zOffset+box.length}) do
-        for _,side in ipairs({-box.width,box.width}) do
-            local x=p.x+dx*forward+dz*(box.xOffset+side)
-            local z=p.z+dz*forward-dx*(box.xOffset+side)
-            if not CpFieldUtil.isOnField(x,z) then return false end
-        end
-    end
-    PathfinderUtil.setWorldPositionAndRotationOnTerrain(self.helper,p.x,p.z,MathUtil.getYRotationFromDirection(dx,dz),0.5)
-    return self.detector:findCollidingShapes(self.helper,self.vehicle,box)==0
+    local clear=self.detector:findCollidingShapes(self.helper,self.vehicle,{width=part.width,length=part.length,xOffset=0,zOffset=0})==0
+    if not clear then return false,'body collision' end
+    return true
 end
+function CpSwerveController:advanceProbe()
+    local p=self.probe;if not p then return nil end
+    if not p.current and math.abs(self.vehicle.lastSpeedReal or 0)*1000<0.05 then self.probe=nil;return nil end
+    if g_time-p.started>500 then self.failedWasCurrent=p.current;self.probe=nil;return false end
+    -- At most six body checks per update, no planning-induced stop. The current
+    -- validated offset remains in use until the next small increment is checked.
+    for _=1,6 do
+        local valid,reason=self:checkPart(p.poses[p.pose],p.parts[p.part],p.mode,p.avoidFruit)
+        if not valid then self.lastReason=reason;self.failedWasCurrent=p.current;self.probe=nil;return false end
+        p.part=p.part+1
+        if p.part>#p.parts then p.part=1;p.pose=p.pose+1 end
+        if p.pose>#p.poses then
+            self.travel=math.max(0,(self.travel or 0)-math.abs(p.target-self.offset)/0.22)
+            self.offset=p.target;self.course:setSwerveOffset(self.offset);self.probe=nil;return true
+        end
+    end
+end
+function CpSwerveController:update(dt)
+    if not g_server or not CpSwerveController.allowed(self.strategy) then self:reset();return end
+    if self.course~=self.strategy.course then self:reset();self.course=self.strategy.course end
+    local street=self.strategy.isStreetSwerveAllowed and self.strategy:isStreetSwerveAllowed()
+    local mode=street and 'street' or 'field'
+    self.body=self.body or CpSwerveController.bounds(self.vehicle)
+    if not self.body then return end
+    local remaining=self.course:getDistanceToLastWaypoint(self.strategy.ppc:getRelevantWaypointIx())
+    local serviceMargin=street and self.strategy.transportService and self.strategy.transportZone or 0
+    if not self.active and remaining>math.max(35,serviceMargin+25) and g_time>=self.nextCheck then
+        self.nextCheck=g_time+(street and 150 or 500)
+        if street then
+            local side=self:curveSide();local hit=side and self:outerHit(side)
+            if hit then self.active={mode=mode,hit=hit,target=side*0.75,lastIncrement=g_time};self:log('outer obstacle %s, inward sign %d',tostring(hit.shape),side) end
+        elseif remaining>90 then
+            local other,distance=self:findEncounter();local bounds=other and CpSwerveController.bounds(other)
+            if bounds and remaining>distance+self.body.length+bounds.length+40 then
+                self.active={mode=mode,other=other,target=math.min(6,math.max(self.body.width,bounds.width)/2+1),clearance=self.body.length+bounds.length+5}
+                self:log('field encounter with %s, temporary right offset %.2fm',CpUtil.getName(other),self.active.target)
+            end
+        end
+    end
+    local a=self.active;if not a then return end
+    if a.mode~=mode then self:reset();return end
+    if remaining<math.max(30,serviceMargin+12,math.abs(self.offset)/0.22+25) then a.target=0 end
+    if mode=='field' then
+        if a.other.isDeleted then a.target=0 else
+            local _,_,z=localToLocal(a.other:getAIDirectionNode(),self.vehicle:getAIDirectionNode(),0,0,0)
+            if z< -a.clearance then a.target=0 end
+        end
+    else
+        local _,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),a.hit.x,0,a.hit.z)
+        local side=self:curveSide()
+        if z<self.body.rear-2 or (side and side~=a.hit.side) then a.target=0 end
+        if a.target~=0 and side==a.hit.side then
+            local hit=self:outerHit(side)
+            if hit and g_time-a.lastIncrement>1000 and math.abs(self.offset-a.target)<0.15 then
+                a.target=side*math.min(1.5,math.abs(a.target)+0.25);a.lastIncrement=g_time
+            end
+        end
+    end
+    local speed=math.abs(self.vehicle.lastSpeedReal or 0)*1000
+    if speed<0.05 then self.travel=0 else self.travel=math.min(1,(self.travel or 0)+speed*math.min(dt or 16,100)/1000) end
+    local result=self:advanceProbe()
+    if result==false then
+        if mode=='field' and self.failedWasCurrent and math.abs(self.offset)<0.02 then
+            self:log('no free field corridor; declining offset maneuver')
+            self:reset();self.nextCheck=g_time+3000;return
+        end
+        self.unsafe=self.failedWasCurrent;self.checkCurrent=true;self.nextProbe=g_time+250
+        if self.lastLoggedReason~=self.lastReason then
+            self:log('%s rejected: %s',self.unsafe and 'current corridor' or 'offset increment',self.lastReason or 'timeout')
+            self.lastLoggedReason=self.lastReason
+        end
+    elseif result==true then self.unsafe=false end
+    if not self.probe and g_time>=(self.nextProbe or 0) then
+        self.nextProbe=g_time+100
+        -- Distance-dependent slew: do not move the steering line while parked.
+        -- Only a small constant-time arithmetic update, not a new curve/course.
+        local step=math.min(0.12,(self.travel or 0)*0.22)
+        local target=self.offset+math.max(-step,math.min(step,a.target-self.offset))
+        if self.checkCurrent or self.unsafe then
+            self.checkCurrent=false
+            if not self:startProbe(self.offset,mode) then self.unsafe=true end
+        elseif math.abs(target-self.offset)>0.00001 and not self:startProbe(target,mode) then
+            if math.abs(self.offset)<0.02 then self:reset();self.nextCheck=g_time+3000;return end
+            self.checkCurrent=true
+        end
+    end
+    if a.target==0 and math.abs(self.offset)<0.02 and not self.probe then
+        self:log('offset returned to zero');self:reset();self.nextCheck=g_time+1000
+    end
+    if self.active and g_time>=(self.nextDiagnostic or 0) then
+        self.nextDiagnostic=g_time+2000
+        self:log('%s: offset %.2fm, target %.2fm, unsafe %s',mode,self.offset,a.target,tostring(self.unsafe))
+    end
+end
+-- Existing drive-data hook only limits speed. The ordinary PPC reads the shifted
+-- course in its normal update; no second goal controller or waypoint stream.
 function CpSwerveController:apply(gx,gz,moveForwards)
-    if not g_server or not moveForwards or not CpSwerveController.allowed(self.strategy) then self:reset();return gx,gz end
-    if self.active and self.active.nominal~=self.strategy.course then self:reset() end
-    if self.validation then
-        local v=self.validation
-        if v.nominal~=self.strategy.course or g_time-v.started>5000 or v.other.isDeleted or
-            not CpSwerveController.allowed(v.other:getCpDriveStrategy()) then self:reset();return gx,gz end
-        -- Bound native overlap/fruit queries per frame. Never drive an unchecked path.
-        local last=math.min(#v.points-1,v.index+7)
-        for i=v.index,last do
-            if not self:validPose(v.points[i],v.points[i+1],v.box,v.avoidFruit) then
-                self:log('right-side corridor blocked; keep nominal path and proximity stop')
-                self:reset();self.nextCheck=g_time+3000;return gx,gz
-            end
-        end
-        v.index=last+1
-        if v.index>=#v.points then
-            local course=Course(self.vehicle,v.points,true)
-            self.ppc=PurePursuitController(self.vehicle);self.ppc:setCourse(course);self.ppc:initialize(1)
-            self.detector=PathfinderCollisionDetector(self.vehicle)
-            self.active=v;self.validation=nil;self:log('passing %s on own right, %.1fm path',CpUtil.getName(v.other),v.total)
-        end
-        self.strategy:setMaxSpeed(0)
-        return gx,gz
-    end
+    if not moveForwards then self:reset();return gx,gz end
     if self.active then
-        local a=self.active;local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
-        if g_devHelper and g_devHelper.isEnabled and CpDebug:isChannelActive(CpDebug.DBG_TRAFFIC,self.vehicle) then
-            for i=1,#a.points-3,3 do
-                local p,q=a.points[i],a.points[i+3]
-                local py=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.x,0,p.z)+0.25
-                local qy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,q.x,0,q.z)+0.25
-                DebugUtil.drawDebugLine(p.x,py,p.z,q.x,qy,q.z,0.2,1,0.2)
-            end
-        end
-        local progress=(x-a.x)*a.dx+(z-a.z)*a.dz
-        if progress>=a.total-1 then self:log('returned to nominal path');self:reset();self.nextCheck=g_time+2000;return gx,gz end
-        local behind=-math.huge
-        if not a.other.isDeleted then
-            local ox,_,oz=getWorldTranslation(a.other:getAIDirectionNode())
-            behind=(ox-x)*a.dx+(oz-z)*a.dz
-        end
-        -- Do not start returning while either complete consist may still overlap.
-        if progress>=a.plateauEnd-10 and behind> -a.clearance then self.strategy:setMaxSpeed(0) end
-        self.ppc:update()
-        local px,_,pz=self.ppc:getGoalPointPosition()
-        local ci=self.ppc:getRelevantWaypointIx()
-        local points=a.points
-        for i=ci,math.min(#points-1,ci+3) do
-            if not self:validPose(points[i],points[i+1],a.box,a.avoidFruit) then self.strategy:setMaxSpeed(0);break end
-        end
-        self.strategy:setMaxSpeed(10)
-        return px,pz
-    end
-    if g_time>=self.nextCheck then
-        self.nextCheck=g_time+1000
-        local other,distance=self:findEncounter()
-        if other and not self:plan(other,distance) then
-            self:log('encounter with %s: no suitable straight path with sufficient return distance',CpUtil.getName(other))
-            self.nextCheck=g_time+3000
-        end
+        self.strategy:setMaxSpeed(self.active.mode=='street' and 15 or 10)
+        if self.unsafe then self.strategy:setMaxSpeed(0) end
     end
     return gx,gz
 end

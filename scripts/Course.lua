@@ -492,21 +492,26 @@ end
 --- Returns the position of the waypoint at ix with the current offset applied.
 ---@param ix number waypoint index
 ---@return number, number, number x, y, z
-function Course:getWaypointPosition(ix)
-    if self:isTurnStartAtIx(ix) and not self:isHeadlandTurnAtIx(ix) then
-        -- turn start waypoints point to the turn end wp, for example at the row end they point 90 degrees to the side
-        -- from the row direction. This is a problem when there's an offset so use the direction of the previous wp
-        -- when calculating the offset for a turn start wp, except for headlands turns where we actually drive the
-        -- section between turn start and turn end.
-        return self:getOffsetPositionWithOtherWaypointDirection(ix, ix - 1)
-    else
-        return self.waypoints[ix]:getOffsetPosition(self.offsetX + self.temporaryOffsetX:get(), self.offsetZ + self.temporaryOffsetZ:get())
+-- Separate temporary owner channel: never overwrite the existing normal or
+-- general temporary offsets (or saved coordinates). Positive X is own right.
+function Course:setSwerveOffset(x)
+    if math.abs((self.swerveOffsetX or 0)-x)>0.000001 then
+        self.swerveOffsetX=x;self.swerveOffsetRevision=(self.swerveOffsetRevision or 0)+1
     end
+end
+function Course:getWaypointPositionWithSwerveOffset(ix,x)
+    local direction=ix
+    if self:isTurnStartAtIx(ix) and not self:isHeadlandTurnAtIx(ix) then direction=math.max(1,ix-1) end
+    return self.waypoints[ix]:getOffsetPosition(self.offsetX+self.temporaryOffsetX:get()+x,
+        self.offsetZ+self.temporaryOffsetZ:get(),self.waypoints[direction].dx,self.waypoints[direction].dz)
+end
+function Course:getWaypointPosition(ix)
+    return self:getWaypointPositionWithSwerveOffset(ix,self.swerveOffsetX or 0)
 end
 
 ---Return the offset coordinates of waypoint ix as if it was pointing to the same direction as waypoint ixDir
 function Course:getOffsetPositionWithOtherWaypointDirection(ix, ixDir)
-    return self.waypoints[ix]:getOffsetPosition(self.offsetX + self.temporaryOffsetX:get(), self.offsetZ + self.temporaryOffsetZ:get(),
+    return self.waypoints[ix]:getOffsetPosition(self.offsetX + self.temporaryOffsetX:get() + (self.swerveOffsetX or 0), self.offsetZ + self.temporaryOffsetZ:get(),
             self.waypoints[ixDir].dx, self.waypoints[ixDir].dz)
 end
 

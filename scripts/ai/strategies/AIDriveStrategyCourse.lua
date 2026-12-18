@@ -593,6 +593,7 @@ function AIDriveStrategyCourse:getCurrentCourse()
 end
 
 function AIDriveStrategyCourse:update(dt)
+    self:updateSwerveOffset(dt)
     self.ppc:update()
     self.pathfinderController:update(dt)
     self:updatePathfinding()
@@ -737,10 +738,15 @@ end
 
 --- Explicit opt-in; temporary work/turn courses alone never enable swerving.
 function AIDriveStrategyCourse:isSwerveAllowed() return false end
+function AIDriveStrategyCourse:updateSwerveOffset(dt)
+    if not g_server then return end
+    if not self.swerveController and not CpSwerveController.allowed(self) then return end
+    self.swerveController=self.swerveController or CpSwerveController(self)
+    self.swerveController:update(dt)
+end
 function AIDriveStrategyCourse:getSwerveDriveData(gx,gz,moveForwards)
     if not g_server then return gx,gz end
-    if not self.swerveController and not CpSwerveController.allowed(self) then return gx,gz end
-    self.swerveController=self.swerveController or CpSwerveController(self)
+    if not self.swerveController then return gx,gz end
     return self.swerveController:apply(gx,gz,moveForwards)
 end
 

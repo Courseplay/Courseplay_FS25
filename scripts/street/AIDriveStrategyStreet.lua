@@ -30,6 +30,7 @@ function AIDriveStrategyStreet:init(task,job)
 end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
 function AIDriveStrategyStreet:startWithoutCourse()
+    self.streetSwerveSurface=nil
     self.state=self.states.INITIAL
     self.ppc:setSpeedProfile(self.SPEED_PROFILE)
     -- Keep the PPC initialized while stopped and searching; this placeholder
@@ -154,6 +155,7 @@ function AIDriveStrategyStreet:acceptStreetPath(path)
     self:setStreetSensorHeights(true)
     CpStreetDiagnostics.setCourse(self.vehicle,self.course)
     local surface=self.streetSearch.constraints.streetSurface
+    self.streetSwerveSurface=surface
     CpStreetDiagnostics.log(self.vehicle,'road heights: %d surface queries, %d map-spline hints, %d missing surface hits, %d uncertain height hints',
         surface.queries,surface.legacyHints,surface.misses,surface.ambiguous)
     local pf=self.streetSearch.pathfinder;local stats=pf.stats;self.routeStats=stats
@@ -353,6 +355,7 @@ function AIDriveStrategyStreet:getDriveData(dt)
             else self:setCurrentTaskFinished() end
         end
     end
+    gx,gz=self:getSwerveDriveData(gx,gz,true)
     local beforeSensors=self:getMaxSpeed()
     self:checkProximitySensors(true)
     if CpStreetDiagnostics.enabled(self.vehicle) and g_time>=(self.nextSpeedLogAt or 0) then
@@ -364,6 +367,11 @@ function AIDriveStrategyStreet:getDriveData(dt)
             curveDistance or -1,curveIx or -1,self.ppc:getLookaheadDistance())
     end
     return gx,gz,true,self:getMaxSpeed(),100
+end
+function AIDriveStrategyStreet:isStreetSwerveAllowed()
+    return self.course~=nil and self.destination~=nil and not self.planning and not self.preparing and
+        not self.failedReason and not self.arrived and
+        not self.course:isCloseToLastWaypoint(self.transportService and self.transportZone or 25)
 end
 function AIDriveStrategyStreet:onWaypointPassed(ix,course)
     if not self.planning and ix>=course:getNumberOfWaypoints() then self.arrived=true end
@@ -393,7 +401,18 @@ function AIDriveStrategyStreet:setStreetSensorHeights(enabled)
     local provider=enabled and function(x,z) return self:getStreetSensorHeight(x,z) end or nil
     for _,key in ipairs({'forwardLookingProximitySensorPack','backwardLookingProximitySensorPack'}) do
         local pack=controller[key]
-        for _,sensor in ipairs(pack and pack.sensors or {}) do sensor.streetHeightProvider=provider end
+        if pack and key=='forwardLookingProximitySensorPack' then
+            pack.swerveOriginalRange=pack.swerveOriginalRange or pack.range
+            pack.speedControlRange=enabled and pack.swerveOriginalRange or nil
+            pack.range=enabled and 30 or pack.swerveOriginalRange
+        end
+        for _,sensor in ipairs(pack and pack.sensors or {}) do
+            sensor.streetHeightProvider=provider
+            if key=='forwardLookingProximitySensorPack' then
+                sensor.swerveOriginalRange=sensor.swerveOriginalRange or sensor.range
+                sensor.range=enabled and 30 or sensor.swerveOriginalRange
+            end
+        end
     end
 end
 function AIDriveStrategyStreet:delete()

@@ -165,7 +165,9 @@ function ProximityController:getDriveData(maxSpeed, moveForwards)
     local pack = moveForwards and self.forwardLookingProximitySensorPack or self.backwardLookingProximitySensorPack
     if pack then
         d, vehicle, object, hitTerrain, deg, dAvg = pack:getClosestObjectDistanceAndRootVehicle()
-        range = pack:getRange()
+        -- Street swerve may extend the same rays for early static-obstacle
+        -- detection. Preserve the usual braking range for every other hit.
+        range = pack.speedControlRange or pack:getRange()
     end
     if self:ignoreObject(object, vehicle, moveForwards, hitTerrain) then
         self:setState(self.states.NO_OBSTACLE, 'No obstacle')
