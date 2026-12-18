@@ -678,7 +678,15 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
     self:checkProximitySensors(moveForwards)
 
     self:checkCollisionWarning()
+    gx,gz=self:getSwerveDriveData(gx,gz,moveForwards)
     return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+function AIDriveStrategyUnloadCombine:isSwerveAllowed()
+    if self.combineToUnload and calcDistanceFrom(self.vehicle.rootNode,self.combineToUnload.rootNode)<40 then return false end
+    return self.state==self.states.DRIVING_TO_COMBINE or self.state==self.states.DRIVING_TO_MOVING_COMBINE or
+        self.state==self.states.DRIVING_TO_SELF_UNLOAD or self.state==self.states.DRIVE_TO_FIELD_UNLOAD_POSITION or
+        self.state==self.states.DRIVE_TO_FIELD_UNLOAD_PARK_POSITION
 end
 
 function AIDriveStrategyUnloadCombine:hasToWaitForAssignedCombine()

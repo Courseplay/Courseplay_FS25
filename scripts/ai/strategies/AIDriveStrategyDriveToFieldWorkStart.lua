@@ -144,7 +144,12 @@ function AIDriveStrategyDriveToFieldWorkStart:getDriveData(dt, vX, vY, vZ)
 
     self:checkProximitySensors(moveForwards)
 
+    gx,gz=self:getSwerveDriveData(gx,gz,moveForwards)
     return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+function AIDriveStrategyDriveToFieldWorkStart:isSwerveAllowed()
+    return self.state==self.states.DRIVING_TO_WORK_START
 end
 
 ------------------------------------------------------------------------------------------------------------------------

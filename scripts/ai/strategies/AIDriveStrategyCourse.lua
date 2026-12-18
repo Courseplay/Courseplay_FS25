@@ -302,6 +302,7 @@ function AIDriveStrategyCourse:isGeneratedCourseNeeded()
 end
 
 function AIDriveStrategyCourse:delete()
+    if self.swerveController then self.swerveController:delete();self.swerveController=nil end
     self:cancelAIWorkStart()
     self:raiseControllerEvent(self.deleteEvent)
 end
@@ -727,10 +728,20 @@ end
 ---@param course Course
 ---@param ix number
 function AIDriveStrategyCourse:startCourse(course, ix)
+    if self.swerveController then self.swerveController:reset() end
     self:debug('Starting a course, at waypoint %d (of %d).', ix, course:getNumberOfWaypoints())
     self.course = course
     self.ppc:setCourse(self.course)
     self.ppc:initialize(ix)
+end
+
+--- Explicit opt-in; temporary work/turn courses alone never enable swerving.
+function AIDriveStrategyCourse:isSwerveAllowed() return false end
+function AIDriveStrategyCourse:getSwerveDriveData(gx,gz,moveForwards)
+    if not g_server then return gx,gz end
+    if not self.swerveController and not CpSwerveController.allowed(self) then return gx,gz end
+    self.swerveController=self.swerveController or CpSwerveController(self)
+    return self.swerveController:apply(gx,gz,moveForwards)
 end
 
 function AIDriveStrategyCourse:getFillLevelInfoText()

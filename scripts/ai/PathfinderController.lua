@@ -350,7 +350,9 @@ function PathfinderController:findAnalyticPathFromVehicleToGoal(goal, allowRever
 end
 
 function PathfinderController:getTemporaryCourseFromPath(path)
-    return Course(self.vehicle, CpMathUtil.pointsToGameInPlace(path), true)
+    local course=Course(self.vehicle, CpMathUtil.pointsToGameInPlace(path), true)
+    course.cpPathfinderTravel=true
+    return course
 end
 
 function PathfinderController:drawNodes()

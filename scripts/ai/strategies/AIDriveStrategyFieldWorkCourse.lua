@@ -227,7 +227,12 @@ function AIDriveStrategyFieldWorkCourse:getDriveData(dt, vX, vY, vZ)
     self:checkProximitySensors(moveForwards)
     self:checkDistanceToOtherFieldWorkers()
 
+    gx,gz=self:getSwerveDriveData(gx,gz,moveForwards)
     return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+function AIDriveStrategyFieldWorkCourse:isSwerveAllowed()
+    return self.state==self.states.RETURNING_TO_START or self.state==self.states.DRIVING_TO_WORK_START_WAYPOINT
 end
 
 function AIDriveStrategyFieldWorkCourse:checkDistanceToOtherFieldWorkers()
@@ -541,6 +546,7 @@ function AIDriveStrategyFieldWorkCourse:onPathfindingDoneToReturnToStart(path)
         self:debug('Pathfinding to return to start finished with %d waypoints (%d ms)',
                 #path, g_currentMission.time - (self.pathfindingStartedAt or 0))
         local returnCourse = Course(self.vehicle, CpMathUtil.pointsToGameInPlace(path), true)
+        returnCourse.cpPathfinderTravel=true
         if self.settings.restartCourseAtEnd:getValue() then
             self:debug('Returning to the first waypoint and then restarting the fieldwork course')
             self:startAlignmentTurn(self.fieldWorkCourse, 1, returnCourse)
