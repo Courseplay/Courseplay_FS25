@@ -142,10 +142,14 @@ function CpStreetJunctionPlanner:update()
                 -- an outward offset. The actual shifted course is checked in
                 -- full before driving; nominal collisions are not driven poses.
                 if not self.consist and not CpStreetGraphPathfinder.validatePoint(p,self.constraints) then
-                    self.blockedPath={}
-                    for j=1,i do self.blockedPath[j]=self.transition[j] end
-                    self.blockedIndex=i
-                    self.transition=nil;self.candidateIndex=self.candidateIndex+1;break
+                    if self.options.ignoreCollisionRejections and (p.streetCollidingShapes or 0)>0 then
+                        self.ignoredCollisionCount=(self.ignoredCollisionCount or 0)+1
+                    else
+                        self.blockedPath={}
+                        for j=1,i do self.blockedPath[j]=self.transition[j] end
+                        self.blockedIndex=i
+                        self.transition=nil;self.candidateIndex=self.candidateIndex+1;break
+                    end
                 end
                 self.checkIndex=i+1
             end

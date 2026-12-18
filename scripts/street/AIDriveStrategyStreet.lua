@@ -22,6 +22,10 @@ function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldVa
     return node.collidingShapes==0
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
+-- TEMPORARY SWERVE TEST: keep checks/markers, accept collision warnings and
+-- skip collision-triggered route variants. Set false for strict planning.
+-- Does not disable live proximity, offset-body checks, or emergency stops.
+AIDriveStrategyStreet.IGNORE_PLANNING_COLLISIONS_FOR_SWERVE_TEST=true
 -- Conservative initial road tuning; the geometric trailer offset stays independent.
 AIDriveStrategyStreet.SPEED_PROFILE={previewTime=0.8,maxLookahead=12,curvatureSampleDistance=3,lateralAcceleration=1.5,deceleration=1.5}
 function AIDriveStrategyStreet:init(task,job)
@@ -30,6 +34,7 @@ function AIDriveStrategyStreet:init(task,job)
 end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
 function AIDriveStrategyStreet:startWithoutCourse()
+    self.ignorePlanningCollisions=self.IGNORE_PLANNING_COLLISIONS_FOR_SWERVE_TEST
     self.streetSwerveSurface=nil
     self.state=self.states.INITIAL
     self.ppc:setSpeedProfile(self.SPEED_PROFILE)
@@ -52,6 +57,10 @@ function AIDriveStrategyStreet:startWithoutCourse()
         end
     end
     CpStreetDiagnostics.begin(self.vehicle,request)
+    if self.ignorePlanningCollisions then
+        self.vehicle.cpStreetRoutePreview.planningCollisionTest=true
+        CpStreetDiagnostics.log(self.vehicle,'SWERVE TEST: planning overlaps are warnings; no collision route retries; live collision stops remain active')
+    end
     self.streetEnvelope=CpStreetConsistEnvelope.create(self.vehicle,request.radius)
     self.vehicle.cpStreetRoutePreview.consist=self.streetEnvelope
     CpStreetDiagnostics.log(self.vehicle,'consist estimate: %s, %d links, %d ignored; steering radius %.1fm, curve radius %.1fm, estimated cut-in %.1fm',
@@ -87,6 +96,7 @@ end
 --- Retry only the local geometry on the previously selected street sequence.
 --- The cached topology, obstacles, offset strength and vehicle radius stay intact.
 function AIDriveStrategyStreet:retryStreetRoute(reason,path,index)
+    if self.ignorePlanningCollisions then return false end
     local search=self.streetSearch
     if not search then return false end
     if not search.fallback then
@@ -215,7 +225,8 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     search.constraints.streetTopologyOnly=false
     if search.pathfinder.options.flexibleTransitions and not search.junctionsDone then
         search.junctionPlanner=search.junctionPlanner or CpStreetJunctionPlanner(search.pathfinder.streetEdges,
-            self.routeRequest.radius,search.constraints,self.vehicle,self.streetEnvelope)
+            self.routeRequest.radius,search.constraints,self.vehicle,self.streetEnvelope,
+            {ignoreCollisionRejections=self.ignorePlanningCollisions})
         local done,path,reason=search.junctionPlanner:update()
         if not done then return end
         if not path then
@@ -253,14 +264,23 @@ function AIDriveStrategyStreet:updateStreetPlanning()
     local last=math.min(#path,self.validationIndex+39)
     for i=self.validationIndex,last do
         if not CpStreetGraphPathfinder.validatePoint(path[i],search.constraints) then
-            CpStreetDiagnostics.setBlockedPath(self.vehicle,path,i,search.constraints)
-            local reason=string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path)
-            if self:retryStreetRoute(reason,path,i) then return end
-            self:failStreetRoute(reason);return
+            if self.ignorePlanningCollisions and (path[i].streetCollidingShapes or 0)>0 then
+                CpStreetDiagnostics.recordPlanningCollision(self.vehicle,path,i,search.constraints)
+            else
+                CpStreetDiagnostics.setBlockedPath(self.vehicle,path,i,search.constraints)
+                local reason=string.format('rounded route blocked at %.1f / %.1f (point %d/%d)',path[i].x,-path[i].y,i,#path)
+                if self:retryStreetRoute(reason,path,i) then return end
+                self:failStreetRoute(reason);return
+            end
         end
     end
     self.validationIndex=last+1
     if self.validationIndex>#path then
+        local preview=self.vehicle.cpStreetRoutePreview
+        if self.ignorePlanningCollisions and preview and preview.planningCollisionCount then
+            CpStreetDiagnostics.log(self.vehicle,'SWERVE TEST: accepted route with %d overlapping checked poses, %d stored collision markers; no collision route retries',
+                preview.planningCollisionCount,#preview.planningCollisions)
+        end
         if search.fallback then
             local score=search.fallback:consider(path,self.streetReference,search.junctions)
             CpStreetDiagnostics.log(self.vehicle,'local fallback %d valid, deviation score %.3f',search.fallback.index,score)

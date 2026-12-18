@@ -62,6 +62,26 @@ function CpStreetDiagnostics.setReference(vehicle,path)
         preview.reference[#preview.reference+1]={x=p.x,y=p.streetHeight+0.3,z=-p.y}
     end
 end
+-- Bounded, detached warning markers. Unlike setBlockedPath this never marks
+-- a usable route failed or copies the complete route for every overlap.
+function CpStreetDiagnostics.recordPlanningCollision(vehicle,path,index,constraints)
+    local preview=vehicle.cpStreetRoutePreview
+    if not preview then return end
+    preview.planningCollisionTest=true
+    preview.planningCollisionCount=(preview.planningCollisionCount or 0)+1
+    preview.planningCollisions=preview.planningCollisions or {}
+    local p=path[index];local markers=preview.planningCollisions
+    if #markers>=32 then return end
+    for _,previous in ipairs(markers) do if (p.x-previous.x)^2+(-p.y-previous.z)^2<25 then return end end
+    local params=constraints.vehicleData:getVehicleOverlapBoxParams()
+    local box=constraints.collisionDetector and constraints.collisionDetector.currentOverlapBoxPosition
+    local marker={x=p.x,z=-p.y,height=p.streetHeight,index=index,
+        t=p.streetHeading or p:getExitHeading() or p:getEntryHeading() or 0,
+        width=params.width,length=params.length,xOffset=params.xOffset,zOffset=params.zOffset,
+        boxX=box and box.pos[1],boxY=box and box.pos[2],boxZ=box and box.pos[3]}
+    markers[#markers+1]=marker;preview.blocked=preview.blocked or marker
+    CpStreetDiagnostics.log(vehicle,'SWERVE TEST: planning collision warning at %.1f / %.1f, point %d; continuing first route',p.x,-p.y,index)
+end
 function CpStreetDiagnostics.draw(vehicle,strategy)
     local preview=vehicle.cpStreetRoutePreview
     if not preview or not g_cpStreetNetwork or preview.revision~=g_cpStreetNetwork.revision then return end
@@ -127,8 +147,12 @@ function CpStreetDiagnostics.draw(vehicle,strategy)
         DebugUtil.drawDebugLine(p.x,y,p.z,p.x,y+2,p.z,r,g,b)
     end
     marker(preview.start,0,1,0);marker(preview.goal,1,0.2,0.2)
+    local showWarnings=CpStreetDiagnostics.enabled(vehicle) and g_devHelper and g_devHelper.isEnabled
+    if showWarnings then
+        for _,warning in ipairs(preview.planningCollisions or {}) do marker(warning,1,0,0) end
+    end
     local blocked=preview.blocked
-    if blocked and (blocked.x-x)^2+(blocked.z-z)^2<400*400 then
+    if blocked and (not preview.planningCollisionTest or showWarnings) and (blocked.x-x)^2+(blocked.z-z)^2<400*400 then
         marker(blocked,1,0,0)
         local by=math.max((blocked.boxY or vehicleY)+0.2,vehicleY+0.5)
         DebugUtil.drawDebugLine(blocked.x,by,blocked.z,blocked.x,by+8,blocked.z,1,0,0)

@@ -131,6 +131,9 @@ function CpStreetGraphPathfinder.validatePoint(vertex,constraints)
     local pose=State3D(vertex.x,vertex.y,heading,0)
     local valid=constraints:isValidAnalyticSolutionNode(pose,false)
     vertex.streetHeight=pose.streetHeight
+    -- Distinguish an actual overlap from fruit/other validity failures. The
+    -- temporary street test switch may ignore overlaps only.
+    vertex.streetCollidingShapes=pose.collidingShapes or 0
     return valid
 end
 function CpStreetGraphPathfinder:rollUpPath(node,goal)
