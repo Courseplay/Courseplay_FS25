@@ -191,6 +191,16 @@ function CpAIJobCombineUnloader:onFieldBoundaryDetectionFinished(vehicle, fieldP
 			end
 		end
 		if not isValid then
+			if self.cpJobParameters:hasStreetUnloadTarget() then
+                local streetValid,streetError=self:validateStreetFieldStart(vehicle,fieldPolygon)
+                if streetValid then
+                    isValid=true
+                else
+                    return self:callFieldBoundaryDetectionFinishedCallback(false,streetError)
+                end
+            end
+        end
+        if not isValid then
 			return self:callFieldBoundaryDetectionFinishedCallback(false, "CP_error_unloader_to_far_away_from_field")
 		end
 	end

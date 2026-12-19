@@ -8,27 +8,53 @@ function CpUnloaderStreetTransfer.fail(job,reason)
     vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
     return false
 end
-function CpAIJobCombineUnloader:prepareStreetUnloadCycle(markerNode)
-    if not CpStreetNetwork.isAvailable() then return CpUnloaderStreetTransfer.fail(self,'street mode unavailable') end
-    local vehicle=self:getVehicle();local parameters=self.cpJobParameters
+-- Pure validation/snapshot: also used before job start, without requiring cargo
+-- and without stopping a job while its GUI validation is still running.
+function CpAIJobCombineUnloader:createStreetMarkerCycle(markerNode)
+    if not CpStreetNetwork.isAvailable() then return nil,'CP_street_singleplayer' end
+    local parameters=self.cpJobParameters
     local target=parameters.streetUnloadTarget:getValue()
     local node=g_cpStreetNetwork.nodes[target]
-    if not node or not node.name then return CpUnloaderStreetTransfer.fail(self,'unload target deleted') end
-    if parameters:hasPipe() then return CpUnloaderStreetTransfer.fail(self,'auger wagons use their existing unloading mode') end
+    if not node or not node.name then return nil,'CP_street_noTarget' end
+    if parameters:hasPipe() then return nil,'CP_street_startFailed' end
     local marker=parameters.startPosition
     local x,z=marker:getPosition();local angle=marker:getAngle()
-    if not markerNode or not x or not z or not angle then return CpUnloaderStreetTransfer.fail(self,'invalid start marker') end
-    local _,y=getWorldTranslation(markerNode)
+    if not x or not z or not angle then return nil,'CP_error_start_position_to_far_away_from_field' end
+    local y
+    if markerNode then local _,markerY=getWorldTranslation(markerNode);y=markerY
+    else y=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,x,0,z) end
     -- This is only the existing graph's endpoint near the configured marker,
     -- not a second field entry/departure chosen from the harvester's position.
     local returnId=g_cpStreetNetwork:nearest(x,z)
-    if not returnId then return CpUnloaderStreetTransfer.fail(self,'no street connection near start marker') end
+    if not returnId then return nil,'CP_street_noRoute' end
+    return {revision=g_cpStreetNetwork.revision,target=target,returnId=returnId,
+        marker={x=x,y=y,z=z,angle=angle}}
+end
+function CpAIJobCombineUnloader:prepareStreetUnloadCycle(markerNode)
+    if not markerNode then return CpUnloaderStreetTransfer.fail(self,'invalid start marker') end
+    local cycle,error=self:createStreetMarkerCycle(markerNode)
+    if not cycle then return CpUnloaderStreetTransfer.fail(self,tostring(error)) end
+    local vehicle=self:getVehicle()
     local plan=CpStreetCargoPlan.forUnloading(vehicle)
     if #plan==0 then return CpUnloaderStreetTransfer.fail(self,'no cargo that can be unloaded') end
-    self.streetUnloadCycle={revision=g_cpStreetNetwork.revision,target=target,returnId=returnId,
-        marker={x=x,y=y,z=z,angle=angle}}
-    CpStreetDiagnostics.log(vehicle,'unloader street cycle: marker %.1f / %.1f, unload #%d, return network point #%d',x,z,target,returnId)
+    self.streetUnloadCycle=cycle
+    CpStreetDiagnostics.log(vehicle,'unloader street cycle: marker %.1f / %.1f, unload #%d, return network point #%d',
+        cycle.marker.x,cycle.marker.z,cycle.target,cycle.returnId)
     return true
+end
+function CpAIJobCombineUnloader:validateStreetFieldStart(vehicle,fieldPolygon)
+    local cycle,error=self:createStreetMarkerCycle()
+    if not cycle then return false,error end
+    local p=cycle.marker
+    if not fieldPolygon or not (CpMathUtil.isPointInPolygon(fieldPolygon,p.x,p.z) or
+        CpMathUtil.isWithinDistanceToPolygon(fieldPolygon,p.x,p.z,2*self.minStartDistanceToField)) then
+        return false,'CP_error_start_position_to_far_away_from_field'
+    end
+    local facade={cpJobParameters={mode={getValue=function() return 1 end},
+        target={getValue=function() return cycle.returnId end}},getVehicle=function() return vehicle end}
+    local request,requestError=CpAIJobStreet.getStreetRouteRequest(facade,cycle.returnId,true)
+    if not request then return false,requestError end
+    return true,nil,cycle
 end
 function CpAIJobCombineUnloader:getStreetRouteRequest()
     local cycle=self.streetUnloadCycle
@@ -84,6 +110,26 @@ function CpAIJobCombineUnloader:getNextTaskIndex(isSkipTask)
     -- Appended optional tasks must not alter the previous GIANTS unload loop.
     if index==self.streetUnloadDriveTask.taskIndex then return self:getStartTaskIndex() end
     return index
+end
+
+local getStartTaskIndex=CpAIJobCombineUnloader.getStartTaskIndex
+function CpAIJobCombineUnloader:getStartTaskIndex()
+    -- Initial departure from the yard uses the same road-return/marker tasks
+    -- as an empty unloader returning after discharge. Never loosen field starts
+    -- for jobs without a street destination or when returning through the loop.
+    if self.currentTaskIndex==0 and self.cpJobParameters:hasStreetUnloadTarget() then
+        local vehicle=self:getVehicle();local polygon=vehicle:cpGetFieldPolygon()
+        local x,_,z=getWorldTranslation(vehicle:getAIDirectionNode())
+        local near=polygon and (CpMathUtil.isPointInPolygon(polygon,x,z) or
+            CpMathUtil.isWithinDistanceToPolygon(polygon,x,z,self.minStartDistanceToField))
+        if not near then
+            local valid,error,cycle=self:validateStreetFieldStart(vehicle,polygon)
+            self.streetUnloadCycle=valid and cycle or nil
+            CpStreetDiagnostics.log(vehicle,'unloader start from outside field: %s',valid and 'street route to start marker' or tostring(error))
+            return self.streetReturnDriveTask.taskIndex
+        end
+    end
+    return getStartTaskIndex(self)
 end
 
 CpAITaskUnloaderFieldTransfer=CpObject(CpAITask)
