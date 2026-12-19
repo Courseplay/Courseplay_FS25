@@ -440,6 +440,10 @@ function CpVehicleSettings:areCourseSettingsVisible()
     return not self:getCanStartCpCombineUnloader()
 end
 
+function CpVehicleSettings:areStreetSettingsVisible()
+    return self.getCanStartCpStreetWorker~=nil and self:getCanStartCpStreetWorker()
+end
+
 function CpVehicleSettings:areBunkerSiloSettingsVisible()
     return self:getCanStartCpBunkerSiloWorker() or self:getCanStartCpSiloLoaderWorker()
 end

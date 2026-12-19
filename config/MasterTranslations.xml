@@ -3797,4 +3797,18 @@ TPS extension
             <Text language="en">Configure</Text>
         </Translation>
     </Category>
+    <Category name="Street planning collision option">
+        <Translation name="CP_vehicle_setting_subTitle_streetPlanning">
+            <Text language="de">Straßenfahrt</Text>
+            <Text language="en">Street driving</Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_streetAvoidPlanningCollisions_title">
+            <Text language="de">Kollisionen bei Kursberechnung vermeiden</Text>
+            <Text language="en">Avoid collisions when calculating routes</Text>
+        </Translation>
+        <Translation name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip">
+            <Text language="de">Prüft vor Fahrtbeginn Kollisionen und alternative Kurvenverläufe. Die Berechnung kann länger dauern. Ausgeschaltet werden Planungskollisionen als Warnung behandelt. Swerve bleibt in beiden Fällen aktiv. Änderungen gelten ab der nächsten Streckenberechnung. Nur für Straßenfahrt.</Text>
+            <Text language="en">Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only.</Text>
+        </Translation>
+    </Category>
 </Translations>

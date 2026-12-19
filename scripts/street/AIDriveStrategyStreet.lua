@@ -22,10 +22,6 @@ function CpStreetPathfinderConstraints:isValidNode(node,ignoreTrailer,offFieldVa
     return node.collidingShapes==0
 end
 AIDriveStrategyStreet=CpObject(AIDriveStrategyCourse)
--- TEMPORARY SWERVE TEST: keep checks/markers, accept collision warnings and
--- skip collision-triggered route variants. Set false for strict planning.
--- Does not disable live proximity, offset-body checks, or emergency stops.
-AIDriveStrategyStreet.IGNORE_PLANNING_COLLISIONS_FOR_SWERVE_TEST=true
 -- Conservative initial road tuning; the geometric trailer offset stays independent.
 AIDriveStrategyStreet.SPEED_PROFILE={previewTime=0.8,maxLookahead=12,curvatureSampleDistance=3,lateralAcceleration=1.5,deceleration=1.5}
 function AIDriveStrategyStreet:init(task,job)
@@ -33,8 +29,14 @@ function AIDriveStrategyStreet:init(task,job)
     self.state=self.states.INITIAL
 end
 function AIDriveStrategyStreet:isGeneratedCourseNeeded() return false end
+function AIDriveStrategyStreet:snapshotPlanningCollisionSetting()
+    -- Snapshot once per transport leg. Editing vehicle settings while a search
+    -- is running must not mix strict and warning-only validation in one result.
+    local setting=self.settings and self.settings.streetAvoidPlanningCollisions
+    self.ignorePlanningCollisions=not (setting and setting:getValue()==true)
+end
 function AIDriveStrategyStreet:startWithoutCourse()
-    self.ignorePlanningCollisions=self.IGNORE_PLANNING_COLLISIONS_FOR_SWERVE_TEST
+    self:snapshotPlanningCollisionSetting()
     self.streetSwerveSurface=nil
     self.state=self.states.INITIAL
     self.ppc:setSpeedProfile(self.SPEED_PROFILE)
@@ -59,7 +61,9 @@ function AIDriveStrategyStreet:startWithoutCourse()
     CpStreetDiagnostics.begin(self.vehicle,request)
     if self.ignorePlanningCollisions then
         self.vehicle.cpStreetRoutePreview.planningCollisionTest=true
-        CpStreetDiagnostics.log(self.vehicle,'SWERVE TEST: planning overlaps are warnings; no collision route retries; live collision stops remain active')
+        CpStreetDiagnostics.log(self.vehicle,'planning collision avoidance OFF: overlaps are warnings; no collision route retries; live proximity and swerve remain active')
+    else
+        CpStreetDiagnostics.log(self.vehicle,'planning collision avoidance ON: checking overlaps and alternative local curves before driving; live proximity and swerve remain active')
     end
     self.streetEnvelope=CpStreetConsistEnvelope.create(self.vehicle,request.radius)
     self.vehicle.cpStreetRoutePreview.consist=self.streetEnvelope

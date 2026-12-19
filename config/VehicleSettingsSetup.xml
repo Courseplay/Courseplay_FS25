@@ -6,6 +6,9 @@
 -->
 
 <Settings prefixText="CP_vehicle_setting_">
+	<SettingSubTitle title="streetPlanning" isVisible="areStreetSettingsVisible">
+		<Setting classType="AIParameterBooleanSetting" name="streetAvoidPlanningCollisions" defaultBool="false"/>
+	</SettingSubTitle>
 	<SettingSubTitle title="basic">
 		<!-- Show waypoints -->
 		<Setting classType="AIParameterSettingList" name="showCourse" onChangeCallback="onCpShowCourseSettingChanged" default="1" isUserSetting="true">
