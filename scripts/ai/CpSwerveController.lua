@@ -59,6 +59,7 @@ function CpSwerveController:geometry()
         local dx,_,dz=localDirectionToWorld(object.rootNode,0,0,1)
         local vx,_,vz=localDirectionToWorld(node,0,0,1)
         parts[#parts+1]={x=x,z=z,width=width/2+0.35,length=length/2+0.35,
+            isTractor=object==self.vehicle,
             id=tostring(object.id or object.rootNode or '?'),
             angle=math.atan2(dx* vz-dz*vx,dx*vx+dz*vz)}
     end
@@ -228,7 +229,16 @@ function CpSwerveController:startProbe(target,mode,outbound)
     if not parts then return false end
     local poses={}
     local returning=mode=='street' and self.active and self.active.target==0 and math.abs(self.offset)>0.02
-    for _,d in ipairs({0,6,12}) do
+    local distances={0,6,12}
+    if outbound then
+        local hit=self.active.hit
+        local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
+        local horizon=math.min(30,math.max(12,math.sqrt((hit.x-x)^2+(hit.z-z)^2)+6))
+        distances={0}
+        for d=3,horizon,3 do distances[#distances+1]=d end
+        if horizon-distances[#distances]>0.1 then distances[#distances+1]=horizon end
+    end
+    for _,d in ipairs(distances) do
         -- Validate the return motion, not the same parallel offset at every
         -- future pose. At the start use actual body transforms so turning
         -- trailers are not falsely rotated into roadside objects.
@@ -238,21 +248,36 @@ function CpSwerveController:startProbe(target,mode,outbound)
             offset=target>0 and math.max(0,target-d*rate) or math.min(0,target+d*rate)
         end
         if outbound then
-            offset=self.offset+(target-self.offset)*blend(d/math.max(6,self.strategy.turningRadius or 8))
+            offset=self.offset+(target-self.offset)*blend(d/math.max(12,2*(self.strategy.turningRadius or 8)))
         end
         local p=self:sample(d,offset)
         if not p or self.course:isReverseAt(p.index) then return false end
+        if outbound then
+            local start=self:sample(0,self.offset)
+            if not start then return false end
+            local x,_,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
+            local weight=1-blend(d/math.max(12,2*(self.strategy.turningRadius or 8)))
+            p.x=p.x+(x-start.x)*weight;p.z=p.z+(z-start.z)*weight
+        end
         if (returning or outbound) and d==0 then
             p.x,p.y,p.z=getWorldTranslation(self.vehicle:getAIDirectionNode())
             local dx,_,dz=localDirectionToWorld(self.vehicle:getAIDirectionNode(),0,0,1)
             p.heading=MathUtil.getYRotationFromDirection(dx,dz);p.actual=true
         end
-        poses[#poses+1]=p
+        p.distance=d;poses[#poses+1]=p
     end
-    local a,b,c=poses[1],poses[2],poses[3]
-    local ux,uz,vx,vz=b.x-a.x,b.z-a.z,c.x-b.x,c.z-b.z
-    local ab,bc,ac=math.sqrt(ux*ux+uz*uz),math.sqrt(vx*vx+vz*vz),math.sqrt((c.x-a.x)^2+(c.z-a.z)^2)
-    if ab*bc*ac<0.01 or 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>1/math.max(2,self.strategy.turningRadius or 8) then return false end
+    if outbound then
+        for i=2,#poses do
+            local previous,nextPose=poses[i-1],poses[math.min(#poses,i+1)]
+            poses[i].heading=MathUtil.getYRotationFromDirection(nextPose.x-previous.x,nextPose.z-previous.z)
+        end
+    end
+    for i=1,#poses-2 do
+        local a,b,c=poses[i],poses[i+1],poses[i+2]
+        local ux,uz,vx,vz=b.x-a.x,b.z-a.z,c.x-b.x,c.z-b.z
+        local ab,bc,ac=math.sqrt(ux*ux+uz*uz),math.sqrt(vx*vx+vz*vz),math.sqrt((c.x-a.x)^2+(c.z-a.z)^2)
+        if ab*bc*ac<0.01 or 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>1/math.max(2,self.strategy.turningRadius or 8) then return false end
+    end
     self.helper=self.helper or CpUtil.createNode('cpSwerveOffsetCheck',0,0,0)
     self.detector=self.detector or PathfinderCollisionDetector(self.vehicle)
     self.probe={target=target,current=math.abs(target-self.offset)<0.00001,returning=returning,outbound=outbound,
@@ -261,6 +286,10 @@ function CpSwerveController:startProbe(target,mode,outbound)
     return true
 end
 function CpSwerveController:checkPart(p,part,mode,avoidFruit)
+    -- Street swerve steers the tractor past the obstacle. Do not invent future
+    -- trailer poses by rigidly rotating the entire articulated train with it.
+    -- Actual occupied boxes of ALL bodies remain checked at the initial pose.
+    if mode=='street' and not p.actual and not part.isTractor then return true end
     local dx,dz=math.sin(p.heading),math.cos(p.heading)
     local x,z=p.x+dz*part.x+dx*part.z,p.z-dx*part.x+dz*part.z
     local yaw=p.heading+part.angle
@@ -283,7 +312,7 @@ function CpSwerveController:checkPart(p,part,mode,avoidFruit)
         local rx,ry,rz=localRotationToWorld(self.helper,0,yaw,0);setRotation(self.helper,rx,ry,rz)
     end
     local clear=self.detector:findCollidingShapes(self.helper,self.vehicle,{width=part.width,length=part.length,xOffset=0,zOffset=0})==0
-    if not clear then return false,string.format('body %s collision (%s)',part.id,p.actual and 'actual pose' or 'predicted pose') end
+    if not clear then return false,string.format('body %s collision (%s, %.1fm ahead)',part.id,p.actual and 'actual pose' or 'predicted pose',p.distance or 0) end
     return true
 end
 function CpSwerveController:advanceProbe()
