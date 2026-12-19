@@ -56,6 +56,7 @@ function CpSwerveController:geometry()
         local dx,_,dz=localDirectionToWorld(object.rootNode,0,0,1)
         local vx,_,vz=localDirectionToWorld(node,0,0,1)
         parts[#parts+1]={x=x,z=z,width=width/2+0.35,length=length/2+0.35,
+            id=tostring(object.id or object.rootNode or '?'),
             angle=math.atan2(dx* vz-dz*vx,dx*vx+dz*vz)}
     end
     return parts
@@ -129,6 +130,29 @@ function CpSwerveController:curveSide()
     if math.abs(angle)<math.rad(4) then return nil end
     return angle>0 and 1 or -1
 end
+-- A ray fanning out beside the vehicle is not evidence that the planned line
+-- is blocked. Classify the hit against that line at the hit's own station,
+-- not against the tractor's present heading (especially important in bends).
+function CpSwerveController:hitOnNominalPath(hit,side)
+    local c=self.course;local ix=self.strategy.ppc:getRelevantWaypointIx()
+    local limit=math.max(self.vehicle.size.width or 0,AIUtil.getWidth(self.vehicle) or 0)/2+0.2
+    local best,right=math.huge,nil;local travelled=0
+    for i=ix,math.min(c:getNumberOfWaypoints()-1,ix+80) do
+        local x,_,z=c:getWaypointPositionWithSwerveOffset(i,0)
+        local nx,_,nz=c:getWaypointPositionWithSwerveOffset(i+1,0)
+        local dx,dz=nx-x,nz-z;local squared=dx*dx+dz*dz
+        if squared>0.0001 then
+            local length=math.sqrt(squared)
+            local t=math.max(0,math.min(1,((hit.x-x)*dx+(hit.z-z)*dz)/squared))
+            local ex,ez=hit.x-x-t*dx,hit.z-z-t*dz
+            local d=ex*ex+ez*ez
+            if d<best then best=d;right=(-ex*dz+ez*dx)/length end
+            travelled=travelled+length
+            if travelled>35 then break end
+        end
+    end
+    return best<=limit*limit and right~=nil and right*side< -0.15,math.sqrt(best)
+end
 function CpSwerveController:outerHit(side)
     local controller=self.strategy.proximityController
     local pack=controller and controller.forwardLookingProximitySensorPack
@@ -144,9 +168,14 @@ function CpSwerveController:outerHit(side)
             not CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.VEHICLE) and
             not CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.TRAFFIC_VEHICLE) and
             not controller:ignoreObject(object,vehicle,true,false) and sensor.closestObjectX then
-            local x,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),sensor.closestObjectX,sensor.closestObjectY,sensor.closestObjectZ)
-            if x*side>0.2 and z>0 and (not selected or distance<selected.distance) then
-                selected={x=sensor.closestObjectX,z=sensor.closestObjectZ,distance=distance,side=side,shape=shape}
+            local _,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),sensor.closestObjectX,sensor.closestObjectY,sensor.closestObjectZ)
+            local hit={x=sensor.closestObjectX,z=sensor.closestObjectZ,distance=distance,side=side,shape=shape}
+            local relevant,lateral=self:hitOnNominalPath(hit,side)
+            if relevant and z>0 and (not selected or distance<selected.distance) then
+                selected=hit
+            elseif z>0 and not relevant and g_time>=(self.nextIgnoredHitLog or 0) then
+                self.nextIgnoredHitLog=g_time+2000
+                self:log('ignoring side hit %s outside/inside nominal corridor, distance %.2fm',tostring(shape),lateral)
             end
         end
     end
@@ -156,9 +185,23 @@ function CpSwerveController:startProbe(target,mode)
     local parts=self:geometry()
     if not parts then return false end
     local poses={}
+    local returning=mode=='street' and self.active and self.active.target==0 and math.abs(self.offset)>0.02
     for _,d in ipairs({0,6,12}) do
-        local p=self:sample(d,target)
+        -- Validate the return motion, not the same parallel offset at every
+        -- future pose. At the start use actual body transforms so turning
+        -- trailers are not falsely rotated into roadside objects.
+        local offset=target
+        if returning then
+            local rate=self.active.returnRate or 0.22
+            offset=target>0 and math.max(0,target-d*rate) or math.min(0,target+d*rate)
+        end
+        local p=self:sample(d,offset)
         if not p or self.course:isReverseAt(p.index) then return false end
+        if returning and d==0 then
+            p.x,p.y,p.z=getWorldTranslation(self.vehicle:getAIDirectionNode())
+            local dx,_,dz=localDirectionToWorld(self.vehicle:getAIDirectionNode(),0,0,1)
+            p.heading=MathUtil.getYRotationFromDirection(dx,dz);p.actual=true
+        end
         poses[#poses+1]=p
     end
     local a,b,c=poses[1],poses[2],poses[3]
@@ -167,7 +210,8 @@ function CpSwerveController:startProbe(target,mode)
     if ab*bc*ac<0.01 or 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>1/math.max(2,self.strategy.turningRadius or 8) then return false end
     self.helper=self.helper or CpUtil.createNode('cpSwerveOffsetCheck',0,0,0)
     self.detector=self.detector or PathfinderCollisionDetector(self.vehicle)
-    self.probe={target=target,current=math.abs(target-self.offset)<0.00001,mode=mode,parts=parts,poses=poses,pose=1,part=1,started=g_time,
+    self.probe={target=target,current=math.abs(target-self.offset)<0.00001,returning=returning,
+        travelRate=returning and self.active.returnRate or 0.22,mode=mode,parts=parts,poses=poses,pose=1,part=1,started=g_time,
         avoidFruit=mode=='field' and self.strategy.settings.avoidFruit:getValue()}
     return true
 end
@@ -194,7 +238,7 @@ function CpSwerveController:checkPart(p,part,mode,avoidFruit)
         local rx,ry,rz=localRotationToWorld(self.helper,0,yaw,0);setRotation(self.helper,rx,ry,rz)
     end
     local clear=self.detector:findCollidingShapes(self.helper,self.vehicle,{width=part.width,length=part.length,xOffset=0,zOffset=0})==0
-    if not clear then return false,'body collision' end
+    if not clear then return false,string.format('body %s collision (%s)',part.id,p.actual and 'actual pose' or 'predicted pose') end
     return true
 end
 function CpSwerveController:advanceProbe()
@@ -209,7 +253,7 @@ function CpSwerveController:advanceProbe()
         p.part=p.part+1
         if p.part>#p.parts then p.part=1;p.pose=p.pose+1 end
         if p.pose>#p.poses then
-            self.travel=math.max(0,(self.travel or 0)-math.abs(p.target-self.offset)/0.22)
+            self.travel=math.max(0,(self.travel or 0)-math.abs(p.target-self.offset)/p.travelRate)
             self.offset=p.target;self.course:setSwerveOffset(self.offset);self.probe=nil;return true
         end
     end
@@ -238,7 +282,8 @@ function CpSwerveController:update(dt)
     end
     local a=self.active;if not a then return end
     if a.mode~=mode then self:reset();return end
-    if remaining<math.max(30,serviceMargin+12,math.abs(self.offset)/0.22+25) then a.target=0 end
+    local returnDistance=math.max(12,2*(self.strategy.turningRadius or 8))
+    if remaining<math.max(30,serviceMargin+(street and returnDistance+5 or 12),math.abs(self.offset)/0.22+25) then a.target=0 end
     if mode=='field' then
         if a.other.isDeleted then a.target=0 else
             local _,_,z=localToLocal(a.other:getAIDirectionNode(),self.vehicle:getAIDirectionNode(),0,0,0)
@@ -255,6 +300,9 @@ function CpSwerveController:update(dt)
             end
         end
     end
+    local returning=mode=='street' and a.target==0 and math.abs(self.offset)>0.02
+    if returning and not a.returnRate then a.returnRate=math.min(0.22,math.abs(self.offset)/returnDistance) end
+    if returning and self.probe and not self.probe.returning then self.probe=nil end
     local speed=math.abs(self.vehicle.lastSpeedReal or 0)*1000
     if speed<0.05 then self.travel=0 else self.travel=math.min(1,(self.travel or 0)+speed*math.min(dt or 16,100)/1000) end
     local result=self:advanceProbe()
@@ -273,9 +321,15 @@ function CpSwerveController:update(dt)
         self.nextProbe=g_time+100
         -- Distance-dependent slew: do not move the steering line while parked.
         -- Only a small constant-time arithmetic update, not a new curve/course.
-        local step=math.min(0.12,(self.travel or 0)*0.22)
+        local slew=returning and a.returnRate or 0.22
+        local step=math.min(0.12,(self.travel or 0)*slew)
         local target=self.offset+math.max(-step,math.min(step,a.target-self.offset))
-        if self.checkCurrent or self.unsafe then
+        if returning and (self.checkCurrent or self.unsafe or speed<0.05) then
+            self.checkCurrent=false
+            -- This validates a return corridor without changing the present
+            -- offset. Once clear, ordinary driving supplies the slew distance.
+            if not self:startProbe(self.offset,mode) then self.unsafe=true end
+        elseif self.checkCurrent or self.unsafe then
             self.checkCurrent=false
             if not self:startProbe(self.offset,mode) then self.unsafe=true end
         elseif math.abs(target-self.offset)>0.00001 and not self:startProbe(target,mode) then
