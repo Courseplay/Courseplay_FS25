@@ -329,7 +329,10 @@ function CpSwerveController:advanceProbe()
         if p.pose>#p.poses then
             if p.outbound then
                 self.active.clearTarget=p.target;self.active.target=p.target;self.active.candidate=nil
-                self:log('inward corridor %.2fm is clear; steering offset enabled',p.target)
+                if self.active.loggedTarget~=p.target then
+                    self:log('inward corridor %.2fm is clear; steering offset enabled',p.target)
+                    self.active.loggedTarget=p.target
+                end
                 self.probe=nil;return true
             end
             self.travel=math.max(0,(self.travel or 0)-math.abs(p.target-self.offset)/p.travelRate)
@@ -363,13 +366,22 @@ function CpSwerveController:updateStreetGoal(dt)
             end
         end
     elseif result==true then
-        self.unsafe=false;self.nextProbe=g_time+200
+        self.unsafe=false;self.nextProbe=g_time+600
     end
     if a.clearTarget and not self.unsafe then
         -- This is a steering reference, not vehicle translation. It must also
         -- change at standstill so the normal PPC can steer away from a blockage.
-        local step=0.8*math.min(dt or 16,100)/1000
-        self.offset=self.offset+math.max(-step,math.min(step,a.clearTarget-self.offset))
+        local seconds=math.min(dt or 16,100)/1000
+        local error=a.clearTarget-self.offset
+        local desired=math.max(-0.5,math.min(0.5,error))
+        local velocity=a.offsetVelocity or 0
+        velocity=velocity+math.max(-0.4*seconds,math.min(0.4*seconds,desired-velocity))
+        -- Ease in and out rather than jumping to a constant lateral speed.
+        -- Never overshoot a validated target, including when a new one arrives.
+        local change=velocity*seconds
+        if change*error<0 then change=0;velocity=0 end
+        if math.abs(change)>math.abs(error) then change=error;velocity=0 end
+        a.offsetVelocity=velocity;self.offset=self.offset+change
         self.course:setSwerveOffset(self.offset)
     end
     if not self.probe and g_time>=(self.nextProbe or 0) then
@@ -421,8 +433,9 @@ function CpSwerveController:update(dt)
     end
     local a=self.active;if not a then return end
     if a.mode~=mode then self:reset();return end
-    local returnDistance=math.max(12,2*(self.strategy.turningRadius or 8))
-    if remaining<math.max(30,serviceMargin+(street and returnDistance+5 or 12),math.abs(self.offset)/0.22+25) then a.target=0 end
+    local returnDistance=street and math.max(40,4*(self.strategy.turningRadius or 8)) or math.max(12,2*(self.strategy.turningRadius or 8))
+    local returnSlope=street and 0.06 or 0.22
+    if remaining<math.max(30,serviceMargin+(street and returnDistance+5 or 12),math.abs(self.offset)/returnSlope+25) then a.target=0 end
     if mode=='field' then
         if a.other.isDeleted then a.target=0 else
             local _,_,z=localToLocal(a.other:getAIDirectionNode(),self.vehicle:getAIDirectionNode(),0,0,0)
@@ -431,13 +444,21 @@ function CpSwerveController:update(dt)
     else
         local _,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),a.hit.x,0,a.hit.z)
         local side=self:curveSide()
-        if z<self.body.rear-2 or (side and side~=a.hit.side) then a.target=0 end
+        if a.target~=0 then
+            local clear=z<self.body.rear-4 or (side and side~=a.hit.side and not self:outerHit(a.hit.side))
+            if clear then
+                a.clearSince=a.clearSince or g_time
+                if g_time-a.clearSince>=1500 then
+                    a.target=0;self:log('obstacle clearance stable; beginning gentle return')
+                end
+            else a.clearSince=nil end
+        end
         if a.target~=0 then self:updateStreetGoal(dt);return end
         -- A pending outward search must never reactivate a finished maneuver.
         if self.probe and self.probe.outbound then self.probe=nil end
     end
     local returning=mode=='street' and a.target==0 and math.abs(self.offset)>0.02
-    if returning and not a.returnRate then a.returnRate=math.min(0.22,math.abs(self.offset)/returnDistance) end
+    if returning and not a.returnRate then a.returnRate=math.min(0.06,math.abs(self.offset)/returnDistance) end
     if returning and self.probe and not self.probe.returning then self.probe=nil end
     local speed=math.abs(self.vehicle.lastSpeedReal or 0)*1000
     if speed<0.05 then self.travel=0 else self.travel=math.min(1,(self.travel or 0)+speed*math.min(dt or 16,100)/1000) end
@@ -458,7 +479,11 @@ function CpSwerveController:update(dt)
         -- Distance-dependent slew: do not move the steering line while parked.
         -- Only a small constant-time arithmetic update, not a new curve/course.
         local slew=returning and a.returnRate or 0.22
-        local step=math.min(0.12,(self.travel or 0)*slew)
+        local step=math.min(returning and 0.025 or 0.12,(self.travel or 0)*slew)
+        if returning then
+            -- Ease out over the final 30cm without an endless asymptotic tail.
+            step=step*math.max(0.25,math.min(1,math.abs(self.offset)/0.3))
+        end
         local target=self.offset+math.max(-step,math.min(step,a.target-self.offset))
         if returning and (self.checkCurrent or self.unsafe or speed<0.05) then
             self.checkCurrent=false
@@ -474,7 +499,7 @@ function CpSwerveController:update(dt)
         end
     end
     if a.target==0 and math.abs(self.offset)<0.02 and not self.probe then
-        self:log('offset returned to zero');self:reset();self.nextCheck=g_time+1000
+        self:log('offset returned to zero');self:reset();self.nextCheck=g_time+(street and 3000 or 1000)
     end
     if self.active and g_time>=(self.nextDiagnostic or 0) then
         self.nextDiagnostic=g_time+2000
