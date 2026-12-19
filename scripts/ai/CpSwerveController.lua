@@ -14,6 +14,7 @@ function CpSwerveController:reset()
     self.course=nil;self.offset=0;self.active=nil;self.probe=nil;self.nextCheck=0;self.nextProbe=0
     self.travel=0;self.unsafe=false;self.checkCurrent=false;self.failedWasCurrent=nil;self.body=nil
     self.lastReason=nil;self.lastLoggedReason=nil;self.nextDiagnostic=0;self.failedActualPose=nil
+    self.previewStep=0;self.previewHit=nil
 end
 function CpSwerveController:delete()
     self:reset()
@@ -98,7 +99,7 @@ function CpSwerveController:findEncounter()
     return best,distance
 end
 function CpSwerveController:curveSide()
-    local a,b,c=self:sample(0,0),self:sample(8,0),self:sample(16,0)
+    local a,b,c=self:sample(0,0),self:sample(12,0),self:sample(24,0)
     local reference=self.strategy.streetReference
     if reference and #reference>3 then
         -- Outward compensation has its own lead-in bends. Determine inward
@@ -123,7 +124,7 @@ function CpSwerveController:curveSide()
                     used=used+d
                 end
             end
-            a,b,c=at(0),at(8),at(16)
+            a,b,c=at(0),at(12),at(24)
         end
     end
     if not a or not b or not c then return nil end
@@ -182,6 +183,45 @@ function CpSwerveController:outerHit(side)
         end
     end
     return selected
+end
+-- Straight front rays can miss the outside of an approaching bend. Sweep the
+-- existing course in short chords, one ray per update (three lateral lanes).
+-- This is detection only: no route planning and no change to native braking.
+function CpSwerveController:previewStreetObstacle(side)
+    if not side or not self.strategy.streetSwerveSurface then return nil end
+    local step=self.previewStep or 0;self.previewStep=(step+1)%12
+    local station=math.floor(step/3)*6
+    local half=math.max(self.vehicle.size.width or 0,AIUtil.getWidth(self.vehicle) or 0)/2
+    local lateral=({-half,0,half})[step%3+1]
+    local a,b=self:sample(station,lateral),self:sample(station+6,lateral)
+    if not a or not b then return nil end
+    local surface=self.strategy.streetSwerveSurface
+    local ra,rb=surface:resolve(a.x,a.z),surface:resolve(b.x,b.z)
+    if ra.fallback or rb.fallback or math.abs(ra.height-a.y)>2 or math.abs(rb.height-b.y)>2 then return nil end
+    local dx,dy,dz=b.x-a.x,rb.height-ra.height,b.z-a.z
+    local length=math.sqrt(dx*dx+dy*dy+dz*dz)
+    if length<0.01 then return nil end
+    self.previewHit=nil
+    raycastClosest(a.x,ra.height+1,a.z,dx/length,dy/length,dz/length,length,
+        'streetPreviewCallback',self,CpUtil.getDefaultCollisionFlags())
+    local hit=self.previewHit
+    if hit then
+        hit.distance=station+hit.distance;hit.side=side
+        if self:hitOnNominalPath(hit,side) then
+            self:log('course preview obstacle %s at %.1fm, inward sign %d',tostring(hit.shape),hit.distance,side)
+            return hit
+        end
+    end
+end
+function CpSwerveController:streetPreviewCallback(shape,x,y,z,distance)
+    if shape==g_currentMission.terrainRootNode or
+        CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.VEHICLE) or
+        CollisionFlag.getHasGroupFlagSet(shape,CollisionFlag.TRAFFIC_VEHICLE) then return end
+    local object=g_currentMission:getNodeObject(shape)
+    if object and object.getRootVehicle then return end
+    local controller=self.strategy.proximityController
+    if controller and controller:ignoreObject(object,nil,true,false) then return end
+    self.previewHit={shape=shape,x=x,z=z,distance=distance}
 end
 function CpSwerveController:startProbe(target,mode,outbound)
     local parts=self:geometry()
@@ -286,7 +326,10 @@ function CpSwerveController:updateStreetGoal(dt)
         else
             a.candidate=rejected+0.25;self.nextProbe=g_time+30
             if a.candidate>self.MAX_STREET_OFFSET+0.001 then
-                a.candidate=0.25;self.unsafe=true;self.nextProbe=g_time+500
+                -- Never retract toward an obstacle merely because a larger
+                -- offset failed. Revalidate the last usable corridor instead.
+                a.candidate=a.clearTarget and math.abs(a.clearTarget) or 0.25
+                self.unsafe=true;self.nextProbe=g_time+500
                 self:log('no free inward corridor within %.2fm; waiting and rechecking',self.MAX_STREET_OFFSET)
             end
         end
@@ -305,7 +348,8 @@ function CpSwerveController:updateStreetGoal(dt)
         if not candidate then
             candidate=a.clearTarget and math.abs(a.clearTarget) or 0.25
             local hit=self:outerHit(a.hit.side)
-            if a.clearTarget and hit and hit.distance<8 and math.abs(self.offset-a.clearTarget)<0.1 then
+            local advanceDistance=math.max(18,math.abs(self.vehicle.lastSpeedReal or 0)*1000*3+6)
+            if a.clearTarget and hit and hit.distance<advanceDistance and math.abs(self.offset-a.clearTarget)<0.1 then
                 candidate=math.min(self.MAX_STREET_OFFSET,candidate+0.25)
             end
         end
@@ -329,6 +373,10 @@ function CpSwerveController:update(dt)
     if not self.body then return end
     local remaining=self.course:getDistanceToLastWaypoint(self.strategy.ppc:getRelevantWaypointIx())
     local serviceMargin=street and self.strategy.transportService and self.strategy.transportZone or 0
+    if street and not self.active and remaining>math.max(35,serviceMargin+25) then
+        local side=self:curveSide();local hit=self:previewStreetObstacle(side)
+        if hit then self.active={mode=mode,hit=hit,target=side*0.75} end
+    end
     if not self.active and remaining>math.max(35,serviceMargin+25) and g_time>=self.nextCheck then
         self.nextCheck=g_time+(street and 150 or 500)
         if street then
