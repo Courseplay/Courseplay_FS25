@@ -1518,6 +1518,11 @@ function AIDriveStrategyUnloadCombine:startUnloadingTrailers()
     self:setMaxSpeed(0)
     self:releaseCombine()
 
+    if self.jobParameters.hasStreetUnloadTarget and self.jobParameters:hasStreetUnloadTarget() then
+        if self.job:prepareStreetUnloadCycle() then self:setCurrentTaskFinished() end
+        return
+    end
+
     if self.fieldUnloadPositionNode then
         if self.augerWagon then
             self:debug('Starting unloading on the field with an auger wagon.')

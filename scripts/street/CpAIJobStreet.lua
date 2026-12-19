@@ -137,7 +137,7 @@ function CpAIJobStreet:setValues()
 end
 --- Basic start validation is cheap; graph search runs once in the strategy,
 --- not repeatedly in the GUI validator and job-start request.
-function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
+function CpAIJobStreet:getStreetRouteRequest(overrideGoal,allowUnnamedGoal)
     local vehicle=self:getVehicle()
     if not CpStreetNetwork.isAvailable() or not vehicle or vehicle.isDeleted then return nil,'CP_street_singleplayer' end
     local parameters=self.cpJobParameters
@@ -165,7 +165,7 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
             method=parameters.loadMethod:getValue(),phase=goalId==unload and 'unload' or 'load',plan=plan,trips=configuration.trips}
     end
     local request={goalId=goalId,junctionRange=30,revision=g_cpStreetNetwork.revision,transport=transport}
-    if not g_cpStreetNetwork.nodes[goalId] or not g_cpStreetNetwork.nodes[goalId].name then return nil,'CP_street_noTarget',request end
+    if not g_cpStreetNetwork.nodes[goalId] or (not allowUnnamedGoal and not g_cpStreetNetwork.nodes[goalId].name) then return nil,'CP_street_noTarget',request end
     request.x,request.y,request.z=getWorldTranslation(vehicle:getAIDirectionNode())
     request.dx,_,request.dz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
     request.startId,request.distance=g_cpStreetNetwork:nearest(request.x,request.z)
@@ -191,7 +191,7 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal)
     end
     if not request.startId or (request.distance>g_cpStreetNetwork.MAX_ENTRY_DISTANCE+0.001 and not nearRoad) then return nil,'CP_street_nearStart',request end
     if request.startId==goalId then
-        if transport and request.distance<=3 then request.atTarget=true
+        if (transport or allowUnnamedGoal) and request.distance<=3 then request.atTarget=true
         else return nil,'CP_street_noRoute',request end
     end
     if type(request.radius)~='number' or request.radius~=request.radius or request.radius<=0 or request.radius>=1000 then return nil,'CP_street_startFailed',request end

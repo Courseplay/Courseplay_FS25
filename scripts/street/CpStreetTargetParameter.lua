@@ -17,12 +17,12 @@ end
 function CpStreetTargetParameter:readStreamInternal(streamId,connection)
     local id=streamReadInt32(streamId)
     self:refresh()
-    if not g_cpStreetNetwork.nodes[id] or not g_cpStreetNetwork.nodes[id].name then id=0 end
+    if not g_cpStreetNetwork or not g_cpStreetNetwork.nodes[id] or not g_cpStreetNetwork.nodes[id].name then id=0 end
     self.loadedValue=id;self:setValue(id,true)
 end
 function CpStreetTargetParameter:loadFromXMLFile(xmlFile,key)
     local id=tonumber(xmlFile:getString(key..'#currentValue')) or 0
-    if not g_cpStreetNetwork.nodes[id] or not g_cpStreetNetwork.nodes[id].name then id=0 end
+    if not g_cpStreetNetwork or not g_cpStreetNetwork.nodes[id] or not g_cpStreetNetwork.nodes[id].name then id=0 end
     self.loadedValue=id;self:setValue(id,true)
 end
 

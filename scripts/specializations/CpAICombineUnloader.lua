@@ -294,7 +294,7 @@ function CpAICombineUnloader:startCpCombineUnloaderUnloading()
     CpUtil.debugVehicle(CpDebug.DBG_FIELDWORK, self, 'Drive unload now requested')
     if self.isServer then 
         local strategy = self:getCpDriveStrategy()
-        if strategy then 
+        if strategy and strategy.requestDriveUnloadNow then
             strategy:requestDriveUnloadNow()
         end
     else 

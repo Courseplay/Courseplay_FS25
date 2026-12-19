@@ -120,6 +120,13 @@ function CpAIJobCombineUnloader:validate(farmId)
 	if vehicle then 
 		vehicle:applyCpCombineUnloaderJobParameters(self)
 	end
+    if self.cpJobParameters:hasStreetUnloadTarget() then
+        local id=self.cpJobParameters.streetUnloadTarget:getValue()
+        local node=g_cpStreetNetwork and g_cpStreetNetwork.nodes[id]
+        if not CpStreetNetwork.isAvailable() or not node or not node.name or self.cpJobParameters:hasPipe() then
+            return false,g_i18n:getText('CP_street_startFailed')
+        end
+    end
 	------------------------------------
 	--- Validate giants unload if needed
 	-------------------------------------
@@ -292,7 +299,7 @@ function CpAIJobCombineUnloader:canContinueWork()
 		return canContinueWork, errorMessage
 	end
 	--- Giants unload, checks if the unloading station is still available and not full.
-	if self.cpJobParameters.useGiantsUnload:getValue() then 
+	if self.cpJobParameters.useGiantsUnload:getValue() and not self.cpJobParameters:hasStreetUnloadTarget() then
 		
 		local canContinue, errorMessage = AIJobDeliver.canContinueWork(self)
 		if not canContinue then 
@@ -335,7 +342,7 @@ end
 ---@return number
 function CpAIJobCombineUnloader:getStartTaskIndex()
 	local startTask = CpAIJob.getStartTaskIndex(self)
-	if not self.cpJobParameters.useGiantsUnload:getValue() then 
+	if self.cpJobParameters:hasStreetUnloadTarget() or not self.cpJobParameters.useGiantsUnload:getValue() then
 		return startTask
 	end
 	local vehicle = self:getVehicle()

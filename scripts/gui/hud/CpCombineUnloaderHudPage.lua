@@ -34,6 +34,8 @@ function CpCombineUnloaderHudPageElement:setupElements(baseHud, vehicle, lines, 
         vehicle:getCpCombineUnloaderJobParameters().unloadTarget)
 
     --- Drive now button
+    self.streetUnloadTargetBtn=baseHud:addLineTextButton(self,6,CpBaseHud.defaultFontSize,
+        vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget)
     local width, height = getNormalizedScreenValues(22, 22)
     local driveNowBtnWidth, height = getNormalizedScreenValues(26, 30)
     local driveNowOverlay = CpGuiUtil.createOverlayFromSlice(
@@ -102,13 +104,19 @@ function CpCombineUnloaderHudPageElement:updateContent(vehicle, status)
     self.unloadModeBtn:setTextDetails(unloadModeSetting:getTitle(), unloadModeSetting:getString())
 
     local fillLevelPercentage = FillLevelUtil.getTotalTrailerFillLevelPercentage(vehicle)
+    local streetTarget=vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget
+    self.streetUnloadTargetBtn:setVisible(CpStreetNetwork.isAvailable())
+    self.streetUnloadTargetBtn:setTextDetails(streetTarget:getTitle(),streetTarget:getString())
+    self.streetUnloadTargetBtn:setDisabled(vehicle:getIsCpActive() or streetTarget:getIsDisabled())
     if fillLevelPercentage > 0.01 then 
         self.driveNowBtn:setColor(unpack(CpBaseHud.SEMI_ON_COLOR))    
     else
         self.driveNowBtn:setColor(unpack(CpBaseHud.OFF_COLOR))
     end
-    self.driveNowBtn:setDisabled(not vehicle:getIsCpActive())
-    self.driveNowBtn:setVisible(vehicle:getIsCpActive())   
+    local strategy=vehicle:getCpDriveStrategy()
+    local canDriveNow=vehicle:getIsCpActive() and strategy and strategy.requestDriveUnloadNow~=nil
+    self.driveNowBtn:setDisabled(not canDriveNow)
+    self.driveNowBtn:setVisible(canDriveNow==true)
 
     --- Update copy and paste buttons
     self:updateCopyButtons(vehicle)
@@ -162,6 +170,9 @@ function CpCombineUnloaderHudPageElement:updateCopyButtons(vehicle)
 end
 
 function CpCombineUnloaderHudPageElement:arePositionEqual(parameters, otherParameters)
+    local target=parameters.streetUnloadTarget and parameters.streetUnloadTarget:getValue() or 0
+    local otherTarget=otherParameters.streetUnloadTarget and otherParameters.streetUnloadTarget:getValue() or 0
+    if target~=otherTarget then return false end
     if not parameters.fieldUnloadPosition:isAlmostEqualTo(otherParameters.fieldUnloadPosition) then 
         return false
     end 

@@ -272,11 +272,25 @@ function CpCombineUnloaderJobParameters:init(job)
 end
 
 function CpCombineUnloaderJobParameters:isGiantsUnloadDisabled()
-    return self:hasPipe() or self.useFieldUnload:getValue()
+    return self:hasPipe() or self.useFieldUnload:getValue() or self:hasStreetUnloadTarget()
 end
 
 function CpCombineUnloaderJobParameters:isFieldUnloadDisabled()
-    return self.useGiantsUnload:getValue()
+    return self.useGiantsUnload:getValue() or self:hasStreetUnloadTarget()
+end
+
+function CpCombineUnloaderJobParameters:hasStreetUnloadTarget()
+    return self.streetUnloadTarget~=nil and self.streetUnloadTarget:getValue()>0
+end
+function CpCombineUnloaderJobParameters:isStreetUnloadVisible()
+    return CpStreetNetwork~=nil and CpStreetNetwork.isAvailable()
+end
+function CpCombineUnloaderJobParameters:isStreetUnloadDisabled()
+    return not self:isStreetUnloadVisible() or self:hasPipe() or
+        self.useGiantsUnload:getValue() or self.useFieldUnload:getValue()
+end
+function CpCombineUnloaderJobParameters:generateStreetUnloadTargets(setting,lastValue)
+    return CpStreetJobParameters.generateTargets(self,setting,lastValue)
 end
 
 function CpCombineUnloaderJobParameters:isUnloadStationSelectorVisible()

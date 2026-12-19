@@ -3811,4 +3811,14 @@ TPS extension
             <Text language="en">Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only.</Text>
         </Translation>
     </Category>
+    <Category name="Unloader street destination">
+        <Translation name="CP_combineUnloaderJobParameters_streetUnloadTarget_title">
+            <Text language="de">Straßen-Entladeziel</Text>
+            <Text language="en">Street unloading destination</Text>
+        </Translation>
+        <Translation name="CP_combineUnloaderJobParameters_streetUnloadTarget_tooltip">
+            <Text language="de">Optionales festes Entladeziel im Straßennetz. Der volle Abfahrer fährt zum Netz, entlädt am Ziel und kehrt zum Feld zurück. Ohne Ziel bleibt der bisherige Ablauf bestehen. Nur Singleplayer und normale Anhänger; nicht zusammen mit GIANTS-Entladung oder Feldentladung.</Text>
+            <Text language="en">Optional fixed unloading destination in the street network. The full unloader drives to the network, unloads at the destination and returns to the field. Without a destination the existing behavior is retained. Singleplayer and regular trailers only; cannot be combined with GIANTS unloading or field unloading.</Text>
+        </Translation>
+    </Category>
 </Translations>
