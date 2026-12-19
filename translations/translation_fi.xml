@@ -820,10 +820,16 @@
     <!--Street loading configuration action-->
     <!---->
     <text name="CP_street_configure" text="Configure"/>
-    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Street driving" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Avoid collisions when calculating routes" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only." />
-    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_title" text="Street unloading destination" />
-    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_tooltip" text="Optional fixed unloading destination in the street network. The full unloader drives to the network, unloads at the destination and returns to the field. Without a destination the existing behavior is retained. Singleplayer and regular trailers only; cannot be combined with GIANTS unloading or field unloading." />
+    <!---->
+    <!--Street planning collision option-->
+    <!---->
+    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Street driving"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Avoid collisions when calculating routes"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only."/>
+    <!---->
+    <!--Unloader street destination-->
+    <!---->
+    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_title" text="Street unloading destination"/>
+    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_tooltip" text="Optional fixed unloading destination in the street network. The full unloader drives to the network, unloads at the destination and returns to the field. Without a destination the existing behavior is retained. Singleplayer and regular trailers only; cannot be combined with GIANTS unloading or field unloading."/>
   </texts>
 </l10n>
