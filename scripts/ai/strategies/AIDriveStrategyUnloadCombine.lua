@@ -1519,7 +1519,13 @@ function AIDriveStrategyUnloadCombine:startUnloadingTrailers()
     self:releaseCombine()
 
     if self.jobParameters.hasStreetUnloadTarget and self.jobParameters:hasStreetUnloadTarget() then
-        if self.job:prepareStreetUnloadCycle() then self:setCurrentTaskFinished() end
+        -- Keep the established field departure, including its inverted marker
+        -- and lateral offset. Street driving takes over only upon arrival.
+        if self.invertedStartPositionMarkerNode then
+            self:startPathfindingToInvertedGoalPositionMarker()
+        else
+            CpUnloaderStreetTransfer.fail(self.job,'no valid start marker near the field')
+        end
         return
     end
 
@@ -1557,6 +1563,14 @@ function AIDriveStrategyUnloadCombine:startUnloadingTrailers()
 end
 
 function AIDriveStrategyUnloadCombine:onTrailerFull()
+    if self.jobParameters.hasStreetUnloadTarget and self.jobParameters:hasStreetUnloadTarget() then
+        if self.state~=self.states.DRIVING_BACK_TO_START_POSITION_WHEN_FULL then
+            CpUnloaderStreetTransfer.fail(self.job,'existing path to start marker failed')
+        elseif self.job:prepareStreetUnloadCycle(self.invertedStartPositionMarkerNode) then
+            self:setCurrentTaskFinished()
+        end
+        return
+    end
     if self.useGiantsUnload then
         self:setCurrentTaskFinished()
     else

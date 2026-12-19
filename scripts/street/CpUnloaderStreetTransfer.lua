@@ -1,5 +1,6 @@
 --- Optional SP-only street unloading within the original combine-unloader job.
---- Four separate tasks hand control between field pathfinder and street driver.
+--- The normal field departure reaches its existing offset marker first. Three
+--- tasks then drive to unload, return by road and connect back to that marker.
 CpUnloaderStreetTransfer={}
 function CpUnloaderStreetTransfer.fail(job,reason)
     local vehicle=job:getVehicle()
@@ -7,52 +8,33 @@ function CpUnloaderStreetTransfer.fail(job,reason)
     vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
     return false
 end
-function CpUnloaderStreetTransfer.chooseEntry(vehicle)
-    local network=g_cpStreetNetwork
-    local x,y,z=getWorldTranslation(vehicle:getAIDirectionNode())
-    local best,chosen=math.huge,nil
-    -- Choose a directed road pose, not just an isolated or terminal waypoint.
-    for from,targets in pairs(network.edges) do
-        local a=network.nodes[from]
-        for to in pairs(targets) do
-            local b=network.nodes[to]
-            if a and b then
-                local dx,dz=b.x-a.x,b.z-a.z
-                local length=math.sqrt(dx*dx+dz*dz)
-                local d=(a.x-x)^2+(a.z-z)^2
-                if length>0.1 and d<best then
-                    best=d;chosen={id=from,x=a.x,y=a.y or y,z=a.z,
-                        angle=MathUtil.getYRotationFromDirection(dx,dz)}
-                end
-            end
-        end
-    end
-    return chosen
-end
-
-function CpAIJobCombineUnloader:prepareStreetUnloadCycle()
+function CpAIJobCombineUnloader:prepareStreetUnloadCycle(markerNode)
     if not CpStreetNetwork.isAvailable() then return CpUnloaderStreetTransfer.fail(self,'street mode unavailable') end
     local vehicle=self:getVehicle();local parameters=self.cpJobParameters
     local target=parameters.streetUnloadTarget:getValue()
     local node=g_cpStreetNetwork.nodes[target]
     if not node or not node.name then return CpUnloaderStreetTransfer.fail(self,'unload target deleted') end
     if parameters:hasPipe() then return CpUnloaderStreetTransfer.fail(self,'auger wagons use their existing unloading mode') end
-    local entry=CpUnloaderStreetTransfer.chooseEntry(vehicle)
-    if not entry then return CpUnloaderStreetTransfer.fail(self,'no directed street entry') end
+    local marker=parameters.startPosition
+    local x,z=marker:getPosition();local angle=marker:getAngle()
+    if not markerNode or not x or not z or not angle then return CpUnloaderStreetTransfer.fail(self,'invalid start marker') end
+    local _,y=getWorldTranslation(markerNode)
+    -- This is only the existing graph's endpoint near the configured marker,
+    -- not a second field entry/departure chosen from the harvester's position.
+    local returnId=g_cpStreetNetwork:nearest(x,z)
+    if not returnId then return CpUnloaderStreetTransfer.fail(self,'no street connection near start marker') end
     local plan=CpStreetCargoPlan.forUnloading(vehicle)
     if #plan==0 then return CpUnloaderStreetTransfer.fail(self,'no cargo that can be unloaded') end
-    local x,y,z=getWorldTranslation(vehicle:getAIDirectionNode())
-    local dx,_,dz=localDirectionToWorld(vehicle:getAIDirectionNode(),0,0,1)
-    self.streetUnloadCycle={revision=g_cpStreetNetwork.revision,target=target,entry=entry,
-        field={x=x,y=y,z=z,angle=MathUtil.getYRotationFromDirection(dx,dz)}}
-    CpStreetDiagnostics.log(vehicle,'unloader street cycle: target #%d, entry #%d, field return %.1f / %.1f',target,entry.id,x,z)
+    self.streetUnloadCycle={revision=g_cpStreetNetwork.revision,target=target,returnId=returnId,
+        marker={x=x,y=y,z=z,angle=angle}}
+    CpStreetDiagnostics.log(vehicle,'unloader street cycle: marker %.1f / %.1f, unload #%d, return network point #%d',x,z,target,returnId)
     return true
 end
 function CpAIJobCombineUnloader:getStreetRouteRequest()
     local cycle=self.streetUnloadCycle
     if not cycle or cycle.revision~=g_cpStreetNetwork.revision then return nil,'CP_street_invalid' end
     local outbound=self.currentTaskIndex==self.streetUnloadDriveTask.taskIndex
-    local goal=outbound and cycle.target or cycle.entry.id
+    local goal=outbound and cycle.target or cycle.returnId
     if outbound and (not g_cpStreetNetwork.nodes[goal] or not g_cpStreetNetwork.nodes[goal].name) then return nil,'CP_street_noTarget' end
     -- Reuse route validation without changing the player's separate street job.
     local facade={cpJobParameters={mode={getValue=function() return 1 end},target={getValue=function() return goal end}},
@@ -72,17 +54,16 @@ end
 local setupTasks=CpAIJobCombineUnloader.setupTasks
 function CpAIJobCombineUnloader:setupTasks(isServer)
     setupTasks(self,isServer)
-    self.streetFieldExitTask=CpAITaskUnloaderFieldTransfer(isServer,self);self.streetFieldExitTask.returnToField=false
     self.streetUnloadDriveTask=CpAITaskStreetDrive(isServer,self)
     self.streetReturnDriveTask=CpAITaskStreetDrive(isServer,self)
-    self.streetFieldReturnTask=CpAITaskUnloaderFieldTransfer(isServer,self);self.streetFieldReturnTask.returnToField=true
-    self:addTask(self.streetFieldExitTask);self:addTask(self.streetUnloadDriveTask)
+    self.streetFieldReturnTask=CpAITaskUnloaderFieldTransfer(isServer,self)
+    self:addTask(self.streetUnloadDriveTask)
     self:addTask(self.streetReturnDriveTask);self:addTask(self.streetFieldReturnTask)
 end
 local setValues=CpAIJobCombineUnloader.setValues
 function CpAIJobCombineUnloader:setValues()
     setValues(self);self.streetUnloadCycle=nil
-    for _,task in ipairs({self.streetFieldExitTask,self.streetUnloadDriveTask,self.streetReturnDriveTask,self.streetFieldReturnTask}) do
+    for _,task in ipairs({self.streetUnloadDriveTask,self.streetReturnDriveTask,self.streetFieldReturnTask}) do
         task:setVehicle(self:getVehicle())
     end
 end
@@ -90,8 +71,7 @@ local getNextTaskIndex=CpAIJobCombineUnloader.getNextTaskIndex
 function CpAIJobCombineUnloader:getNextTaskIndex(isSkipTask)
     if self.streetUnloadCycle then
         local index=self.currentTaskIndex
-        if index==self.combineUnloaderTask.taskIndex then return self.streetFieldExitTask.taskIndex end
-        if index==self.streetFieldExitTask.taskIndex then return self.streetUnloadDriveTask.taskIndex end
+        if index==self.combineUnloaderTask.taskIndex then return self.streetUnloadDriveTask.taskIndex end
         if index==self.streetUnloadDriveTask.taskIndex then return self.streetReturnDriveTask.taskIndex end
         if index==self.streetReturnDriveTask.taskIndex then return self.streetFieldReturnTask.taskIndex end
         if index==self.streetFieldReturnTask.taskIndex then
@@ -102,7 +82,7 @@ function CpAIJobCombineUnloader:getNextTaskIndex(isSkipTask)
     end
     local index=getNextTaskIndex(self,isSkipTask)
     -- Appended optional tasks must not alter the previous GIANTS unload loop.
-    if index==self.streetFieldExitTask.taskIndex then return self:getStartTaskIndex() end
+    if index==self.streetUnloadDriveTask.taskIndex then return self:getStartTaskIndex() end
     return index
 end
 
@@ -115,9 +95,9 @@ function CpAITaskUnloaderFieldTransfer:start()
         CpUnloaderStreetTransfer.fail(self.job,'street network changed');return
     end
     local strategy=AIDriveStrategyUnloaderFieldTransfer(self,self.job)
-    strategy.transferTarget=self.returnToField and cycle.field or cycle.entry
-    CpStreetDiagnostics.log(self.vehicle,'field transfer: %s to %.1f / %.1f',
-        self.returnToField and 'return to field' or 'drive to street entry',strategy.transferTarget.x,strategy.transferTarget.z)
+    strategy.transferTarget=cycle.marker
+    CpStreetDiagnostics.log(self.vehicle,'connecting street return to original start marker %.1f / %.1f',
+        strategy.transferTarget.x,strategy.transferTarget.z)
     strategy:setAIVehicle(self.vehicle,self.job:getCpJobParameters())
     self.vehicle:startCpWithStrategy(strategy)
 end
