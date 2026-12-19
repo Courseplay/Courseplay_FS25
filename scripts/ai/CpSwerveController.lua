@@ -1,6 +1,8 @@
 --- Reactive, additive course-offset steering. No extra Course, PPC, pathfinder
 --- or full-route validation. All decisions are server-side and explicit opt-in.
 CpSwerveController=CpObject()
+CpSwerveController.MAX_STREET_OFFSET=3
+local function blend(t) t=math.max(0,math.min(1,t));return t*t*(3-2*t) end
 function CpSwerveController:init(strategy)
     self.strategy=strategy;self.vehicle=strategy.vehicle;self.offset=0;self.nextCheck=0
 end
@@ -11,7 +13,7 @@ function CpSwerveController:reset()
     if self.course then self.course:setSwerveOffset(0) end
     self.course=nil;self.offset=0;self.active=nil;self.probe=nil;self.nextCheck=0;self.nextProbe=0
     self.travel=0;self.unsafe=false;self.checkCurrent=false;self.failedWasCurrent=nil;self.body=nil
-    self.lastReason=nil;self.lastLoggedReason=nil;self.nextDiagnostic=0
+    self.lastReason=nil;self.lastLoggedReason=nil;self.nextDiagnostic=0;self.failedActualPose=nil
 end
 function CpSwerveController:delete()
     self:reset()
@@ -181,7 +183,7 @@ function CpSwerveController:outerHit(side)
     end
     return selected
 end
-function CpSwerveController:startProbe(target,mode)
+function CpSwerveController:startProbe(target,mode,outbound)
     local parts=self:geometry()
     if not parts then return false end
     local poses={}
@@ -195,9 +197,12 @@ function CpSwerveController:startProbe(target,mode)
             local rate=self.active.returnRate or 0.22
             offset=target>0 and math.max(0,target-d*rate) or math.min(0,target+d*rate)
         end
+        if outbound then
+            offset=self.offset+(target-self.offset)*blend(d/math.max(6,self.strategy.turningRadius or 8))
+        end
         local p=self:sample(d,offset)
         if not p or self.course:isReverseAt(p.index) then return false end
-        if returning and d==0 then
+        if (returning or outbound) and d==0 then
             p.x,p.y,p.z=getWorldTranslation(self.vehicle:getAIDirectionNode())
             local dx,_,dz=localDirectionToWorld(self.vehicle:getAIDirectionNode(),0,0,1)
             p.heading=MathUtil.getYRotationFromDirection(dx,dz);p.actual=true
@@ -210,7 +215,7 @@ function CpSwerveController:startProbe(target,mode)
     if ab*bc*ac<0.01 or 2*math.abs(ux*vz-uz*vx)/(ab*bc*ac)>1/math.max(2,self.strategy.turningRadius or 8) then return false end
     self.helper=self.helper or CpUtil.createNode('cpSwerveOffsetCheck',0,0,0)
     self.detector=self.detector or PathfinderCollisionDetector(self.vehicle)
-    self.probe={target=target,current=math.abs(target-self.offset)<0.00001,returning=returning,
+    self.probe={target=target,current=math.abs(target-self.offset)<0.00001,returning=returning,outbound=outbound,
         travelRate=returning and self.active.returnRate or 0.22,mode=mode,parts=parts,poses=poses,pose=1,part=1,started=g_time,
         avoidFruit=mode=='field' and self.strategy.settings.avoidFruit:getValue()}
     return true
@@ -243,19 +248,76 @@ function CpSwerveController:checkPart(p,part,mode,avoidFruit)
 end
 function CpSwerveController:advanceProbe()
     local p=self.probe;if not p then return nil end
-    if not p.current and math.abs(self.vehicle.lastSpeedReal or 0)*1000<0.05 then self.probe=nil;return nil end
+    if not p.current and not p.outbound and math.abs(self.vehicle.lastSpeedReal or 0)*1000<0.05 then self.probe=nil;return nil end
     if g_time-p.started>500 then self.failedWasCurrent=p.current;self.probe=nil;return false end
     -- At most six body checks per update, no planning-induced stop. The current
     -- validated offset remains in use until the next small increment is checked.
     for _=1,6 do
         local valid,reason=self:checkPart(p.poses[p.pose],p.parts[p.part],p.mode,p.avoidFruit)
-        if not valid then self.lastReason=reason;self.failedWasCurrent=p.current;self.probe=nil;return false end
+        if not valid then self.lastReason=reason;self.failedWasCurrent=p.current;self.failedActualPose=p.poses[p.pose].actual;self.probe=nil;return false end
         p.part=p.part+1
         if p.part>#p.parts then p.part=1;p.pose=p.pose+1 end
         if p.pose>#p.poses then
+            if p.outbound then
+                self.active.clearTarget=p.target;self.active.target=p.target;self.active.candidate=nil
+                self:log('inward corridor %.2fm is clear; steering offset enabled',p.target)
+                self.probe=nil;return true
+            end
             self.travel=math.max(0,(self.travel or 0)-math.abs(p.target-self.offset)/p.travelRate)
             self.offset=p.target;self.course:setSwerveOffset(self.offset);self.probe=nil;return true
         end
+    end
+end
+-- Closed-loop street steering. Probe complete prospective offsets, not tiny
+-- increments which can all still hit the original obstacle. The candidate
+-- search uses the same bounded body checks and never starts a route search.
+function CpSwerveController:updateStreetGoal(dt)
+    local a=self.active
+    if self.probe and not self.probe.outbound then self.probe=nil end
+    local result=self:advanceProbe()
+    if result==false or a.geometricReject then
+        a.geometricReject=nil
+        local rejected=a.lastCandidate or 0.25
+        self:log('inward candidate %.2fm rejected: %s',a.hit.side*rejected,self.lastReason or 'radius/geometry')
+        if self.failedActualPose then
+            -- A currently occupied body box is different from a future path
+            -- obstruction. No lateral target may override that safety stop.
+            a.candidate=rejected;self.unsafe=true;self.nextProbe=g_time+250
+        else
+            a.candidate=rejected+0.25;self.nextProbe=g_time+30
+            if a.candidate>self.MAX_STREET_OFFSET+0.001 then
+                a.candidate=0.25;self.unsafe=true;self.nextProbe=g_time+500
+                self:log('no free inward corridor within %.2fm; waiting and rechecking',self.MAX_STREET_OFFSET)
+            end
+        end
+    elseif result==true then
+        self.unsafe=false;self.nextProbe=g_time+200
+    end
+    if a.clearTarget and not self.unsafe then
+        -- This is a steering reference, not vehicle translation. It must also
+        -- change at standstill so the normal PPC can steer away from a blockage.
+        local step=0.8*math.min(dt or 16,100)/1000
+        self.offset=self.offset+math.max(-step,math.min(step,a.clearTarget-self.offset))
+        self.course:setSwerveOffset(self.offset)
+    end
+    if not self.probe and g_time>=(self.nextProbe or 0) then
+        local candidate=a.candidate
+        if not candidate then
+            candidate=a.clearTarget and math.abs(a.clearTarget) or 0.25
+            local hit=self:outerHit(a.hit.side)
+            if a.clearTarget and hit and hit.distance<8 and math.abs(self.offset-a.clearTarget)<0.1 then
+                candidate=math.min(self.MAX_STREET_OFFSET,candidate+0.25)
+            end
+        end
+        a.lastCandidate=candidate;self.failedActualPose=false;self.lastReason=nil
+        if not self:startProbe(a.hit.side*candidate,'street',true) then
+            a.geometricReject=true;self.lastReason='radius/geometry';self.nextProbe=g_time+30
+        end
+    end
+    if g_time>=(self.nextDiagnostic or 0) then
+        self.nextDiagnostic=g_time+2000
+        self:log('street reactive: offset %.2fm, validated %s, candidate %s, unsafe %s',self.offset,
+            tostring(a.clearTarget),tostring(a.lastCandidate),tostring(self.unsafe))
     end
 end
 function CpSwerveController:update(dt)
@@ -293,12 +355,9 @@ function CpSwerveController:update(dt)
         local _,_,z=worldToLocal(self.vehicle:getAIDirectionNode(),a.hit.x,0,a.hit.z)
         local side=self:curveSide()
         if z<self.body.rear-2 or (side and side~=a.hit.side) then a.target=0 end
-        if a.target~=0 and side==a.hit.side then
-            local hit=self:outerHit(side)
-            if hit and g_time-a.lastIncrement>1000 and math.abs(self.offset-a.target)<0.15 then
-                a.target=side*math.min(1.5,math.abs(a.target)+0.25);a.lastIncrement=g_time
-            end
-        end
+        if a.target~=0 then self:updateStreetGoal(dt);return end
+        -- A pending outward search must never reactivate a finished maneuver.
+        if self.probe and self.probe.outbound then self.probe=nil end
     end
     local returning=mode=='street' and a.target==0 and math.abs(self.offset)>0.02
     if returning and not a.returnRate then a.returnRate=math.min(0.22,math.abs(self.offset)/returnDistance) end
