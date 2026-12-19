@@ -1257,8 +1257,11 @@ Now your selection should look similar to the image.
     <!--Street loading configuration action-->
     <!---->
     <text name="CP_street_configure" text="Configure"/>
-    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Street driving" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Avoid collisions when calculating routes" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only." />
+    <!---->
+    <!--Street planning collision option-->
+    <!---->
+    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Street driving"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Avoid collisions when calculating routes"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Checks collisions and alternative local curves before driving. Calculation may take longer. When disabled, planning collisions are treated as warnings. Swerve remains active in either mode. Changes apply to the next route calculation. Street driving only."/>
   </texts>
 </l10n>
