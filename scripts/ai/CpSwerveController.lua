@@ -395,3 +395,45 @@ function CpSwerveController:apply(gx,gz,moveForwards)
     end
     return gx,gz
 end
+
+-- Local, read-only rendering. Called by the dev helper for its selected vehicle;
+-- nothing here polls sensors, changes offsets or performs collision checks.
+function CpSwerveController:drawDebug()
+    if not self.course or not self.active or
+        not CpDebug:isChannelActive(CpDebug.DBG_TRAFFIC,self.vehicle) then return end
+    local a=self.active
+    local function point(distance,offset)
+        local p=self:sample(distance,offset)
+        if not p then return nil end
+        local height=self.strategy.getStreetSensorHeight and self.strategy:getStreetSensorHeight(p.x,p.z)
+        p.y=(height or p.y)+0.25
+        return p
+    end
+    local function line(p,q,color)
+        if p and q then DebugUtil.drawDebugLine(p.x,p.y,p.z,q.x,q.y,q.z,color[1],color[2],color[3]) end
+    end
+    local nominal,current,target={0,0.8,1},{0.2,1,0.2},{1,0.65,0}
+    local previous={}
+    for distance=0,30,3 do
+        local points={point(distance,0),point(distance,self.offset),point(distance,a.target or 0)}
+        local colors={nominal,current,target}
+        for i=1,3 do line(previous[i],points[i],colors[i]);previous[i]=points[i] end
+        if distance==6 then line(points[1],points[2],current) end
+    end
+    local x,y,z=getWorldTranslation(self.vehicle:getAIDirectionNode())
+    local phase=a.mode=='field' and 'FIELD' or (a.returning and 'RETURN' or 'INWARD / HOLD')
+    Utils.renderTextAtWorldPosition(x,y+3,z,
+        string.format('SWERVE %s: %.2fm -> %.2fm | cyan: course, green: offset, orange: target',
+            phase,self.offset,a.target or 0),getCorrectTextSize(0.012),0,{1,1,1,1})
+    if a.hit then
+        local height=self.strategy.getStreetSensorHeight and self.strategy:getStreetSensorHeight(a.hit.x,a.hit.z)
+        local hy=(height or y)+0.5
+        local red={1,0.15,0.15}
+        line({x=a.hit.x-0.75,y=hy,z=a.hit.z-0.75},{x=a.hit.x+0.75,y=hy,z=a.hit.z+0.75},red)
+        line({x=a.hit.x-0.75,y=hy,z=a.hit.z+0.75},{x=a.hit.x+0.75,y=hy,z=a.hit.z-0.75},red)
+        local distance=math.sqrt((a.hit.x-x)^2+(a.hit.z-z)^2)
+        Utils.renderTextAtWorldPosition(a.hit.x,hy+1,a.hit.z,
+            string.format('Swerve obstacle %s: %.1fm',tostring(a.hit.shape),distance),
+            getCorrectTextSize(0.012),0,{1,0.2,0.2,1})
+    end
+end

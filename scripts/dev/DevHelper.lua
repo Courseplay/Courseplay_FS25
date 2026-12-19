@@ -269,6 +269,10 @@ function DevHelper:draw()
     g_fieldScanner:draw()
     if self.vehicle then
         self.vehicle:cpDrawFieldPolygon()
+        local strategy=self.vehicle.getCpDriveStrategy and self.vehicle:getCpDriveStrategy()
+        if strategy and strategy.swerveController then
+            strategy.swerveController:drawDebug()
+        end
     end
 end
 
