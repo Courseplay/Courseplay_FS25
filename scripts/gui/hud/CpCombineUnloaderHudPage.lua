@@ -145,7 +145,16 @@ function CpCombineUnloaderHudPageElement:showStreetUnloadTargets(vehicle)
     setting:refresh()
     if setting:getIsDisabled() then return end
     local values,texts={},{}
-    for i,value in ipairs(setting.values) do values[i]=value;texts[i]=setting.texts[i] end
+    -- The native dialog starts at its first option. Pin the saved destination
+    -- there and keep an explicit ID mapping, so opening/confirming never
+    -- suggests clearing an existing destination or applies a list index as ID.
+    local selected=setting:getValue()
+    for i,value in ipairs(setting.values) do
+        if value==selected then values[1]=value;texts[1]=setting.texts[i];break end
+    end
+    for i,value in ipairs(setting.values) do
+        if value~=selected then values[#values+1]=value;texts[#texts+1]=setting.texts[i] end
+    end
     OptionDialog.show(function(index)
         if not index or index<=0 or not values[index] or vehicle.isDeleted or vehicle:getIsAIActive() or not CpStreetNetwork.isAvailable() then return end
         local current=vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget
