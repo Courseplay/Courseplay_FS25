@@ -3812,6 +3812,10 @@ TPS extension
         </Translation>
     </Category>
     <Category name="Unloader street destination">
+        <Translation name="CP_combineUnloaderJobParameters_subTitle_streetUnloader">
+            <Text language="de">Straßenentladung</Text>
+            <Text language="en">Street unloading</Text>
+        </Translation>
         <Translation name="CP_combineUnloaderJobParameters_streetUnloadTarget_title">
             <Text language="de">Straßen-Entladeziel</Text>
             <Text language="en">Street unloading destination</Text>

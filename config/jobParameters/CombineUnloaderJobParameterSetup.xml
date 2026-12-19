@@ -24,8 +24,10 @@
 			</Texts>
 		</Setting>
 	</SettingSubTitle>
-	<SettingSubTitle title="giantsUnloader">
+	<SettingSubTitle title="streetUnloader" isVisible="isStreetUnloadVisible">
 		<Setting classType="CpStreetTargetParameter" name="streetUnloadTarget" generateValuesFunction="generateStreetUnloadTargets" isVisible="isStreetUnloadVisible" isDisabled="isStreetUnloadDisabled"/>
+	</SettingSubTitle>
+	<SettingSubTitle title="giantsUnloader">
 		<!-- Is the giants ai unloader wanted for unloading? -->
 		<Setting classType="AIParameterBooleanSetting" name="useGiantsUnload" defaultBool="false" isDisabled ="isGiantsUnloadDisabled"/>
 		<Setting classType="CpAIParameterUnloadingStation" name="unloadingStation" isVisible ="isUnloadStationSelectorVisible" generateValuesFunction="generateUnloadingStations"/>

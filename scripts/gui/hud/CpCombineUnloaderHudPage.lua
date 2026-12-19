@@ -33,9 +33,19 @@ function CpCombineUnloaderHudPageElement:setupElements(baseHud, vehicle, lines, 
     self.unloadModeBtn = baseHud:addLineTextButton(self, 5, CpBaseHud.defaultFontSize, 
         vehicle:getCpCombineUnloaderJobParameters().unloadTarget)
 
+    -- Reserve icon space on the existing unload-mode row. Do not use another
+    -- HUD line: the header and copy/paste area already occupy those positions.
+    local iconWidth,iconHeight=getNormalizedScreenValues(22,22)
+    local iconX,iconY=unpack(lines[5].right)
+    self.streetValueX=iconX-iconWidth-wMargin/3
+    self.streetFullValueX=iconX
+    self.streetValueY=iconY
+    self.streetUnloadButton=CpHudButtonElement.new(CpGuiUtil.createOverlayFromSlice(
+        'cpUi.navigation',{iconWidth,iconHeight},CpBaseHud.WHITE_COLOR,CpBaseHud.alignments.bottomRight),self)
+    self.streetUnloadButton:setPosition(iconX,iconY-hMargin/8)
+    self.streetUnloadButton:setCallback('onClickPrimary',self,function(page) page:showStreetUnloadTargets(vehicle) end)
+
     --- Drive now button
-    self.streetUnloadTargetBtn=baseHud:addLineTextButton(self,6,CpBaseHud.defaultFontSize,
-        vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget)
     local width, height = getNormalizedScreenValues(22, 22)
     local driveNowBtnWidth, height = getNormalizedScreenValues(26, 30)
     local driveNowOverlay = CpGuiUtil.createOverlayFromSlice(
@@ -105,9 +115,15 @@ function CpCombineUnloaderHudPageElement:updateContent(vehicle, status)
 
     local fillLevelPercentage = FillLevelUtil.getTotalTrailerFillLevelPercentage(vehicle)
     local streetTarget=vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget
-    self.streetUnloadTargetBtn:setVisible(CpStreetNetwork.isAvailable())
-    self.streetUnloadTargetBtn:setTextDetails(streetTarget:getTitle(),streetTarget:getString())
-    self.streetUnloadTargetBtn:setDisabled(vehicle:getIsCpActive() or streetTarget:getIsDisabled())
+    local streetVisible=CpStreetNetwork.isAvailable()
+    self.streetUnloadButton:setVisible(streetVisible)
+    self.streetUnloadButton:setDisabled(vehicle:getIsAIActive() or streetTarget:getIsDisabled())
+    local color=self.streetUnloadButton:getIsHovered() and CpTextHudElement.highlightedColor or
+        (streetTarget:getValue()>0 and CpBaseHud.ON_COLOR or CpBaseHud.WHITE_COLOR)
+    self.streetUnloadButton:setColor(unpack(color))
+    self.streetTooltip=streetTarget:getTitle()..': '..streetTarget:getString()
+    local textX=streetVisible and self.streetValueX or self.streetFullValueX
+    self.unloadModeBtn.textElement:setPosition(textX,self.streetValueY)
     if fillLevelPercentage > 0.01 then 
         self.driveNowBtn:setColor(unpack(CpBaseHud.SEMI_ON_COLOR))    
     else
@@ -121,6 +137,47 @@ function CpCombineUnloaderHudPageElement:updateContent(vehicle, status)
     --- Update copy and paste buttons
     self:updateCopyButtons(vehicle)
 
+end
+
+function CpCombineUnloaderHudPageElement:showStreetUnloadTargets(vehicle)
+    if not CpStreetNetwork.isAvailable() or vehicle:getIsAIActive() or g_gui:getIsDialogVisible() then return end
+    local setting=vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget
+    setting:refresh()
+    if setting:getIsDisabled() then return end
+    local values,texts={},{}
+    for i,value in ipairs(setting.values) do values[i]=value;texts[i]=setting.texts[i] end
+    OptionDialog.show(function(index)
+        if not index or index<=0 or not values[index] or vehicle.isDeleted or vehicle:getIsAIActive() or not CpStreetNetwork.isAvailable() then return end
+        local current=vehicle:getCpCombineUnloaderJobParameters().streetUnloadTarget
+        if current:getIsDisabled() then return end
+        local id=values[index];local node=g_cpStreetNetwork and g_cpStreetNetwork.nodes[id]
+        if id==0 or (node and node.name) then current:refresh();current:setValue(id) end
+    end,setting:getTitle(),setting:getString(),texts)
+end
+
+function CpCombineUnloaderHudPageElement:draw(...)
+    CpCombineUnloaderHudPageElement:superClass().draw(self,...)
+    if not self.visible or not self.streetUnloadButton or not self.streetUnloadButton.visible or
+        not self.streetUnloadButton:getIsHovered() or not self.streetTooltip then return end
+    local size=self:scalePixelToScreenHeight(CpBaseHud.defaultFontSize)
+    self.streetTooltipOverlay=self.streetTooltipOverlay or CpGuiUtil.createOverlay({1,1},
+        {g_baseUIFilename,g_colorBgUVs},CpBaseHud.DARK_BACKGROUND_COLOR,CpBaseHud.alignments.bottomLeft)
+    setTextBold(false);setTextAlignment(RenderText.ALIGN_LEFT)
+    local width=math.min(0.36,getTextWidth(size,self.streetTooltip)+0.016)
+    local height=size*2.7
+    local x,y=self.streetUnloadButton:getPosition()
+    x=math.max(0.005,math.min(0.995-width,x-width))
+    y=math.max(0.005,math.min(0.995-height,y+size*1.5))
+    self.streetTooltipOverlay:setPosition(x,y);self.streetTooltipOverlay:setDimension(width,height)
+    self.streetTooltipOverlay:render()
+    setTextWrapWidth(width-0.016);setTextLineBounds(0,2);setTextColor(1,1,1,1)
+    renderText(x+0.008,y+height-size*1.2,size,self.streetTooltip)
+    setTextWrapWidth(0);setTextAlignment(RenderText.ALIGN_LEFT);setTextColor(1,1,1,1)
+end
+
+function CpCombineUnloaderHudPageElement:delete()
+    if self.streetTooltipOverlay then self.streetTooltipOverlay:delete();self.streetTooltipOverlay=nil end
+    CpCombineUnloaderHudPageElement:superClass().delete(self)
 end
 
 --- Updates the copy, paste and clear buttons.
