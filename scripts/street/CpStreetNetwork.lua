@@ -2,7 +2,7 @@
 --- No changes to fieldwork courses; routes are detached temporary courses.
 CpStreetNetwork=CpObject()
 CpStreetNetwork.MAX_NODES=20000
-CpStreetNetwork.MAX_ENTRY_DISTANCE=20
+CpStreetNetwork.MAX_ENTRY_DISTANCE=25
 function CpStreetNetwork:init()
     self.nodes={};self.edges={};self.nextId=1;self.revision=0;self.nodeCount=0;self.splineImportDone=false
 end

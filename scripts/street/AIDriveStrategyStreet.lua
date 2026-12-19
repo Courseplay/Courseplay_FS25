@@ -211,6 +211,9 @@ function AIDriveStrategyStreet:updateStreetPlanning()
             local entry=pathfinder.options.directEntry
             CpStreetDiagnostics.log(self.vehicle,'direct segment entry: section %d, lateral distance %.2fm, projection %.1f/%.1f; using road suffix without heading seed',
                 entry.segment,entry.distance,entry.x,-entry.y)
+        elseif pathfinder.options.approachEntry then
+            local entry=pathfinder.options.approachEntry
+            CpStreetDiagnostics.log(self.vehicle,'approach to street section %d: %.2fm from vehicle, up to 90 degrees; calculating entry curve from actual vehicle position',entry.segment,entry.distance)
         end
         search.pathfinder=pathfinder
         CpStreetDiagnostics.log(self.vehicle,'virtual junctions: %d connections, %d cuts, %d height rejections; graph ready: %d sections, radius %.1fm',

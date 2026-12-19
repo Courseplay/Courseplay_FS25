@@ -43,6 +43,9 @@ function CpStreetGraphMotionPrimitives:isJunctionAllowed(node,edge,entry,distanc
     local ox,oy=travelVector(edge,entry,false)
     if not ix or not ox then return false end
     local dot=ix*ox+iy*oy
+    if node.edge.streetEntrySeed and dot< -0.000001 then
+        self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false
+    end
     if dot< -0.866 then self.stats.rejectedDirection=self.stats.rejectedDirection+1;return false end
     if distance>0.5 then
         local dx,dy=(entry.x-exit.x)/distance,(entry.y-exit.y)/distance
@@ -76,7 +79,7 @@ function CpStreetGraphMotionPrimitives:getPrimitives(node)
                     valid=previousExit.streetNodeId and entry.streetNodeId==previousExit.streetNodeId
                     if valid and node.edge:is_a(GraphPathfinder.HelperGraphEdge) and self.options.startHeading then
                         local ox,oy=travelVector(edge,entry,false)
-                        local minimum=self.options.directEntry and 0.5 or 0.7
+                        local minimum=self.options.directEntry and 0.5 or -0.000001
                         valid=ox and ox*math.cos(self.options.startHeading)+oy*math.sin(self.options.startHeading)>=minimum
                         if not valid then self.stats.rejectedDirection=self.stats.rejectedDirection+1 end
                     end
@@ -216,7 +219,7 @@ end
 -- Detached entry suffix: project onto an allowed direction of the actual road,
 -- rather than constructing a one-meter fake road in the vehicle's heading.
 -- A small lateral error belongs to PPC tracking, not a Dubins junction loop.
-function CpStreetGraphAdapter.directEntry(graph,model,options)
+function CpStreetGraphAdapter.directEntry(graph,model,options,maximumDistance,minimumDot)
     if not options or not options.startX or not options.startZ or not options.startHeading then return nil end
     local best
     for _,edge in ipairs(graph) do
@@ -229,12 +232,12 @@ function CpStreetGraphAdapter.directEntry(graph,model,options)
                 local d2=(options.startX-x)^2+(-options.startZ-y)^2
                 local pa,pb=model.nodes[a.streetNodeId],model.nodes[b.streetNodeId]
                 local height=pa and pb and pa.y and pb.y and pa.y+t*(pb.y-pa.y)
-                if d2<=9 and (not height or not options.startY or math.abs(height-options.startY)<=3) then
+                if d2<=(maximumDistance or 3)^2+0.000001 and (not height or not options.startY or math.abs(height-options.startY)<=3) then
                     for _,direction in ipairs(edge:isBidirectional() and {1,-1} or {1}) do
                         local dot=direction*(dx*math.cos(options.startHeading)+dy*math.sin(options.startHeading))/math.sqrt(lengthSquared)
                         local hasContinuation=(direction==1 and (t<0.999 or i+1<#edge)) or
                             (direction==-1 and (t>0.001 or i>1))
-                        if dot>=0.5 and hasContinuation then
+                        if dot>=(minimumDot or 0.5) and hasContinuation then
                             local score=d2+0.25*(1-dot)
                             if not best or score<best.score then
                                 best={edge=edge,index=i,t=t,x=x,y=y,direction=direction,score=score,distance=math.sqrt(d2)}
@@ -262,6 +265,11 @@ function CpStreetGraphAdapter.directEntry(graph,model,options)
     if #points<2 then return nil end
     local suffix=GraphPathfinder.GraphEdge(GraphPathfinder.GraphEdge.UNIDIRECTIONAL,points)
     suffix.streetSegmentId=best.edge.streetSegmentId;suffix.streetEndpointIds=best.edge.streetEndpointIds
+    if maximumDistance then
+        -- The projected entry of a separate approach is a real local transition
+        -- endpoint, even in the middle of a long saved road section.
+        suffix.streetEndpointIds={[points[1].streetNodeId]=true,[points[#points].streetNodeId]=true}
+    end
     graph[#graph+1]=suffix
     return {id=points[1].streetNodeId,x=best.x,y=best.y,distance=best.distance,segment=best.edge.streetSegmentId}
 end
@@ -276,14 +284,17 @@ function CpStreetGraphAdapter.create(model,startId,goalId,turnRadius,options)
         -- Options are per search; never change the saved model or topology cache.
         options.directEntry=direct;startId=direct.id;a={x=direct.x,z=-direct.y}
     elseif options and options.junctionRange then
-        -- An AI can already stand at a one-way segment's exit. A short forward
-        -- seed supplies the actual departure heading so a junction transition
-        -- can be planned there without reversing down the completed segment.
+        local approach=CpStreetGraphAdapter.directEntry(graph,model,options,CpStreetNetwork.MAX_ENTRY_DISTANCE,-0.000001)
+        options.approachEntry=approach
+        -- Start the approach at the actual vehicle, not at a road point 25m
+        -- away. Distinct IDs prevent the graph from skipping the approach curve.
         local heading=options.startHeading or 0
+        local seedId=-2000000000+startId
+        a={x=options.startX or a.x,z=options.startZ or a.z};startId=-startId
         local first=Vertex(a.x,-a.z);first.streetNodeId=startId
-        local last=Vertex(a.x+math.cos(heading),-a.z+math.sin(heading));last.streetNodeId=-startId
+        local last=Vertex(a.x+math.cos(heading),-a.z+math.sin(heading));last.streetNodeId=seedId
         local seed=GraphPathfinder.GraphEdge(GraphPathfinder.GraphEdge.UNIDIRECTIONAL,{first,last})
-        seed.streetSegmentId=-1;seed.streetEndpointIds={[-startId]=true}
+        seed.streetSegmentId=-1;seed.streetEntrySeed=true;seed.streetEndpointIds={[startId]=true,[seedId]=true}
         graph[#graph+1]=seed
     end
     local start=CpStreetGraphNode(a.x,-a.z,0,nil,0);start.streetNodeId=startId;start.t=options and options.startHeading or 0

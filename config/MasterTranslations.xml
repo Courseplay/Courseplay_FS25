@@ -3435,8 +3435,8 @@ TPS extension
             <Text language="en">No destination selected</Text>
         </Translation>
         <Translation name="CP_street_nearStart">
-            <Text language="de">Zum Start höchstens 20 m neben einen Netzpunkt fahren.</Text>
-            <Text language="en">Start within 20 m of a network point.</Text>
+            <Text language="de">Zum Start höchstens 25 m neben das Straßennetz fahren. Die Anfahrt darf um bis zu 90° von der Straßenrichtung abweichen.</Text>
+            <Text language="en">Start within 25 m of the street network. The approach may differ from the road direction by up to 90°.</Text>
         </Translation>
         <Translation name="CP_street_alignment">
             <Text language="de">Fahrzeug in Richtung des ersten Streckenabschnitts ausrichten.</Text>

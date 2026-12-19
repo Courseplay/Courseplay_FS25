@@ -179,10 +179,10 @@ function CpAIJobStreet:getStreetRouteRequest(overrideGoal,allowUnnamedGoal)
             for to in pairs(targets) do
                 local b=g_cpStreetNetwork.nodes[to]
                 local dx,dz=b.x-a.x,b.z-a.z;local lengthSquared=dx*dx+dz*dz
-                if lengthSquared>0.0001 and (dx*request.dx+dz*request.dz)/math.sqrt(lengthSquared)>=0.5 then
+                if lengthSquared>0.0001 and (dx*request.dx+dz*request.dz)/math.sqrt(lengthSquared)>=-0.000001 then
                     local t=math.max(0,math.min(1,((request.x-a.x)*dx+(request.z-a.z)*dz)/lengthSquared))
                     local height=a.y and b.y and a.y+t*(b.y-a.y)
-                    if (request.x-a.x-t*dx)^2+(request.z-a.z-t*dz)^2<=9 and
+                    if (request.x-a.x-t*dx)^2+(request.z-a.z-t*dz)^2<=g_cpStreetNetwork.MAX_ENTRY_DISTANCE^2+0.000001 and
                         (not height or math.abs(height-request.y)<=3) then nearRoad=true;break end
                 end
             end
