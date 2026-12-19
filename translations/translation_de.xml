@@ -1241,11 +1241,17 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <!--Street loading configuration action-->
     <!---->
     <text name="CP_street_configure" text="Konfigurieren"/>
-    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Straßenfahrt" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Kollisionen bei Kursberechnung vermeiden" />
-    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Prüft vor Fahrtbeginn Kollisionen und alternative Kurvenverläufe. Die Berechnung kann länger dauern. Ausgeschaltet werden Planungskollisionen als Warnung behandelt. Swerve bleibt in beiden Fällen aktiv. Änderungen gelten ab der nächsten Streckenberechnung. Nur für Straßenfahrt." />
-    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_title" text="Straßen-Entladeziel" />
-    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_tooltip" text="Optionales festes Entladeziel im Straßennetz. Der volle Abfahrer fährt zum Netz, entlädt am Ziel und kehrt zum Feld zurück. Ohne Ziel bleibt der bisherige Ablauf bestehen. Nur Singleplayer und normale Anhänger; nicht zusammen mit GIANTS-Entladung oder Feldentladung." />
-    <text name="CP_combineUnloaderJobParameters_subTitle_streetUnloader" text="Straßenentladung" />
+    <!---->
+    <!--Street planning collision option-->
+    <!---->
+    <text name="CP_vehicle_setting_subTitle_streetPlanning" text="Straßenfahrt"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_title" text="Kollisionen bei Kursberechnung vermeiden"/>
+    <text name="CP_vehicle_setting_streetAvoidPlanningCollisions_tooltip" text="Prüft vor Fahrtbeginn Kollisionen und alternative Kurvenverläufe. Die Berechnung kann länger dauern. Ausgeschaltet werden Planungskollisionen als Warnung behandelt. Swerve bleibt in beiden Fällen aktiv. Änderungen gelten ab der nächsten Streckenberechnung. Nur für Straßenfahrt."/>
+    <!---->
+    <!--Unloader street destination-->
+    <!---->
+    <text name="CP_combineUnloaderJobParameters_subTitle_streetUnloader" text="Straßenentladung"/>
+    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_title" text="Straßen-Entladeziel"/>
+    <text name="CP_combineUnloaderJobParameters_streetUnloadTarget_tooltip" text="Optionales festes Entladeziel im Straßennetz. Der volle Abfahrer fährt zum Netz, entlädt am Ziel und kehrt zum Feld zurück. Ohne Ziel bleibt der bisherige Ablauf bestehen. Nur Singleplayer und normale Anhänger; nicht zusammen mit GIANTS-Entladung oder Feldentladung."/>
   </texts>
 </l10n>
