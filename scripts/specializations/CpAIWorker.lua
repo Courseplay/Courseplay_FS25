@@ -588,6 +588,9 @@ end
 ---------------------------------------------
 
 function CpAIWorker.registerConsoleCommands()
+    g_consoleCommands:registerConsoleCommand("cpDebugAIJobs",
+            "Print AI job/vehicle assignments without changing jobs",
+            "consoleCommandDebugAIJobs", CpAIWorker)
     g_consoleCommands:registerConsoleCommand("cpVehicleOnWorkStartTest",
             "Raise the field work start event.",
             "consoleCommandRaiseWorkStart", CpAIWorker)
@@ -595,6 +598,46 @@ function CpAIWorker.registerConsoleCommands()
             "Prints the current job parameters",
             "consoleCommandPrintCurrentSelectedJobParameters", CpAIWorker)
     --- TODO: Adding functions to execute the lowering, raising and fieldwork end events.
+end
+
+--- Read-only audit: a stopped vehicle alone does not make an AI job stale.
+--- In particular, waiting/refilling/paused jobs must not be removed by a heuristic.
+function CpAIWorker:consoleCommandDebugAIJobs()
+    local system=g_currentMission and g_currentMission.aiSystem
+    if not system then return 'No AI system available' end
+    local function read(object,method)
+        if object and type(object[method])=='function' then
+            local ok,value=pcall(object[method],object)
+            if ok then return value end
+            return nil,tostring(value)
+        end
+    end
+    local queued={}
+    for _,job in pairs(system.jobsToRemove or {}) do queued[job]=true end
+    local inactive,missingVehicle,cpCount=0,0,0
+    CpUtil.info('[AI job audit] side=%s time=%s activeJobs=%d pendingRemoval=%d activeVehicles=%d',
+        system.isServer and 'server' or 'client',tostring(g_time),#(system.activeJobs or {}),
+        #(system.jobsToRemove or {}),#(system.activeJobVehicles or {}))
+    for _,job in ipairs(system.activeJobs or {}) do
+        local vehicle,vehicleError=read(job,'getVehicle')
+        if not vehicle and job.vehicleParameter then vehicle=read(job.vehicleParameter,'getVehicle') end
+        local task=job.tasks and job.tasks[job.currentTaskIndex or 0]
+        local currentJob=read(vehicle,'getJob')
+        local aiActive=read(vehicle,'getIsAIActive')
+        local name=read(vehicle,'getName')
+        local isCp=job.cpJobParameters~=nil
+        if isCp then cpCount=cpCount+1 end
+        if not vehicle then missingVehicle=missingVehicle+1 end
+        if job.isRunning==false and not queued[job] then inactive=inactive+1 end
+        CpUtil.info('[AI job audit] id=%s type=%s cp=%s running=%s queued=%s helper=%s task=%s taskRunning=%s taskVehicle=%s vehicle=%s vehicleId=%s deleted=%s aiActive=%s currentVehicleJob=%s vehicleReadError=%s',
+            tostring(job.jobId),tostring(job.name or job.jobTypeIndex),tostring(isCp),tostring(job.isRunning),
+            tostring(queued[job]==true),tostring(job.helperIndex),tostring(job.currentTaskIndex),
+            tostring(task and task.isRunning),tostring(task and task.vehicle and (task.vehicle.id or task.vehicle.rootNode)),
+            tostring(name),tostring(vehicle and (vehicle.id or vehicle.rootNode)),tostring(vehicle and vehicle.isDeleted),
+            tostring(aiActive),tostring(currentJob and currentJob.jobId),tostring(vehicleError))
+    end
+    CpUtil.info('[AI job audit] summary: cpJobs=%d stoppedNotQueued=%d jobsWithoutVehicle=%d; no state changed',cpCount,inactive,missingVehicle)
+    return 'AI job audit written to log; no jobs changed'
 end
 
 --- Raises the fieldwork start event with implement controllers installed,

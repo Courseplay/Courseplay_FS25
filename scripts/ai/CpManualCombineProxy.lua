@@ -273,18 +273,18 @@ function CpManualCombineProxy:willWaitForUnloadToFinish()
         -- triggering the dreaded startWaitingForSomethingToDo() â†’ tarp cycle.
         if not self._stoppedSinceTime then
             self._stoppedSinceTime = g_time
-            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD, self.vehicle,
+            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD_COMBINE, self.vehicle,
                 'CpManualCombineProxy:willWaitForUnloadToFinish: combine stopped, starting 3s debounce')
         end
         local waitingLongEnough = g_time - self._stoppedSinceTime > 3000
         if waitingLongEnough then
-            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD, self.vehicle,
+            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD_COMBINE, self.vehicle,
                 'CpManualCombineProxy:willWaitForUnloadToFinish: combine stopped >3s, returning true')
         end
         return waitingLongEnough
     else
         if self._stoppedSinceTime then
-            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD, self.vehicle,
+            CpUtil.debugVehicle(CpDebug.DBG_UNLOAD_COMBINE, self.vehicle,
                 'CpManualCombineProxy:willWaitForUnloadToFinish: combine moving again (was stopped %.1fs)',
                 (g_time - self._stoppedSinceTime) / 1000)
         end
