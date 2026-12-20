@@ -13,8 +13,12 @@ function CpAITaskFieldWork:setStartPosition(startPosition)
 end
 
 function CpAITaskFieldWork:setWaitingForRefillingActive()
-	local cpSpec = self.vehicle.spec_cpAIFieldWorker
-	if not self.waitingForRefillingActive and cpSpec.driveStrategy then
+    -- Drive strategies and refill control exist only on the server. A client
+    -- task may receive its stop packet without an assigned vehicle.
+    local vehicle=self.vehicle
+    if not self.isServer or not vehicle or vehicle.isDeleted then return end
+	local cpSpec = vehicle.spec_cpAIFieldWorker
+	if cpSpec and not self.waitingForRefillingActive and cpSpec.driveStrategy then
 		self.waitingForRefillingActive = true
 		cpSpec.driveStrategy:raiseControllerEvent(
 			AIDriveStrategyCourse.onStartRefillingEvent)
@@ -22,7 +26,11 @@ function CpAITaskFieldWork:setWaitingForRefillingActive()
 end
 
 function CpAITaskFieldWork:update(dt)
-    local strategy = self.vehicle.spec_cpAIFieldWorker.driveStrategy
+    local vehicle=self.vehicle
+    if not self.isServer or not vehicle or vehicle.isDeleted then return end
+    local cpSpec=vehicle.spec_cpAIFieldWorker
+    local strategy=cpSpec and cpSpec.driveStrategy
+    if not strategy then return end
     if self.isServer and strategy and not self.waitingForRefillingActive and
         not strategy.aiWorkStartCancelled and strategy:getIsMaterialCheckActive() and
         strategy:getIsRequiredMaterialMissing() then
@@ -156,19 +164,22 @@ function CpAITaskFieldWork:start()
 end
 
 function CpAITaskFieldWork:stop(wasJobStopped)
-	local strategy = self.vehicle.spec_cpAIFieldWorker.driveStrategy
-	if strategy then
-		strategy:cancelAIWorkStart()
-	end
-	if self.waitingForRefillingActive then
-		local cpSpec = self.vehicle.spec_cpAIFieldWorker
-		cpSpec.driveStrategy:raiseControllerEvent(
-				AIDriveStrategyCourse.onStopRefillingEvent)
-	end
-	if self.isServer then
+	local vehicle=self.vehicle
+	if self.isServer and vehicle and not vehicle.isDeleted then
+        local cpSpec=vehicle.spec_cpAIFieldWorker
+        local strategy=cpSpec and cpSpec.driveStrategy
+        -- Cancel before stopFieldWorker deletes the server's drive strategies.
+        -- Clients must not access these while processing a replicated task stop.
+        if strategy then
+            strategy:cancelAIWorkStart()
+            if self.waitingForRefillingActive then
+                strategy:raiseControllerEvent(AIDriveStrategyCourse.onStopRefillingEvent)
+            end
+        end
 		self:debug("Field work task stopped.")
-		self.vehicle:stopFieldWorker()
-		self.vehicle:cpBrakeToStop()
+		vehicle:stopFieldWorker()
+		vehicle:cpBrakeToStop()
 	end
+    self.waitingForRefillingActive=false
 	CpAITask.stop(self, wasJobStopped)
 end
