@@ -359,6 +359,7 @@ Changelog 8.1.0.3
 
 		<sourceFile filename="scripts/dev/DevHelper.lua"/>
 
+	    <sourceFile filename="scripts/dev/CpAIJobDiagnostics.lua"/>
 	</extraSourceFiles>
 
 	<specializations>
