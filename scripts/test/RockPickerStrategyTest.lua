@@ -726,7 +726,8 @@ local function pick()
         for iy = math.floor(w.y - 3), math.ceil(w.y + 3) do
             local key = stoneKey(ix, iy)
             local s = sim.stones[key]
-            if s then
+            -- s.stuck: a stone the work area passes without picking it (a pick failure)
+            if s and not s.stuck then
                 local d = G.sub(s, w)
                 if math.abs(G.dot(d, u)) <= 0.6 and math.abs(G.dot(d, l)) <= half then
                     sim.stones[key] = nil
@@ -3620,6 +3621,49 @@ function TestRockPickerStrategy:testRaiseIsCrawledUntilThePickerIsUp()
     lu.assertTrue((sim.movedWhileRising or 0) > 0, 'the case: the rig moves while the picker rises')
     lu.assertTrue(sim.topSpeedWhileRising <= (C.RAISE_CRAWL_SPEED or 0) + 1e-9,
             string.format('%.1f km/h while rising', sim.topSpeedWhileRising))
+end
+
+--- Per target record for the bench (the user, 2026-12-21: "how do we detect misses"): one entry and one log line per
+--- pass, a first-pass hit rate, rework counts. Fails on 4046cc0e.
+function TestRockPickerStrategy:testEveryPassIsRecordedWithItsHits()
+    newSim(120, 80, { capacity = 4000, noLoweredHops = true })
+    for _, y in ipairs({ 20, 30, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local log = sim.s.targetLog
+    lu.assertNotNil(log)
+    lu.assertEquals(#log, sim.s.numPasses)
+    for _, e in ipairs(log) do
+        lu.assertTrue(e.firstTry)
+        lu.assertEquals(e.left, 0)
+        lu.assertEquals(e.covered, e.cells)
+        lu.assertAlmostEquals(e.collected, e.predicted, 1e-6)
+        lu.assertTrue(e.actualS > 0 and e.projectedS > 0)
+    end
+    local rate, n = sim.s:getFirstPassHitRate()
+    lu.assertEquals(rate, 1)
+    lu.assertEquals(n, #log)
+    local lines = 0
+    for _, l in ipairs(sim.log) do
+        if l:match('^Target %d+ %(lane %d+%): %d+ of %d+ cells covered, %d+ still hold stones, first try, litres predicted') then
+            lines = lines + 1
+        end
+    end
+    lu.assertEquals(lines, #log)
+    lu.assertNotNil(sim.s.stats.rework)
+end
+
+--- A pass that leaves stones in a covered cell (the sim keeps one stone the work area passes) is no hit.
+function TestRockPickerStrategy:testAPassThatLeavesStonesIsNoHit()
+    newSim(120, 80, { capacity = 4000, noLoweredHops = true })
+    addStones(40, 30, 46, 31)
+    sim.stones['42:30'].stuck = true
+    run(80000)
+    local rate, n = sim.s:getFirstPassHitRate()
+    lu.assertNotNil(rate)
+    lu.assertTrue(rate < 1, string.format('hit rate %.2f of %d', rate, n))
 end
 
 ------------------------------------------------------------------------------------------------------------------------

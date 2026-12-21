@@ -571,6 +571,9 @@ end
 
 --- Rescans the cells that may still hold stones, then plans again.
 function AIDriveStrategyRockPicker:startRescan()
+    local rework = self.stats.rework or { secondTries = 0, rescans = 0, reopened = 0 }
+    self.stats.rework = rework
+    rework.rescans = rework.rescans + 1
     self.rescanCells = self.ledger:getPlannableCells()
     self.rescanIx = 1
     self.rescanned, self.rescanOccupied = {}, {}
@@ -2021,6 +2024,7 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         self.currentLane = lane
         -- the pick cycle stops here to lower the picker (startStationaryLowering)
         self.leadInStart = target.goal or TL
+        self:startTargetRecord(lane, course)
         local hop = self.loweredHop
         if hop and hop.lane == lane and (course == nil or course == hop.course) then
             -- the approach checked at the last lane end (canKeepLoweredTo): the picker stays lowered on it
@@ -2761,6 +2765,77 @@ function AIDriveStrategyRockPicker:finishLaneBookKeeping(lane, numCovered)
     self.ledger:updateOccupancy(scanned, occupied)
     self:removeLane(lane)
     self.numPasses = self.numPasses + 1
+    self:finishTargetRecord(lane, numCovered, occupied)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Per target record (the user, 2026-12-21: "how do we detect misses", "a field will be cleared eventually"): for
+--- every pass the litres predicted and collected, the cells covered and still holding stones after it, whether it
+--- was the first try of those cells, the time taken and the time the plan model gives. Read only: nothing in the
+--- plan or the ledger changes here. The in-game tests read self.targetLog and self.stats.rework.
+------------------------------------------------------------------------------------------------------------------------
+--- The plan model of one target's time (no source): the approach at the field transit speed, the lead-in and the
+--- lane at the picking speed, the stationary lowering (the picker's lowering time) and the raise crawl.
+function AIDriveStrategyRockPicker:getProjectedTargetSeconds(approachM, laneM)
+    local transit = math.max(1, self:getFieldTransitSpeed()) / 3.6
+    local picking = math.max(1, self:getPickingSpeed()) / 3.6
+    return approachM / transit + ((self.leadIn or 0) + laneM) / picking + (self.loweringTime or C.DEFAULT_LOWERING_TIME) +
+            C.RAISE_WAIT_MAX_MS / 1000 / 4
+end
+
+function AIDriveStrategyRockPicker:startTargetRecord(lane, course)
+    local approach = 0
+    if course and course.getDistanceFromFirstWaypoint and course.getNumberOfWaypoints then
+        approach = course:getDistanceFromFirstWaypoint(math.max(1, (self.laneStartIx or 1) - 1))
+    end
+    local key = getCellSetKey(lane)
+    self.targetRecord = { lane = lane, since = g_time, fill = self.pickerController:getFillLevel(),
+                          dumped = self.dumpedLitres or 0, approachM = approach,
+                          firstTry = (self.laneTries[key] or 0) == 0 and (lane.failedPasses or 0) == 0,
+                          projectedS = self:getProjectedTargetSeconds(approach, lane.length or 0) }
+end
+
+function AIDriveStrategyRockPicker:finishTargetRecord(lane, numCovered, occupied)
+    local r = self.targetRecord
+    self.targetRecord = nil
+    if not r or r.lane ~= lane then
+        return
+    end
+    local left = 0
+    for i = 1, numCovered do
+        if occupied and occupied[lane.cells[i].key] then
+            left = left + 1
+        end
+    end
+    local collected = self.pickerController:getFillLevel() - r.fill + (self.dumpedLitres or 0) - r.dumped
+    local entry = { id = lane.id, cells = #lane.cells, covered = numCovered, left = left, firstTry = r.firstTry,
+                    predicted = lane.litres or 0, collected = collected, actualS = (g_time - r.since) / 1000,
+                    projectedS = r.projectedS, approachM = r.approachM }
+    self.targetLog = self.targetLog or {}
+    table.insert(self.targetLog, entry)
+    local rework = self.stats.rework or { secondTries = 0, rescans = 0, reopened = 0 }
+    self.stats.rework = rework
+    if not r.firstTry then
+        rework.secondTries = rework.secondTries + 1
+    end
+    self:info('Target %d (lane %d): %d of %d cells covered, %d still hold stones, %s, litres predicted %.0f collected ' ..
+            '%.0f, %.0f s (plan %.0f s)', #self.targetLog, lane.id, numCovered, #lane.cells, left,
+            r.firstTry and 'first try' or 'again', entry.predicted, collected, entry.actualS, entry.projectedS)
+end
+
+--- First-pass hit rate: the share of first-try targets whose covered cells are all free of stones after the pass.
+---@return number|nil rate 0..1, number targets
+function AIDriveStrategyRockPicker:getFirstPassHitRate()
+    local n, hit = 0, 0
+    for _, e in ipairs(self.targetLog or {}) do
+        if e.firstTry and e.covered > 0 then
+            n = n + 1
+            if e.left == 0 then
+                hit = hit + 1
+            end
+        end
+    end
+    return n > 0 and hit / n or nil, n
 end
 
 --- Occupied cells, not of the lane, that the work width touched on the covered part of the lane.
@@ -3430,6 +3505,9 @@ function AIDriveStrategyRockPicker:reopenLeftOverCells()
         return false
     end
     self.finalReopenDone = true
+    local rework = self.stats.rework or { secondTries = 0, rescans = 0, reopened = 0 }
+    self.stats.rework = rework
+    rework.reopened = rework.reopened + 1
     local n = self.ledger:reopen({ [RockPickerLedger.BLOCKED] = true, [RockPickerLedger.UNREACHABLE] = true })
     if n == 0 then
         return false
