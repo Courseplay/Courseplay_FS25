@@ -1,0 +1,1349 @@
+--[[
+This file is part of Courseplay (https://github.com/Courseplay/Courseplay_FS25)
+Copyright (C) 2026 Courseplay Dev Team
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+]]
+
+--- Rock picker job: scan the field for stones, drive lanes over the stone patches with the picker and dump the
+--- stones on a dump line well inside the field edge when the hopper is full.
+---
+--- The geometry, the plan, the hopper rules, the book keeping, the dump sites, the discharge monitor and the
+--- retry budget are pure modules in scripts/ai/rockPicker (unit tested). This strategy connects them to the
+--- engine: it reads the rig and the stone map, sweeps the plan with the pathfinder's collision detector, drives
+--- the courses and switches the picker.
+---
+--- Frames: the pure modules use (x, y) with y = -world z (the State3D frame).
+---@class AIDriveStrategyRockPicker : AIDriveStrategyCourse
+AIDriveStrategyRockPicker = CpObject(AIDriveStrategyCourse)
+
+local G = RockPickerGeometry
+local C = RockPickerConstants
+
+AIDriveStrategyRockPicker.myStates = {
+    WAITING_FOR_READY = {},
+    MEASURING = {},
+    SCANNING = {},
+    PLANNING = {},
+    SELECTING_LANE = {},
+    WAITING_FOR_LOCKED_LANES = {},
+    WAITING_FOR_PATHFINDER = {},
+    DRIVING_TO_LANE = {},
+    PICKING = {},
+    RESCANNING = {},
+    SELECTING_DUMP = {},
+    WAITING_FOR_DUMP_SITE = {},
+    DRIVING_TO_DUMP = {},
+    DUMPING = {},
+    MOVING_FORWARD = {},
+    FOLDING = {},
+    DRIVING_TO_FINISH = {},
+    FINISHED = {},
+}
+
+AIDriveStrategyRockPicker.minStartDistanceToField = 20
+
+function AIDriveStrategyRockPicker:init(task, job)
+    AIDriveStrategyCourse.init(self, task, job)
+    AIDriveStrategyCourse.initStates(self, AIDriveStrategyRockPicker.myStates)
+    self.state = self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION
+    self.debugChannel = CpDebug.DBG_FIELDWORK
+    self.lanes = {}
+    self.skipLanes = {}
+    self.recovery = RockPickerRecovery()
+    self.dumpRecovery = RockPickerRecovery()
+    self.monitor = RockPickerDischargeMonitor()
+    self.ledger = RockPickerLedger()
+    self.waitMs = 0
+    self.numDumps = 0
+    self.numPasses = 0
+end
+
+function AIDriveStrategyRockPicker:delete()
+    self:releaseAll()
+    if self.sweepNode then
+        CpUtil.destroyNode(self.sweepNode)
+        self.sweepNode = nil
+    end
+    if self.invertedStartPositionMarkerNode then
+        CpUtil.destroyNode(self.invertedStartPositionMarkerNode)
+        self.invertedStartPositionMarkerNode = nil
+    end
+    AIDriveStrategyCourse.delete(self)
+end
+
+--- Releases the cell locks and the dump site (finish, failure, cancel, delete: E5, E11).
+function AIDriveStrategyRockPicker:releaseAll()
+    if self.lockTable then
+        self.lockTable:release(self)
+    end
+end
+
+function AIDriveStrategyRockPicker:onFinished(hasFinished)
+    self:releaseAll()
+    self:reportAreas()
+    AIDriveStrategyCourse.onFinished(self, hasFinished)
+end
+
+function AIDriveStrategyRockPicker:getGeneratedCourse(jobParameters)
+    return nil
+end
+
+function AIDriveStrategyRockPicker:startWithoutCourse(jobParameters)
+    -- a valid course for the PPC until the first lane
+    self.course = Course.createStraightForwardCourse(self.vehicle, 25)
+    self:startCourse(self.course, 1)
+    self:info('Starting rock picker')
+    for _, implement in pairs(self.vehicle:getAttachedImplements()) do
+        self:info(' - %s', CpUtil.getName(implement.object))
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Implements and static parameters
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:initializeImplementControllers(vehicle)
+    -- the job's own picker controller, never the StonePickerController (F13)
+    self.picker, self.pickerController = self:addImplementController(vehicle, RockPickerController, StonePicker, {})
+    self:addImplementController(vehicle, MotorController, Motorized, {}, nil)
+    self:addImplementController(vehicle, WearableController, Wearable, {}, nil)
+end
+
+function AIDriveStrategyRockPicker:setAllStaticParameters()
+    AIDriveStrategyCourse.setAllStaticParameters(self)
+    -- the tool offset setting is not touched: the lanes are computed from the measured work area (A4)
+    self.turningRadius = AIUtil.getTurningRadius(self.vehicle)
+    self.farmId = self.vehicle:getActiveFarm()
+    self.session = RockPickerSession.get(g_currentMission)
+    self.lockTable = self.session.lockTable
+    self.proximityController:registerBlockingVehicleListener(self, AIDriveStrategyRockPicker.onBlockingVehicle)
+    self.proximityController:registerBlockingObjectListener(self, AIDriveStrategyRockPicker.onBlockingObject)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Frames
+------------------------------------------------------------------------------------------------------------------------
+local function toPure(x, z)
+    return { x = x, y = -z }
+end
+
+local function toWorld(p)
+    return p.x, -p.y
+end
+
+local function polygonToPure(polygon)
+    local points = {}
+    for _, v in ipairs(polygon or {}) do
+        table.insert(points, toPure(v.x, v.z))
+    end
+    return points
+end
+
+function AIDriveStrategyRockPicker:getPose()
+    local node = self.vehicle:getAIDirectionNode()
+    local x, _, z = getWorldTranslation(node)
+    local dx, _, dz = localDirectionToWorld(node, 0, 0, 1)
+    return toPure(x, z), G.normalize({ x = dx, y = -dz })
+end
+
+local function toState3D(p, u)
+    return State3D(p.x, p.y, G.toAngle(u))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Start checks
+------------------------------------------------------------------------------------------------------------------------
+--- Stones on the map and enabled in this savegame (A2).
+function AIDriveStrategyRockPicker.getStonesError()
+    local stoneSystem = g_currentMission.stoneSystem
+    if stoneSystem == nil or not stoneSystem:getMapHasStones() or
+            not g_currentMission.missionInfo.stonesEnabled then
+        return 'CP_error_rockPicker_noStonesOnMap'
+    end
+end
+
+function AIDriveStrategyRockPicker:isPositionOk()
+    local polygon = self.vehicle:cpGetFieldPolygon()
+    local x, _, z = getWorldTranslation(self.vehicle.rootNode)
+    if not CpMathUtil.isPointInPolygon(polygon, x, z) and
+            not CpMathUtil.isWithinDistanceToPolygon(polygon, x, z, AIDriveStrategyRockPicker.minStartDistanceToField) then
+        self:info('Vehicle not on field or too far away from field')
+        self.vehicle:stopCurrentAIJob(AIMessageErrorTooFarFromField.new())
+        return false
+    end
+    -- the optional finish position: the start position marker set in the AI menu, turned around
+    x, z = self.jobParameters.startPosition:getPosition()
+    local angle = self.jobParameters.startPosition:getAngle()
+    if x ~= nil and z ~= nil and angle ~= nil and (CpMathUtil.isPointInPolygon(polygon, x, z) or
+            CpMathUtil.isWithinDistanceToPolygon(polygon, x, z, 2 * AIDriveStrategyRockPicker.minStartDistanceToField)) then
+        self.invertedStartPositionMarkerNode = CpUtil.createNode("Rock picker finish position", x, z, angle + math.pi)
+    end
+    return true
+end
+
+function AIDriveStrategyRockPicker:setUpField()
+    local boundary = polygonToPure(self.vehicle:cpGetFieldPolygon())
+    local islands = {}
+    for _, island in ipairs(self.vehicle:cpGetIslandPolygons() or {}) do
+        local points = polygonToPure(island)
+        if #points >= 3 then
+            table.insert(islands, G.preparePolygon(points))
+        end
+    end
+    self.field = { boundary = G.preparePolygon(boundary), islands = islands }
+    -- the field id when the engine knows the field, else the first boundary vertex (shared by every picker
+    -- on this field, as they detect the same boundary)
+    local fx, fz = self.vehicle:cpGetFieldPosition()
+    if fx == nil or fz == nil then
+        fx, _, fz = getWorldTranslation(self.vehicle.rootNode)
+    end
+    local fieldId = CpFieldUtil.getFieldIdAtWorldPosition(fx, fz)
+    local x, z = toWorld(boundary[1])
+    self.fieldKey = (fieldId and fieldId > 0) and ('field' .. fieldId) or
+            string.format('%d:%d', math.floor(x + 0.5), math.floor(z + 0.5))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Main loop
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
+    if not self:updateAIWorkStart() then
+        return self:getAIWorkStartDriveData()
+    end
+    self:updateLowFrequencyImplementControllers()
+    self:updateLowFrequencyPathfinder()
+    dt = dt or 0
+    local state = self.state
+    if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
+        self:setMaxSpeed(0)
+        if self:waitForFieldBoundary() then
+            local error = AIDriveStrategyRockPicker.getStonesError()
+            if error then
+                self:info('No stones on this map or stones are disabled')
+                self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
+            elseif not self.pickerController then
+                self.vehicle:stopCurrentAIJob(AIMessageErrorCouldNotPrepare.new())
+            elseif self:isPositionOk() then
+                -- the AI job's farm while the job runs (AIJobVehicle.lua:469-476), never the local player's
+                self.farmId = self.vehicle:getActiveFarm()
+                self:setUpField()
+                self.waitMs = 0
+                self.state = self.states.WAITING_FOR_READY
+            end
+        end
+    elseif state == self.states.WAITING_FOR_READY then
+        self:setMaxSpeed(0)
+        self.waitMs = self.waitMs + dt
+        if self:getCanContinueWork() then
+            self.state = self.states.MEASURING
+        elseif self.waitMs > C.PREPARE_TIMEOUT_MS then
+            -- bounded: go on, a picker that can not work shows it at the first lane (no fill progress)
+            self:info('The rig did not report ready in %d s, going on', C.PREPARE_TIMEOUT_MS / 1000)
+            self.state = self.states.MEASURING
+        end
+    elseif state == self.states.MEASURING then
+        self:setMaxSpeed(0)
+        self:measure()
+    elseif state == self.states.SCANNING then
+        self:setMaxSpeed(0)
+        if self.scanner:step(C.SCAN_CELLS_PER_UPDATE) then
+            self:onScanFinished()
+        end
+    elseif state == self.states.RESCANNING then
+        self:setMaxSpeed(0)
+        self:rescanStep()
+    elseif state == self.states.PLANNING then
+        self:setMaxSpeed(0)
+        if self.planner:planStep(C.PLAN_LANES_PER_UPDATE) then
+            self:onPlanFinished()
+        end
+    elseif state == self.states.SELECTING_LANE then
+        self:setMaxSpeed(0)
+        self:selectLane()
+    elseif state == self.states.WAITING_FOR_LOCKED_LANES then
+        self:setMaxSpeed(0)
+        self.waitMs = self.waitMs + dt
+        if self.waitMs > C.DUMP_SITE_WAIT_MS then
+            self:debug('Gave up waiting for lanes locked by another picker')
+            self:startFinishing()
+        elseif g_updateLoopIndex % 60 == 0 then
+            self:selectLane(true)
+        end
+    elseif state == self.states.WAITING_FOR_PATHFINDER then
+        self:setMaxSpeed(0)
+    elseif state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
+        self:updatePass()
+    elseif state == self.states.SELECTING_DUMP then
+        self:setMaxSpeed(0)
+        self:selectDumpSite()
+    elseif state == self.states.WAITING_FOR_DUMP_SITE then
+        self:setMaxSpeed(0)
+        self:waitForDumpSite(dt)
+    elseif state == self.states.DRIVING_TO_DUMP then
+        if self.ppc:getCurrentWaypointIx() >= (self.approachStartIx or 1) then
+            self:setMaxSpeed(self.settings.turnSpeed:getValue())
+        else
+            self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+        end
+    elseif state == self.states.DUMPING then
+        self:setMaxSpeed(0)
+        self:updateDump(dt)
+    elseif state == self.states.MOVING_FORWARD then
+        self:setMaxSpeed(self.settings.turnSpeed:getValue())
+    elseif state == self.states.FOLDING then
+        self:setMaxSpeed(0)
+        self:updateFolding(dt)
+    elseif state == self.states.DRIVING_TO_FINISH then
+        self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+    elseif state == self.states.FINISHED then
+        self:setMaxSpeed(0)
+    end
+
+    local moveForwards = not self.ppc:isReversing()
+    local gx, _, gz = self.ppc:getGoalPointPosition()
+    -- every call (E5): the base proximity controller does nothing unless asked
+    self:checkProximitySensors(moveForwards)
+    return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+function AIDriveStrategyRockPicker:update(dt)
+    AIDriveStrategyCourse.update(self, dt)
+    self:updateImplementControllers(dt)
+    if CpDebug:isChannelActive(self.debugChannel, self.vehicle) and self.course then
+        self.course:draw()
+    end
+end
+
+---@param status CpStatus
+function AIDriveStrategyRockPicker:updateCpStatus(status)
+    -- rocks left on the field, m2 (E10)
+    status:setBaleData(self.ledger:getLeftOverArea())
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Measure, scan, plan
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:measure()
+    local rig = self.pickerController:measureRig()
+    if not rig or not rig.work.width or rig.work.width < 0.5 then
+        self:info('Could not measure the picker')
+        self.vehicle:stopCurrentAIJob(AIMessageErrorCouldNotPrepare.new())
+        return
+    end
+    self.rig = rig
+    self.cellSize = rig.work.width
+    self.laneSpacing = math.max(0.5, rig.work.width - C.LANE_SPACING_REDUCTION)
+    self.leadIn = G.getLeadInLength(rig.hitchToAxle)
+    local sampler = RockPickerScanner.createEngineSampler(self.picker, self.farmId)
+    if not sampler then
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
+        return
+    end
+    self.scanner = RockPickerScanner(self.field, self.cellSize, sampler)
+    self:setUpDumpSites()
+    self:debug('Scanning %d cells of %.1f m', self.scanner.numCells, self.cellSize)
+    self.state = self.states.SCANNING
+end
+
+function AIDriveStrategyRockPicker:onScanFinished()
+    local areas = self.scanner:getAreas()
+    self.areas = areas
+    local cells = self.scanner:getOccupiedCells()
+    self:info('Scan: stone area %.0f m2, pickable %.0f m2 in %d cells, unpickable stone area %.0f m2 ' ..
+            '(not on sowable ground or no access %.0f m2), sparse %.0f m2',
+            areas.stone, areas.pickable, #cells, areas.unpickable, areas.inaccessible, areas.sparse)
+    self.ledger:updateOccupancy(self.scanner:getScannedCells(), self.scanner.occupied)
+    if areas.stone <= 0 then
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
+        return
+    elseif #cells == 0 then
+        -- the start gate of E1: nothing the job's farm may pick here
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoPickableStones.new())
+        return
+    end
+    self:startPlanning(cells)
+end
+
+function AIDriveStrategyRockPicker:startPlanning(cells)
+    self.planner = RockPickerPlanner(cells, self.field, self.rig, self.laneSpacing, self.cellSize)
+    self.state = self.states.PLANNING
+end
+
+function AIDriveStrategyRockPicker:onPlanFinished()
+    self.lanes = self.planner:getLanes()
+    local unreachable = self.planner:getUnreachableCells()
+    if #unreachable > 0 then
+        self.ledger:exclude(unreachable, RockPickerLedger.UNREACHABLE)
+        self:info('%d cells can not be reached by any lane (field edge or islands)', #unreachable)
+    end
+    local litres = 0
+    for _, lane in ipairs(self.lanes) do
+        litres = litres + lane.litres
+    end
+    self:info('Plan: %d lanes, %.0f l predicted', #self.lanes, litres)
+    self:estimateDumpCapacity(litres)
+    self.skipLanes = {}
+    if #self.lanes == 0 then
+        self:startFinishing()
+    else
+        self.state = self.states.SELECTING_LANE
+    end
+end
+
+--- Rescans the cells that may still hold stones, then plans again.
+function AIDriveStrategyRockPicker:startRescan()
+    self.rescanCells = self.ledger:getPlannableCells()
+    self.rescanIx = 1
+    self.rescanned, self.rescanOccupied = {}, {}
+    self.state = self.states.RESCANNING
+end
+
+function AIDriveStrategyRockPicker:rescanStep()
+    local last = math.min(#self.rescanCells, self.rescanIx + C.SCAN_CELLS_PER_UPDATE - 1)
+    local batch = {}
+    for i = self.rescanIx, last do
+        table.insert(batch, self.rescanCells[i])
+    end
+    local scanned, occupied = self.scanner:rescanCells(batch)
+    for _, c in ipairs(scanned) do
+        table.insert(self.rescanned, c)
+    end
+    for k, c in pairs(occupied) do
+        self.rescanOccupied[k] = c
+    end
+    self.rescanIx = last + 1
+    if self.rescanIx > #self.rescanCells then
+        self.ledger:updateOccupancy(self.rescanned, self.rescanOccupied)
+        local cells = self.ledger:getPlannableCells()
+        self:debug('Rescan: %d cells still to pick', #cells)
+        if #cells == 0 then
+            self:startFinishing()
+        else
+            self:startPlanning(cells)
+        end
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Collision sweep (C11 with E3, F15 c)
+------------------------------------------------------------------------------------------------------------------------
+--- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and heaps?
+function AIDriveStrategyRockPicker:isSweepClear(outlines)
+    if not self.sweepNode then
+        self.sweepNode = CpUtil.createNode('rockPickerSweep', 0, 0, 0)
+    end
+    -- never ignore fruit heaps: STONE heaps are obstacles (E2)
+    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false, nil)
+    local maxLength = 2 * C.SWEEP_STEP
+    for _, o in ipairs(outlines) do
+        local u = G.sub(o[2], o[1])
+        local length = G.length(u)
+        u = G.normalize(u)
+        local width = G.distance(o[2], o[3])
+        local n = math.max(1, math.ceil(length / maxLength))
+        local l = length / n
+        for i = 0, n - 1 do
+            local centre = G.add(G.add(o[1], G.scale(u, (i + 0.5) * l)), G.scale(G.normalize(G.sub(o[3], o[2])), width / 2))
+            local x, z = toWorld(centre)
+            local y = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, 0, z)
+            setTranslation(self.sweepNode, x, y, z)
+            setRotation(self.sweepNode, 0, MathUtil.getYRotationFromDirection(u.x, -u.y), 0)
+            local hits = detector:findCollidingShapes(self.sweepNode, self.vehicle,
+                    { width = width / 2, length = l / 2, xOffset = 0, zOffset = 0 })
+            if hits > 0 then
+                self:debug('Sweep blocked by %s at %.1f/%.1f', tostring(detector.collidingShapesText), x, z)
+                return false
+            end
+        end
+    end
+    return true
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Lane selection (C6, D10, E1, E3, E5, E7, E9, E11)
+------------------------------------------------------------------------------------------------------------------------
+local function isStillOccupied(ledger, cell)
+    return ledger.occupied[cell.key] ~= nil and ledger:isPlannable(cell)
+end
+
+function AIDriveStrategyRockPicker:removeLane(lane)
+    for i, l in ipairs(self.lanes) do
+        if l == lane then
+            table.remove(self.lanes, i)
+            return
+        end
+    end
+end
+
+function AIDriveStrategyRockPicker:replaceLane(lane, newLanes)
+    self:removeLane(lane)
+    for _, l in ipairs(newLanes) do
+        table.insert(self.lanes, l)
+    end
+end
+
+--- Lanes near the first dump line are picked before the first dump on the field (E9).
+function AIDriveStrategyRockPicker:isPriorityLane(lane)
+    if not self.priorityLine or self.numDumps > 0 or self:getSharedDumpState() then
+        return false
+    end
+    local b = G.getRigBounds(self.rig)
+    local halfWidth = (b.left - b.right) / 2
+    return RockPickerPlanner.isLaneNearSegment(lane, self.rig, self.leadIn, self.priorityLine.a, self.priorityLine.b,
+            self.heapRadius + halfWidth + 1)
+end
+
+function AIDriveStrategyRockPicker:getDubinsDistance(lane)
+    local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+    local start = PathfinderUtil.getVehiclePositionAsState3D(self.vehicle)
+    local solution = PathfinderUtil.dubinsSolver:solve(start, toState3D(TL, lane.h), self.turningRadius)
+    return solution:getLength(self.turningRadius)
+end
+
+--- Selects the next lane and starts driving to it, or decides to dump, wait, rescan or finish.
+---@param isRetry boolean|nil called from the waiting state
+function AIDriveStrategyRockPicker:selectLane(isRetry)
+    -- a few lanes may be dropped or split in one go
+    for _ = 1, 10 do
+        if #self.lanes == 0 then
+            if #self.ledger:getPlannableCells() > 0 and not self.replannedWithoutProgress then
+                self.replannedWithoutProgress = true
+                self:startRescan()
+            else
+                self:startFinishing()
+            end
+            return
+        end
+        local lockedByOther = false
+        local lane = RockPickerPlanner.selectNextLane(self.lanes,
+                function(l)
+                    return self:getDubinsDistance(l)
+                end,
+                function(l)
+                    if self.skipLanes[l.id] then
+                        return false
+                    end
+                    if self.lockTable:isLockedByOther(self, l.cells) then
+                        lockedByOther = true
+                        return false
+                    end
+                    return true
+                end,
+                function(l)
+                    return self:isPriorityLane(l)
+                end)
+        if not lane then
+            if lockedByOther then
+                if not isRetry then
+                    self.waitMs = 0
+                    self.state = self.states.WAITING_FOR_LOCKED_LANES
+                end
+                return
+            elseif next(self.skipLanes) ~= nil then
+                -- everything was skipped (blocked or no path): one more round over all lanes
+                self.skipLanes = {}
+            else
+                self:startFinishing()
+                return
+            end
+        elseif self:prepareLane(lane) then
+            return
+        end
+    end
+end
+
+--- Checks a lane and starts driving to it.
+---@return boolean true if the lane was started or the job moved on to another state (dump), false to select again
+function AIDriveStrategyRockPicker:prepareLane(lane)
+    -- cells picked meanwhile (by an overlapping pass or another picker) are dropped
+    local parts = RockPickerPlanner.filterLane(lane, function(c)
+        return isStillOccupied(self.ledger, c)
+    end)
+    if #parts ~= 1 or #parts[1].cells ~= #lane.cells then
+        self:replaceLane(lane, parts)
+        return false
+    end
+    -- the farm may still pick there (E1): a contract may have ended, land may have been sold
+    local inaccessible = {}
+    for _, c in ipairs(lane.cells) do
+        local x, z = toWorld(c)
+        if not self.picker:getIsAccessibleAtWorldPosition(self.farmId, x, z, WorkAreaType.STONEPICKER) then
+            table.insert(inaccessible, c)
+        end
+    end
+    if #inaccessible > 0 then
+        self:debug('Lane %d: %d cells no longer accessible', lane.id, #inaccessible)
+        self.ledger:exclude(inaccessible, RockPickerLedger.UNPICKABLE)
+        return false
+    end
+    -- hopper (E7)
+    local free, capacity = self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()
+    local decision = RockPickerHopper.getDecisionBeforeLane(free, capacity, lane.litres)
+    if decision == RockPickerHopper.DUMP and RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
+        self:debug('Lane %d needs %.0f l, %.0f l free: dump first', lane.id, lane.litres, free)
+        self:startDump()
+        return true
+    elseif decision ~= RockPickerHopper.DRIVE then
+        local n = RockPickerPlanner.getNumberOfCellsThatFit(lane, RockPickerHopper.getUsableFreeLitres(free, capacity))
+        -- a single cell with more stones than the hopper holds is picked anyway: the pass ends at 1 percent free
+        n = math.max(n, 1)
+        if n < #lane.cells then
+            local short = RockPickerPlanner.subLane(lane, 1, n)
+            while n > 1 and not RockPickerPlanner.doesLaneFit(short, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER) do
+                n = n - 1
+                short = RockPickerPlanner.subLane(lane, 1, n)
+            end
+            local fits, turnLeft = RockPickerPlanner.doesLaneFit(short, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER)
+            if not fits then
+                if RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
+                    self:startDump()
+                    return true
+                end
+            else
+                short.exitTurnLeft = turnLeft
+                local rest = RockPickerPlanner.subLane(lane, n + 1, #lane.cells)
+                rest.exitTurnLeft = lane.exitTurnLeft
+                self:debug('Lane %d shortened to %d of %d cells', lane.id, n, #lane.cells)
+                self:replaceLane(lane, { short, rest })
+                lane = short
+            end
+        end
+    end
+    -- cell locks (E11)
+    if not self.lockTable:tryLock(self, lane.cells) then
+        self.skipLanes[lane.id] = true
+        return false
+    end
+    -- static obstacles along the lead-in, the lane and the exit zone (C11, E3)
+    local outlines = RockPickerPlanner.getLaneOutlines(lane, self.rig, self.leadIn, lane.exitTurnLeft, C.RIG_BOX_BUFFER)
+    if not self:isSweepClear(outlines) then
+        self.lockTable:releaseCells(self)
+        self:onLaneBlockedBySweep(lane)
+        return false
+    end
+    self:startPathfindingToLane(lane)
+    return true
+end
+
+--- A lane whose sweep hits an obstacle: other headings for a single-lane patch, clipping otherwise (E3).
+function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
+    if lane.isSingleLanePatch then
+        for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self.field, self.rig, self.leadIn,
+                self.laneSpacing, C.RIG_BOX_BUFFER)) do
+            local clear = true
+            for _, l in ipairs(option.lanes) do
+                if not self:isSweepClear(RockPickerPlanner.getLaneOutlines(l, self.rig, self.leadIn, l.exitTurnLeft,
+                        C.RIG_BOX_BUFFER)) then
+                    clear = false
+                    break
+                end
+            end
+            if clear then
+                self:debug('Lane %d blocked, using heading %.0f instead', lane.id, math.deg(G.toAngle(option.h)))
+                for _, l in ipairs(option.lanes) do
+                    l.isSingleLanePatch = false
+                end
+                self:replaceLane(lane, option.lanes)
+                return
+            end
+        end
+    else
+        -- the longest clear part from the start
+        local lo, hi = 0, #lane.cells
+        local function isClear(k)
+            local part = RockPickerPlanner.subLane(lane, 1, k)
+            local fits, turnLeft = RockPickerPlanner.doesLaneFit(part, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER)
+            return fits and self:isSweepClear(RockPickerPlanner.getLaneOutlines(part, self.rig, self.leadIn, turnLeft,
+                    C.RIG_BOX_BUFFER)), turnLeft
+        end
+        while hi - lo > 1 do
+            local mid = math.floor((lo + hi) / 2)
+            if isClear(mid) then
+                lo = mid
+            else
+                hi = mid
+            end
+        end
+        if lo >= 1 and lo < #lane.cells then
+            local part = RockPickerPlanner.subLane(lane, 1, lo)
+            local _, turnLeft = isClear(lo)
+            part.exitTurnLeft = turnLeft
+            local rest = RockPickerPlanner.subLane(lane, lo + 1, #lane.cells)
+            rest.blockedTries = (lane.blockedTries or 0) + 1
+            self:debug('Lane %d blocked, clipped to %d of %d cells', lane.id, lo, #lane.cells)
+            local newLanes = { part }
+            if rest.blockedTries < 2 then
+                -- the rest may be reachable from the other end
+                local fitted = self:fitReversed(rest)
+                if fitted then
+                    fitted.blockedTries = rest.blockedTries
+                    table.insert(newLanes, fitted)
+                end
+            else
+                self.ledger:exclude(rest.cells, RockPickerLedger.BLOCKED)
+            end
+            self:replaceLane(lane, newLanes)
+            return
+        elseif lo == 0 and not lane.reversedAfterBlock then
+            -- nothing clear from this end: the same lane driven from the other end
+            local fitted = self:fitReversed(lane)
+            if fitted then
+                self:debug('Lane %d blocked, trying it from the other end', lane.id)
+                fitted.reversedAfterBlock = true
+                fitted.blockedTries = lane.blockedTries
+                self:replaceLane(lane, { fitted })
+                return
+            end
+        end
+    end
+    self:info('Lane %d (%d cells) is blocked in every heading, cells left over', lane.id, #lane.cells)
+    self.ledger:exclude(lane.cells, RockPickerLedger.BLOCKED)
+    self:removeLane(lane)
+end
+
+--- The lane driven in the other direction, clipped to fit the field. Cells that do not fit are left over (blocked).
+---@return table|nil
+function AIDriveStrategyRockPicker:fitReversed(lane)
+    local reversed = RockPickerPlanner.reverseLane(lane)
+    local fitted, dropped = RockPickerPlanner.fitLane(reversed, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER,
+            reversed.h)
+    if #dropped > 0 then
+        self.ledger:exclude(dropped, RockPickerLedger.BLOCKED)
+    end
+    return fitted
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Pathfinding
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:createContext()
+    -- forward only (the picker forbids reversing); ignoreFruitHeaps is never set, its default (false) makes the
+    -- STONE heaps obstacles
+    return PathfinderContext(self.vehicle):allowReverse(false)
+                                          :maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
+end
+
+--- Starts the pathfinder to a pose; target = {kind, lane | candidate}, the straight part after the goal is appended.
+function AIDriveStrategyRockPicker:startPathfinding(goalPoint, h, target)
+    self.pathTarget = target
+    local pose, u = self:getPose()
+    if G.distance(pose, goalPoint) < 1 and G.dot(u, h) > math.cos(math.rad(10)) then
+        -- already there
+        self:onPathfindingFinished(self.pathfinderController, true, nil)
+        return
+    end
+    self.state = self.states.WAITING_FOR_PATHFINDER
+    self.pathfinderController:registerListeners(self, self.onPathfindingFinished, nil, self.onPathfindingObstacleAtStart)
+    self.pathfinderController:findPathToGoal(self:createContext(), toState3D(goalPoint, h), 0)
+end
+
+function AIDriveStrategyRockPicker:startPathfindingToLane(lane)
+    local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+    self:debug('Path to lane %d (%d cells, %.0f l)', lane.id, #lane.cells, lane.litres)
+    self:startPathfinding(TL, lane.h, { kind = 'lane', lane = lane })
+end
+
+--- Appends a straight line from a to b (pure) to the course, creates the course when nil.
+---@return Course
+---@return number index of the first waypoint of the straight part
+function AIDriveStrategyRockPicker:appendStraight(course, a, b)
+    local sx, sz = toWorld(a)
+    local ex, ez = toWorld(b)
+    local straight = Course.createFromTwoWorldPositions(self.vehicle, sx, sz, ex, ez, 0, 0, 0, 2, false)
+    if course == nil then
+        return straight, 1
+    end
+    local ix = course:getNumberOfWaypoints() + 1
+    course:append(straight)
+    return course, ix
+end
+
+-- Course:getWaypointPosition returns x, y, z
+local function waypointToPure(course, ix)
+    local x, _, z = course:getWaypointPosition(ix)
+    return toPure(x, z)
+end
+
+function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, course, goalNodeInvalid)
+    local target = self.pathTarget
+    if not target then
+        return
+    end
+    if not success then
+        self.ignoredTrailerAtStart = false
+        self:onPathfindingFailedFor(target)
+        return
+    end
+    self.ignoredTrailerAtStart = false
+    if target.kind == 'lane' then
+        self.recovery:onPathFound()
+        local lane = target.lane
+        local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+        self.course, self.laneStartIx = self:appendStraight(course, TL, TE)
+        self.currentLane = lane
+        self.isLowered = false
+        self:startCourse(self.course, 1)
+        self.state = self.states.DRIVING_TO_LANE
+    elseif target.kind == 'dump' then
+        self.dumpRecovery:onPathFound()
+        local candidate = target.candidate
+        self.course, self.approachStartIx = self:appendStraight(course, candidate.approachStart, candidate.T)
+        self.dumpCandidate = candidate
+        self:startCourse(self.course, 1)
+        self.state = self.states.DRIVING_TO_DUMP
+    elseif target.kind == 'finish' then
+        local x, _, z = localToWorld(self.invertedStartPositionMarkerNode, 0, 0, 0)
+        local a = course and waypointToPure(course, course:getNumberOfWaypoints()) or target.goal
+        self.course = self:appendStraight(course, a, toPure(x, z))
+        self:startCourse(self.course, 1)
+        self.state = self.states.DRIVING_TO_FINISH
+    end
+end
+
+function AIDriveStrategyRockPicker:onPathfindingFailedFor(target)
+    if target.kind == 'lane' then
+        self.lockTable:releaseCells(self)
+        self.skipLanes[target.lane.id] = true
+        local action = self.recovery:onPathfinderFailed()
+        self:debug('No path to lane %d: %s', target.lane.id, action)
+        if action == RockPickerRecovery.STOP then
+            self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+        elseif action == RockPickerRecovery.RESCAN then
+            self.skipLanes = {}
+            self:startRescan()
+        else
+            self.state = self.states.SELECTING_LANE
+        end
+    elseif target.kind == 'dump' then
+        self.lockTable:releaseDumpSite(self)
+        self.dumpSites:markLineFailed(target.candidate)
+        local action = self.dumpRecovery:onPathfinderFailed()
+        self:debug('No path to the dump line %s: %s', target.candidate.line.key, action)
+        if action == RockPickerRecovery.STOP then
+            self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+        else
+            self.nextDumpCandidate = nil
+            self.state = self.states.SELECTING_DUMP
+        end
+    else
+        self:finish()
+    end
+end
+
+--- Obstacle right at the start (E12): a short straight forward move if clear, otherwise stop.
+function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, lastContext, maxDistance, trailerCollisionsOnly)
+    if trailerCollisionsOnly and not self.ignoredTrailerAtStart then
+        -- the picker right next to the heap it just dumped
+        self.ignoredTrailerAtStart = true
+        self:debug('Obstacle at start, picker only: retry ignoring it near the start')
+        lastContext:ignoreTrailerAtStartRange(1.5 * self.turningRadius)
+        controller:retry(lastContext)
+        return
+    end
+    self.ignoredTrailerAtStart = false
+    if self.pathTarget and self.pathTarget.kind == 'lane' then
+        -- the lane is selected again after the move
+        self.lockTable:releaseCells(self)
+    end
+    local pose, u = self:getPose()
+    local outlines = G.getSweptRigOutlines(self.rig, pose, u, C.START_FORWARD_MOVE, C.RIG_BOX_BUFFER)
+    if not self.movedForward and G.areOutlinesInsideField(outlines, self.field) and self:isSweepClear(outlines) then
+        self.movedForward = true
+        self:debug('Obstacle at start, moving forward %d m', C.START_FORWARD_MOVE)
+        self.course = Course.createStraightForwardCourse(self.vehicle, C.START_FORWARD_MOVE)
+        self:startCourse(self.course, 1)
+        self.state = self.states.MOVING_FORWARD
+    else
+        self:info('Obstacle at start and no room to move forward')
+        self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Driving a lane (C8, D10, E6)
+------------------------------------------------------------------------------------------------------------------------
+--- Position of the work-area centre along the current lane, from the work area nodes.
+function AIDriveStrategyRockPicker:getWorkCentreAlongLane(lane)
+    local areas = self.pickerController:getWorkAreas()
+    local sx, sz, n = 0, 0, 0
+    for _, workArea in ipairs(areas) do
+        local wx, _, wz = getWorldTranslation(workArea.width)
+        local hx, _, hz = getWorldTranslation(workArea.height)
+        sx, sz, n = sx + (wx + hx) / 2, sz + (wz + hz) / 2, n + 1
+    end
+    if n == 0 then
+        return -math.huge
+    end
+    return G.dot(G.sub(toPure(sx / n, sz / n), lane.start), lane.h)
+end
+
+--- Number of cells the work area has passed completely.
+local function getNumberOfCoveredCells(lane, s)
+    local e = RockPickerPlanner.getProjectedHalfExtent(lane.size, lane.h)
+    local n = 0
+    for i = 1, #lane.cells do
+        if lane.s[i] + e - lane.sStart <= s + 1e-6 then
+            n = i
+        end
+    end
+    return n
+end
+
+function AIDriveStrategyRockPicker:updatePass()
+    local lane = self.currentLane
+    local onLane = self.ppc:getCurrentWaypointIx() >= (self.laneStartIx or 1)
+    if onLane then
+        self:setMaxSpeed(self.settings.fieldWorkSpeed:getValue())
+    else
+        self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+    end
+    if not lane then
+        return
+    end
+    local s = self:getWorkCentreAlongLane(lane)
+    if not self.isLowered then
+        if onLane and s >= -C.LOWER_BEFORE_FIRST_CELL then
+            local obs = self.pickerController:getDischargeObservation()
+            if not RockPickerDischargeMonitor.isSafeToMove(obs) then
+                -- never lower while the tip is not closed (E8)
+                self.pickerController:stopDischarge()
+                self:setMaxSpeed(0)
+                return
+            end
+            if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
+                self:endPassEarly('full')
+                return
+            end
+            self:debug('Lowering the picker for lane %d', lane.id)
+            self:lowerImplements()
+            self.isLowered = true
+            self.state = self.states.PICKING
+        end
+    else
+        self.lastWorkS = s
+        -- D10: at 1 percent free the pass ends at once, the picker must not pick (and destroy) stones while full
+        if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
+            self:endPassEarly('full')
+        end
+    end
+end
+
+--- Ends a pass before the lane end: the covered cells got a pass, the rest is "not covered".
+---@param reason string 'full', 'blocked' or 'not lowered'
+---@return table|nil the rest of the lane, back in the plan
+function AIDriveStrategyRockPicker:endPassEarly(reason)
+    local lane = self.currentLane
+    if self.isLowered then
+        self:raiseImplements()
+        self.isLowered = false
+    end
+    local numCovered = 0
+    if lane and self.lastWorkS then
+        numCovered = getNumberOfCoveredCells(lane, self.lastWorkS)
+    end
+    self:debug('Pass on lane %d ended early (%s) after %d of %d cells', lane and lane.id or -1, reason, numCovered,
+            lane and #lane.cells or 0)
+    local rest
+    if lane then
+        self:finishLaneBookKeeping(lane, numCovered)
+        if numCovered < #lane.cells then
+            rest = RockPickerPlanner.subLane(lane, numCovered + 1, #lane.cells)
+            rest.exitTurnLeft = lane.exitTurnLeft
+            rest.failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and 1 or 0)
+            if rest.failedPasses >= C.BLACKLIST_PASSES then
+                self:info('Lane %d failed %d times, cells left over', lane.id, rest.failedPasses)
+                self.ledger:exclude(rest.cells, RockPickerLedger.BLOCKED)
+                rest = nil
+            else
+                table.insert(self.lanes, rest)
+            end
+        end
+    end
+    self.lockTable:releaseCells(self)
+    self.currentLane = nil
+    self.lastWorkS = nil
+    if reason == 'full' and RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
+        self:startDump()
+    elseif reason ~= 'blocked' then
+        self.state = self.states.SELECTING_LANE
+    end
+    return rest
+end
+
+--- Pass counts, rescan of the lane's cells, lane removed from the plan.
+function AIDriveStrategyRockPicker:finishLaneBookKeeping(lane, numCovered)
+    self.ledger:recordPass(lane, numCovered)
+    local scanned, occupied = self.scanner:rescanCells(lane.cells)
+    self.ledger:updateOccupancy(scanned, occupied)
+    self:removeLane(lane)
+    self.numPasses = self.numPasses + 1
+end
+
+function AIDriveStrategyRockPicker:onLaneCompleted()
+    local lane = self.currentLane
+    self:raiseImplements()
+    self.isLowered = false
+    if lane then
+        self:debug('Lane %d done', lane.id)
+        self:finishLaneBookKeeping(lane, #lane.cells)
+    end
+    self.recovery:onLaneCompleted()
+    self.movedForward = false
+    self.replannedWithoutProgress = false
+    self.skipLanes = {}
+    self.lockTable:releaseCells(self)
+    self.currentLane = nil
+    self.lastWorkS = nil
+    self.state = self.states.SELECTING_LANE
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Blocking vehicles and objects (E5)
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:onBlockingVehicle(vehicle, isBack)
+    self:onBlocked(CpUtil.getName(vehicle))
+end
+
+function AIDriveStrategyRockPicker:onBlockingObject(isBack)
+    self:onBlocked('object')
+end
+
+function AIDriveStrategyRockPicker:onBlocked(what)
+    local state = self.state
+    if state ~= self.states.DRIVING_TO_LANE and state ~= self.states.PICKING and
+            state ~= self.states.DRIVING_TO_DUMP and state ~= self.states.MOVING_FORWARD and
+            state ~= self.states.DRIVING_TO_FINISH then
+        return
+    end
+    self:info('Blocked by %s', what)
+    local action = self.recovery:onBlocked()
+    if state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
+        local rest = self:endPassEarly('blocked')
+        if rest then
+            self.skipLanes[rest.id] = true
+        end
+    elseif state == self.states.DRIVING_TO_DUMP then
+        self.lockTable:releaseDumpSite(self)
+    end
+    if action == RockPickerRecovery.STOP then
+        self.vehicle:stopCurrentAIJob(AIMessageErrorBlockedByObject.new())
+    elseif state == self.states.DRIVING_TO_DUMP then
+        self.nextDumpCandidate = nil
+        self.state = self.states.SELECTING_DUMP
+    elseif state == self.states.DRIVING_TO_FINISH then
+        self:finish()
+    else
+        self.state = self.states.SELECTING_LANE
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Dump (F13 to F18 with E2, E4, E5, E8, E9, E14)
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:setUpDumpSites()
+    local rig = self.rig
+    if not rig.discharge or not self.pickerController:canDischargeToGround() then
+        self:info('The picker can not discharge to the ground: no dump sites')
+        return
+    end
+    local heightType = g_densityMapHeightManager:getDensityMapHeightTypeByFillTypeIndex(FillType.STONE)
+    -- 26 degrees is the engine default (DensityMapHeightManager.lua:24,223)
+    local angle = heightType and heightType.maxSurfaceAngle or math.rad(26)
+    self.heapRadius = G.getHeapRadius(rig.discharge.height, angle)
+    local b = G.getRigBounds(rig)
+    local pickerBox = rig.boxes[#rig.boxes]
+    local pickerHalfWidth = (pickerBox.left - pickerBox.right) / 2
+    local spacing = G.getDumpSpacing(b.front - rig.discharge.forward, rig.turningRadius, self.heapRadius, pickerHalfWidth)
+    self.dumpSites = RockPickerDumpSites(self.field, rig, {
+        heapRadius = self.heapRadius,
+        spacing = spacing,
+        rowDistance = G.getDumpRowDistance(self.heapRadius),
+        leadIn = self.leadIn,
+    })
+    self:info('Dump sites: %d lines, heap radius %.1f m, spacing %.1f m', #self.dumpSites:getLines(),
+            self.heapRadius, spacing)
+    local first = self.dumpSites:getNextCandidate(self:getPose(), self:getHeapProbe())
+    if first then
+        local up, down = RockPickerDumpSites.getLineEnds(first.line)
+        self.priorityLine = { a = up, b = down }
+    end
+end
+
+--- E9: dumps needed against the room on the dump lines (logged only, no decision depends on it).
+function AIDriveStrategyRockPicker:estimateDumpCapacity(litres)
+    if not self.dumpSites then
+        return
+    end
+    local capacity = self.pickerController:getCapacity()
+    local needed = capacity > 0 and math.ceil(litres / capacity) or 0
+    local available = 0
+    for _, line in ipairs(self.dumpSites:getLines()) do
+        available = available + self.dumpSites:countDumpPoints(line)
+    end
+    self.dumpsNeeded, self.dumpsAvailable = needed, available
+    if needed > available then
+        self:info('About %d dumps needed but only %d dump points on the dump lines of this field', needed, available)
+    else
+        self:debug('About %d dumps needed, %d dump points available', needed, available)
+    end
+end
+
+function AIDriveStrategyRockPicker:getHeapProbe()
+    return function(p)
+        local x, z = toWorld(p)
+        local fillLevel = DensityMapHeightUtil.getFillLevelAtArea(FillType.STONE, x - 1, z - 1, x + 1, z - 1, x - 1, z + 1)
+        return fillLevel and fillLevel > 0
+    end
+end
+
+function AIDriveStrategyRockPicker:getSharedDumpState()
+    return self.session.dumpSites[self.fieldKey]
+end
+
+function AIDriveStrategyRockPicker:startDump()
+    if self.isLowered then
+        self:raiseImplements()
+        self.isLowered = false
+    end
+    self.nextDumpCandidate = nil
+    self.state = self.states.SELECTING_DUMP
+end
+
+--- The job can not dump on this field: stop with the rock picker full message (E4), never AIMessageErrorIsFull.
+function AIDriveStrategyRockPicker:stopFull(reason)
+    self:info('Hopper full and no dump site on this field: %s', reason)
+    self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerFull.new())
+end
+
+function AIDriveStrategyRockPicker:isLandAccessible(candidate)
+    for _, p in ipairs(self.dumpSites:getLandCheckPoints(candidate)) do
+        local x, z = toWorld(p)
+        if not g_currentMission.accessHandler:canFarmAccessLand(self.farmId, x, z) then
+            return false
+        end
+    end
+    return true
+end
+
+function AIDriveStrategyRockPicker:selectDumpSite()
+    if not self.dumpSites then
+        self:stopFull('the picker can not dump on the ground')
+        return
+    end
+    local pose = self:getPose()
+    for _ = 1, C.DUMP_CANDIDATES_PER_UPDATE do
+        local candidate = self.nextDumpCandidate
+        self.nextDumpCandidate = nil
+        if not candidate and not self.triedSharedState then
+            -- another picker already dumped on this field (F16)
+            self.triedSharedState = true
+            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState())
+        end
+        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe())
+        if not candidate then
+            self:stopFull('no dump point passes the checks')
+            return
+        end
+        if self.dumpSites:isFailed(candidate) then
+            self:debug('Dump candidate %s failed before', candidate.key)
+        elseif not self:isLandAccessible(candidate) then
+            -- (b) the engine checks the land at every discharge tick, E14
+            self:debug('Dump candidate %s: land not accessible for farm %d', candidate.key, self.farmId)
+            self.dumpSites:markFailed(candidate)
+        elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate)) then
+            -- (c)
+            self:debug('Dump candidate %s: blocked', candidate.key)
+            self.dumpSites:markFailed(candidate)
+        else
+            self.dumpCandidate = candidate
+            self.waitMs = 0
+            self:tryToGoToDumpSite()
+            return
+        end
+    end
+end
+
+function AIDriveStrategyRockPicker:getDumpSiteKey(candidate)
+    return self.fieldKey .. ':' .. candidate.line.key
+end
+
+function AIDriveStrategyRockPicker:tryToGoToDumpSite()
+    local candidate = self.dumpCandidate
+    if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(candidate)) then
+        -- (d)
+        self:debug('Driving to dump point %s', candidate.key)
+        self:startPathfinding(candidate.approachStart, candidate.h, { kind = 'dump', candidate = candidate })
+    else
+        self.state = self.states.WAITING_FOR_DUMP_SITE
+    end
+end
+
+--- Another picker is dumping on this line: wait at most DUMP_SITE_WAIT_MS of accumulated update time (E5).
+function AIDriveStrategyRockPicker:waitForDumpSite(dt)
+    self.waitMs = self.waitMs + dt
+    if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
+        self.lockTable:releaseDumpSite(self)
+        self:tryToGoToDumpSite()
+    elseif self.waitMs > C.DUMP_SITE_WAIT_MS then
+        self:debug('Waited %d s for the dump line, trying another one', C.DUMP_SITE_WAIT_MS / 1000)
+        self.dumpSites:markLineFailed(self.dumpCandidate)
+        self.state = self.states.SELECTING_DUMP
+    end
+end
+
+function AIDriveStrategyRockPicker:startDischarge()
+    self.monitor:start(self.pickerController:getFillLevel())
+    self.state = self.states.DUMPING
+end
+
+function AIDriveStrategyRockPicker:updateDump(dt)
+    local obs = self.pickerController:getDischargeObservation()
+    local requests = self.monitor:update(dt, obs)
+    if requests.setOff then
+        self.pickerController:stopDischarge()
+    elseif requests.setGround then
+        self.pickerController:startDischargeToGround()
+    end
+    if not self.monitor:isDone() then
+        return
+    end
+    local result = self.monitor:getResult()
+    local candidate = self.dumpCandidate
+    local discharged = self.monitor:getDischargedLitres()
+    self:debug('Dump at %s: %s, %.0f l', candidate.key, tostring(result), discharged)
+    if result == RockPickerDischargeMonitor.CLOSE_TIMEOUT then
+        -- the tip did not close: the picker may not move (E8)
+        self:info('The tip did not close in %d s', C.TIP_STATE_TIMEOUT_MS / 1000)
+        self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+        return
+    end
+    self.lockTable:releaseDumpSite(self)
+    if discharged > 0 then
+        self.numDumps = self.numDumps + 1
+        self.session.dumpSites[self.fieldKey] = RockPickerDumpSites.toSharedState(candidate)
+        local b = G.getRigBounds(self.rig)
+        local n = self.ledger:excludeAround(candidate.D, self.heapRadius + (b.left - b.right) / 2 + 1)
+        if n > 0 then
+            self:debug('%d cells next to the heap are under pile now', n)
+        end
+    else
+        self.dumpSites:markFailed(candidate)
+    end
+    local fill, capacity = self.pickerController:getFillLevel(), self.pickerController:getCapacity()
+    if result == RockPickerDischargeMonitor.EMPTY or fill <= C.SHORTEN_MIN_FREE_SHARE * capacity then
+        self.dumpRecovery:onLaneCompleted()
+        self.movedForward = false
+        self.state = self.states.SELECTING_LANE
+    else
+        -- no progress: the heap reached the discharge line, the next point is one spacing before this one
+        self.nextDumpCandidate = discharged > 0 and self.dumpSites:getNextPointOnLine(candidate) or nil
+        self.state = self.states.SELECTING_DUMP
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Waypoints
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:onWaypointPassed(ix, course)
+    if not course:isLastWaypointIx(ix) then
+        return
+    end
+    if self.state == self.states.PICKING then
+        self:onLaneCompleted()
+    elseif self.state == self.states.DRIVING_TO_LANE then
+        -- the lane end without lowering: nothing was picked
+        self:endPassEarly('not lowered')
+    elseif self.state == self.states.DRIVING_TO_DUMP then
+        self:startDischarge()
+    elseif self.state == self.states.MOVING_FORWARD then
+        local kind = self.pathTarget and self.pathTarget.kind
+        if kind == 'dump' then
+            self.lockTable:releaseDumpSite(self)
+            self.nextDumpCandidate = self.pathTarget.candidate
+            self.state = self.states.SELECTING_DUMP
+        elseif kind == 'finish' then
+            self.waitMs = 0
+            self.state = self.states.FOLDING
+        else
+            self.state = self.states.SELECTING_LANE
+        end
+    elseif self.state == self.states.DRIVING_TO_FINISH then
+        self:finish()
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- End (G)
+------------------------------------------------------------------------------------------------------------------------
+function AIDriveStrategyRockPicker:startFinishing()
+    if self.isLowered then
+        self:raiseImplements()
+        self.isLowered = false
+    end
+    self.lockTable:release(self)
+    self.waitMs = 0
+    self.foldRequested = false
+    self.state = self.states.FOLDING
+end
+
+function AIDriveStrategyRockPicker:updateFolding(dt)
+    if not self.foldRequested then
+        self.foldRequested = true
+        self.vehicle:prepareForAIDriving()
+    end
+    self.waitMs = self.waitMs + dt
+    if self.vehicle:getIsAIReadyToDrive() or self.waitMs > C.PREPARE_TIMEOUT_MS then
+        if self.invertedStartPositionMarkerNode then
+            local x, _, z = getWorldTranslation(self.invertedStartPositionMarkerNode)
+            local dx, _, dz = localDirectionToWorld(self.invertedStartPositionMarkerNode, 0, 0, 1)
+            local u = G.normalize({ x = dx, y = -dz })
+            local goal = G.offset(toPure(x, z), u, -1.5 * AIUtil.getLength(self.vehicle), 0)
+            self:startPathfinding(goal, u, { kind = 'finish', goal = goal })
+        else
+            self:finish()
+        end
+    end
+end
+
+function AIDriveStrategyRockPicker:finish()
+    self.state = self.states.FINISHED
+    self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
+end
+
+--- Areas left over, to the log and one notification (E10).
+function AIDriveStrategyRockPicker:reportAreas()
+    if self.reported or not self.areas then
+        return
+    end
+    self.reported = true
+    local total, byReason = self.ledger:getAreas()
+    local text = string.format(g_i18n:getText('CP_rockPicker_finishReport'), total,
+            self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
+            byReason[RockPickerLedger.UNDER_PILE] or 0)
+    self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,
+            byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
+            self.numPasses, self.numDumps)
+    if g_currentMission.addIngameNotification then
+        g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,
+                string.format('%s: %s', self.vehicle:getName(), text))
+    end
+end
+
+function AIDriveStrategyRockPicker:isAutoContinueAtWaitPointEnabled()
+    return true
+end
+
+function AIDriveStrategyRockPicker:isStoppingAtWaitPointAllowed()
+    return false
+end

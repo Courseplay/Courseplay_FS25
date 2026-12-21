@@ -71,6 +71,9 @@
 			<Text language="de"><![CDATA[Ziel ist nicht auf einem Feld.]]></Text>
 			<Text language="en"><![CDATA[Target is not on a field.]]></Text>
 		</Translation>
+		<Translation name="CP_error_rockPicker_noStonesOnMap">
+			<Text language="en"><![CDATA[There are no stones on this map, or stones are disabled in this savegame.]]></Text>
+		</Translation>
 		<Translation name="CP_error_unloader_to_far_away_from_field">
 			<Text language="de"><![CDATA[Abfahrer ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Unloader too far away from the field.]]></Text>
@@ -218,6 +221,12 @@
 		<Translation name="CP_baleFinder_balesLeftover">
 			<Text language="de"><![CDATA[Ballen übrig:]]></Text>
 			<Text language="en"><![CDATA[Bales left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_rocksLeft">
+			<Text language="en"><![CDATA[Rocks left, m2:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_finishReport">
+			<Text language="en"><![CDATA[Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2)]]></Text>
 		</Translation>		
 	</Category>
 	<Category name="AI combine unloader job parameters">
@@ -359,6 +368,9 @@
 			<Text language="de"><![CDATA[CP: Silo laden]]></Text>
 			<Text language="en"><![CDATA[CP: Silo loading]]></Text>
 		</Translation>
+		<Translation name="CP_job_rockPicker">
+			<Text language="en"><![CDATA[CP: Rock picker]]></Text>
+		</Translation>
 		<Translation name="CP_ai_page_generate_course">
 			<Text language="de"><![CDATA[CP: Feldkurs generieren]]></Text>
 			<Text language="en"><![CDATA[CP: Generate fieldwork course]]></Text>
@@ -405,6 +417,15 @@
 			<Text language="de"><![CDATA[Fahrzeug ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Vehicle is too far away from the field.]]></Text>
 		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerFull">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stone picker is full and there is no place to dump the stones on this field!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNoStones">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - no stones to pick on this field!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNoPickableStones">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!]]></Text>
+		</Translation>
 	</Category>
 	<Category name="AI fieldwork task descriptions">	
 		<Translation name="CP_ai_taskDescriptionAttachHeader">
@@ -416,6 +437,9 @@
 		<Translation name="CP_ai_taskDescriptionCollectsBales">
 			<Text language="de"><![CDATA[Sammelt Ballen auf dem Feld]]></Text>
 			<Text language="en"><![CDATA[Collects bales on the field]]></Text>
+		</Translation>
+		<Translation name="CP_ai_taskDescriptionPicksRocks">
+			<Text language="en"><![CDATA[Picks stones on the field]]></Text>
 		</Translation>
 		<Translation name="CP_ai_taskDescriptionWrapsBales">
 			<Text language="de"><![CDATA[Wickelt Ballen auf dem Feld]]></Text>
@@ -1927,6 +1951,9 @@ The course is saved automatically on closing of the editor and overrides the sel
 		<Translation name="CP_infoTexts_errorTooFarFromField">
 			<Text language="de"><![CDATA[Fahrzeug ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Vehicle is too far away from the field.]]></Text>
+		</Translation>
+		<Translation name="CP_infoTexts_errorRockPickerFull">
+			<Text language="en"><![CDATA[Stone picker full, no place to dump on this field]]></Text>
 		</Translation>
 		<Translation name="CP_infoTexts_manualChopperWaiting">
 			<Text language="de"><![CDATA[Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung]]></Text>

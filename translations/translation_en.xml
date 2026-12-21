@@ -23,6 +23,7 @@
     <text name="CP_error_field_detection_still_running" text="Field detection still running."/>
     <text name="CP_error_field_detection_failed" text="Field detection failed."/>
     <text name="CP_error_not_on_field" text="Target is not on a field."/>
+    <text name="CP_error_rockPicker_noStonesOnMap" text="There are no stones on this map, or stones are disabled in this savegame."/>
     <text name="CP_error_unloader_to_far_away_from_field" text="Unloader too far away from the field."/>
     <text name="CP_error_start_position_to_far_away_from_field" text="Starting position too far away from the field."/>
     <text name="CP_error_giants_unloader_not_available" text="Giants unloader not available."/>
@@ -65,6 +66,8 @@
     <text name="CP_baleFinderJobParameters_baleWrapType_only_wrapped_bales" text="only wrapped"/>
     <text name="CP_baleFinderJobParameters_baleWrapType_only_not_wrapped_bales" text="only not wrapped"/>
     <text name="CP_baleFinder_balesLeftover" text="Bales left:"/>
+    <text name="CP_rockPicker_rocksLeft" text="Rocks left, m2:"/>
+    <text name="CP_rockPicker_finishReport" text="Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2)"/>
     <!---->
     <!--AI combine unloader job parameters-->
     <!---->
@@ -110,6 +113,7 @@
     <text name="CP_job_combineUnload" text="CP: Unload Combine"/>
     <text name="CP_job_bunkerSilo" text="CP: Silo work"/>
     <text name="CP_job_siloLoader" text="CP: Silo loading"/>
+    <text name="CP_job_rockPicker" text="CP: Rock picker"/>
     <text name="CP_ai_page_generate_course" text="CP: Generate fieldwork course"/>
     <text name="CP_ai_page_open_course_generator" text="CP: Open/close course generator"/>
     <!---->
@@ -124,6 +128,9 @@
     <text name="CP_ai_messageErrorAutomaticCutterAttachNotActive" text="AI worker %s has stopped work unexpectedly - automatic cutter attach disabled!"/>
     <text name="CP_ai_messageErrorWrongMissionFruitType" text="AI worker %s has stopped work unexpectedly - wrong fill type for mission selected!"/>
     <text name="CP_ai_messageErrorTooFarFromField" text="Vehicle is too far away from the field."/>
+    <text name="CP_ai_messageErrorRockPickerFull" text="AI worker %s has stopped work - the stone picker is full and there is no place to dump the stones on this field!"/>
+    <text name="CP_ai_messageErrorRockPickerNoStones" text="AI worker %s has stopped work - no stones to pick on this field!"/>
+    <text name="CP_ai_messageErrorRockPickerNoPickableStones" text="AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!"/>
     <!---->
     <!--AI fieldwork task descriptions-->
     <!---->
@@ -132,6 +139,7 @@
     <!--AI bale finder task descriptions-->
     <!---->
     <text name="CP_ai_taskDescriptionCollectsBales" text="Collects bales on the field"/>
+    <text name="CP_ai_taskDescriptionPicksRocks" text="Picks stones on the field"/>
     <text name="CP_ai_taskDescriptionWrapsBales" text="Wraps bales on the field"/>
     <!---->
     <!--AI combine unloader task descriptions-->
@@ -539,6 +547,7 @@ The course is saved automatically on closing of the editor and overrides the sel
     <text name="CP_infoTexts_errorPalletsAreFull" text="Pallets are full"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="No pallets"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Vehicle is too far away from the field."/>
+    <text name="CP_infoTexts_errorRockPickerFull" text="Stone picker full, no place to dump on this field"/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
     <!---->
     <!--Custom field manager-->

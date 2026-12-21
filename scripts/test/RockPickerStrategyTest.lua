@@ -1,0 +1,875 @@
+--- Runs the rock picker strategy (scripts/ai/strategies/AIDriveStrategyRockPicker.lua) with all its pure modules
+--- in a small simulated world: a field with stone patches, a vehicle that follows the strategy's courses, a
+--- picker that picks the stones under its work area and a hopper that discharges to the ground.
+--- The engine and the Courseplay base classes are stand-ins; the rock picker code is the real one.
+--- Run from scripts/test: lua RockPickerStrategyTest.lua
+lu = require("luaunit")
+package.path = package.path .. ";../?.lua;../ai/rockPicker/?.lua"
+require('CpObject')
+require('RockPickerConstants')
+require('RockPickerGeometry')
+require('RockPickerPlanner')
+require('RockPickerHopper')
+require('RockPickerLedger')
+require('RockPickerRecovery')
+require('RockPickerLockTable')
+require('RockPickerDischargeMonitor')
+require('RockPickerDumpSites')
+require('RockPickerScanner')
+
+local G = RockPickerGeometry
+local C = RockPickerConstants
+
+------------------------------------------------------------------------------------------------------------------------
+--- Engine stand-ins
+------------------------------------------------------------------------------------------------------------------------
+local sim
+
+g_updateLoopIndex = 0
+g_time = 0
+FillType = { STONE = 7, UNKNOWN = 0 }
+WorkAreaType = { STONEPICKER = 11 }
+FSBaseMission = { INGAME_NOTIFICATION_INFO = 3 }
+CpDebug = { DBG_FIELDWORK = 1, isChannelActive = function() return false end }
+StonePicker, Motorized, Wearable, MotorController, WearableController = {}, {}, {}, {}, {}
+RockPickerController = {}
+MathUtil = {
+    getYRotationFromDirection = function(dx, dz)
+        return math.atan2 and math.atan2(dx, dz) or math.atan(dx, dz)
+    end,
+}
+Utils = { overwrittenFunction = function(original) return original end }
+AIMessageManager = {}
+AIMessage = CpObject()
+AIMessage.new = function()
+    return {}
+end
+function AIMessage:getI18NText()
+    return ''
+end
+local function message(name)
+    local m = CpObject(AIMessage)
+    m.name = name
+    m.new = function()
+        return m()
+    end
+    return m
+end
+AIMessageSuccessFinishedJob = message('SUCCESS')
+AIMessageErrorTooFarFromField = message('TOO_FAR')
+AIMessageErrorCouldNotPrepare = message('COULD_NOT_PREPARE')
+AIMessageErrorBlockedByObject = message('BLOCKED')
+AIMessageErrorUnknown = message('UNKNOWN')
+AIMessageCpErrorNoPathFound = message('NO_PATH')
+AIMessageErrorIsFull = message('IS_FULL')
+dofile('../ai/AIMessages.lua')
+
+g_i18n = {
+    getText = function(_, key)
+        if key == 'CP_rockPicker_finishReport' then
+            return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f'
+        end
+        return key
+    end
+}
+
+local nodes = {}
+local function newNode(name)
+    local n = { name = name, x = 0, y = 0, z = 0, ry = 0 }
+    table.insert(nodes, n)
+    return n
+end
+
+--- Pure frame pose of the direction node.
+local function tractorPose()
+    return { x = sim.x, y = -sim.z }, { x = sim.dx, y = -sim.dz }
+end
+
+local function workCentre()
+    local p, u = tractorPose()
+    return G.offset(p, u, sim.rig.work.forward, sim.rig.work.left)
+end
+
+local function dischargePoint()
+    local p, u = tractorPose()
+    return G.offset(p, u, sim.rig.discharge.forward, sim.rig.discharge.left)
+end
+
+function getWorldTranslation(node)
+    if node == 'direction' or node == 'root' then
+        return sim.x, 0, sim.z
+    elseif node == 'workAreaWidth' or node == 'workAreaHeight' then
+        local w = workCentre()
+        return w.x, 0, -w.y
+    end
+    return node.x, node.y, node.z
+end
+
+function localDirectionToWorld(node, dx, dy, dz)
+    if node == 'direction' then
+        return sim.dx, 0, sim.dz
+    end
+    return math.sin(node.ry), 0, math.cos(node.ry)
+end
+
+function localToWorld(node, x, y, z)
+    return node.x, node.y, node.z
+end
+
+function setTranslation(node, x, y, z)
+    node.x, node.y, node.z = x, y, z
+end
+
+function setRotation(node, rx, ry, rz)
+    node.ry = ry
+end
+
+function getTerrainHeightAtWorldPos()
+    return 0
+end
+
+DensityMapHeightUtil = {
+    getFillLevelAtArea = function(fillType, x0, z0, x1, z1, x2, z2)
+        local n = 0
+        for _, h in ipairs(sim.heaps) do
+            if h.x >= math.min(x0, x1, x2) and h.x <= math.max(x0, x1, x2) and
+                    h.z >= math.min(z0, z1, z2) and h.z <= math.max(z0, z1, z2) then
+                n = n + h.litres
+            end
+        end
+        return n
+    end
+}
+
+g_densityMapHeightManager = {
+    getDensityMapHeightTypeByFillTypeIndex = function()
+        -- test input, not a measured game value
+        return { maxSurfaceAngle = math.rad(26) }
+    end
+}
+
+CpUtil = {
+    createNode = function(name, x, z, ry)
+        local n = newNode(name)
+        n.x, n.z, n.ry = x, z, ry or 0
+        return n
+    end,
+    destroyNode = function(node)
+        node.destroyed = true
+    end,
+    getName = function(o)
+        return tostring(o and o.name)
+    end,
+}
+
+CpMathUtil = {
+    isPointInPolygon = function(polygon, x, z)
+        local points = {}
+        for _, v in ipairs(polygon) do
+            table.insert(points, { x = v.x, y = -v.z })
+        end
+        return G.isPointInPolygon(G.preparePolygon(points), { x = x, y = -z })
+    end,
+    isWithinDistanceToPolygon = function(polygon, x, z, d)
+        local points = {}
+        for _, v in ipairs(polygon) do
+            table.insert(points, { x = v.x, y = -v.z })
+        end
+        return G.distanceToBoundary(G.preparePolygon(points), { x = x, y = -z }) <= d
+    end,
+}
+
+CpFieldUtil = {
+    getFieldIdAtWorldPosition = function()
+        return 7
+    end
+}
+
+AIUtil = {
+    getTurningRadius = function()
+        return 8
+    end,
+    getLength = function()
+        return 10
+    end,
+}
+
+State3D = CpObject()
+function State3D:init(x, y, t)
+    self.x, self.y, self.t = x, y, t
+end
+
+PathfinderUtil = {
+    dubinsSolver = {
+        solve = function(_, start, goal, r)
+            local d = math.sqrt((goal.x - start.x) ^ 2 + (goal.y - start.y) ^ 2)
+            return { getLength = function() return d end }
+        end
+    },
+    getVehiclePositionAsState3D = function(vehicle)
+        local p, u = tractorPose()
+        return State3D(p.x, p.y, G.toAngle(u))
+    end,
+}
+
+PathfinderContext = CpObject()
+function PathfinderContext:init(vehicle)
+    self.vehicle = vehicle
+end
+function PathfinderContext:allowReverse(v)
+    self._allowReverse = v
+    return self
+end
+function PathfinderContext:maxFruitPercent(v)
+    self._maxFruitPercent = v
+    return self
+end
+function PathfinderContext:ignoreTrailerAtStartRange(v)
+    self._ignoreTrailerAtStartRange = v
+    return self
+end
+
+--- Obstacles are circles in the pure frame; the detector box is the overlap box of the real detector.
+PathfinderCollisionDetector = CpObject()
+function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIgnore, ignoreFruitHeaps)
+    sim.detectorIgnoresHeaps = sim.detectorIgnoresHeaps or ignoreFruitHeaps
+end
+function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
+    sim.sweepBoxes = sim.sweepBoxes + 1
+    local c = { x = node.x, y = -node.z }
+    local u = { x = math.sin(node.ry), y = -math.cos(node.ry) }
+    local function inBox(p, r)
+        local d = G.sub(p, c)
+        return math.abs(G.dot(d, u)) <= params.length + r and math.abs(G.dot(d, G.left(u))) <= params.width + r
+    end
+    for _, o in ipairs(sim.obstacles) do
+        if inBox(o, o.r) then
+            return 1
+        end
+    end
+    for _, h in ipairs(sim.heaps) do
+        if inBox({ x = h.x, y = -h.z }, 1) then
+            return 1
+        end
+    end
+    return 0
+end
+
+--- A straight course through world points, every step m.
+Course = CpObject()
+function Course:init(points)
+    self.points = points
+end
+function Course.createFromTwoWorldPositions(vehicle, sx, sz, ex, ez, xOffset, zStartOffset, zEndOffset, step)
+    local d = math.sqrt((ex - sx) ^ 2 + (ez - sz) ^ 2)
+    local n = math.max(2, math.ceil(d / (step or 2)) + 1)
+    local points = {}
+    for i = 0, n - 1 do
+        local t = i / (n - 1)
+        table.insert(points, { x = sx + t * (ex - sx), z = sz + t * (ez - sz) })
+    end
+    return Course(points)
+end
+function Course.createStraightForwardCourse(vehicle, length)
+    return Course.createFromTwoWorldPositions(vehicle, sim.x, sim.z, sim.x + sim.dx * length, sim.z + sim.dz * length,
+            0, 0, 0, 1)
+end
+function Course:append(other)
+    for _, p in ipairs(other.points) do
+        table.insert(self.points, p)
+    end
+end
+function Course:getNumberOfWaypoints()
+    return #self.points
+end
+function Course:getWaypointPosition(ix)
+    return self.points[ix].x, 0, self.points[ix].z
+end
+function Course:isLastWaypointIx(ix)
+    return ix == #self.points
+end
+function Course:draw()
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Courseplay base strategy stand-in (only what the rock picker strategy uses)
+------------------------------------------------------------------------------------------------------------------------
+AIDriveStrategyCourse = CpObject()
+function AIDriveStrategyCourse:init(task, job)
+    self.states = {}
+    self:initStates({ INITIAL = {}, WAITING_FOR_PATHFINDER = {}, WAITING_FOR_FIELD_BOUNDARY_DETECTION = {} })
+    self.controllers = {}
+end
+function AIDriveStrategyCourse:initStates(states)
+    for k, v in pairs(states) do
+        self.states[k] = v
+        v.name = k
+    end
+end
+function AIDriveStrategyCourse:setAIVehicle(vehicle, jobParameters)
+    self.vehicle = vehicle
+    self.jobParameters = jobParameters
+    self.settings = vehicle.settings
+    self:initializeImplementControllers(vehicle)
+    self.ppc = {
+        getCurrentWaypointIx = function() return sim.ix end,
+        getGoalPointPosition = function() return sim.x, 0, sim.z end,
+        isReversing = function() return false end,
+    }
+    self.proximityController = {
+        registerBlockingVehicleListener = function() end,
+        registerBlockingObjectListener = function() end,
+    }
+    self.pathfinderController = sim.pathfinderController
+    self:setAllStaticParameters()
+    self:startWithoutCourse(jobParameters)
+end
+function AIDriveStrategyCourse:setAllStaticParameters()
+end
+function AIDriveStrategyCourse:addImplementController(vehicle, class, spec, states)
+    if class == RockPickerController then
+        return sim.picker, sim.controller
+    end
+end
+function AIDriveStrategyCourse:updateAIWorkStart()
+    return true
+end
+function AIDriveStrategyCourse:updateLowFrequencyImplementControllers()
+end
+function AIDriveStrategyCourse:updateLowFrequencyPathfinder()
+end
+function AIDriveStrategyCourse:updateImplementControllers()
+end
+function AIDriveStrategyCourse:update(dt)
+end
+function AIDriveStrategyCourse:waitForFieldBoundary()
+    return self.vehicle:cpGetFieldPolygon() ~= nil
+end
+function AIDriveStrategyCourse:getCanContinueWork()
+    return true
+end
+function AIDriveStrategyCourse:setMaxSpeed(speed)
+    if self.speedLoop ~= g_updateLoopIndex then
+        self.maxSpeed = math.huge
+        self.speedLoop = g_updateLoopIndex
+    end
+    self.maxSpeed = math.min(self.maxSpeed, speed)
+end
+function AIDriveStrategyCourse:checkProximitySensors()
+end
+function AIDriveStrategyCourse:startCourse(course, ix)
+    self.course = course
+    sim.course, sim.ix = course, ix
+end
+function AIDriveStrategyCourse:lowerImplements()
+    local obs = sim.controller:getDischargeObservation()
+    if not obs.isTipClosed then
+        sim.loweredWithTipOpen = sim.loweredWithTipOpen + 1
+    end
+    sim.lowered = true
+    sim.numLowered = sim.numLowered + 1
+end
+function AIDriveStrategyCourse:raiseImplements()
+    sim.lowered = false
+end
+function AIDriveStrategyCourse:onFinished()
+end
+function AIDriveStrategyCourse:delete()
+end
+function AIDriveStrategyCourse:debug(...)
+    if sim.verbose then
+        print(string.format(...))
+    end
+end
+function AIDriveStrategyCourse:info(...)
+    table.insert(sim.log, string.format(...))
+    if sim.verbose then
+        print(string.format(...))
+    end
+end
+
+dofile('../ai/strategies/AIDriveStrategyRockPicker.lua')
+
+------------------------------------------------------------------------------------------------------------------------
+--- The simulated picker
+------------------------------------------------------------------------------------------------------------------------
+local LITRES_PER_SQM = 5 -- test input (the engine reads StoneSystem:getLitersPerSqm)
+local DISCHARGE_PER_TICK = 50
+local START_TIP_TIME = 0.2
+
+local FakeController = CpObject()
+function FakeController:getFillLevel()
+    return sim.fill
+end
+function FakeController:getCapacity()
+    return sim.capacity
+end
+function FakeController:getFreeCapacity()
+    return sim.capacity - sim.fill
+end
+function FakeController:getWorkAreas()
+    return { { width = 'workAreaWidth', height = 'workAreaHeight' } }
+end
+function FakeController:measureRig()
+    return sim.rig
+end
+function FakeController:canDischargeToGround()
+    return true
+end
+function FakeController:getDischargeObservation()
+    return {
+        fillLevel = sim.fill,
+        isGround = sim.dischargeState == 2,
+        isOff = sim.dischargeState == 0,
+        isTipPastStart = sim.dischargeState == 2 and sim.tipTime >= START_TIP_TIME,
+        isTipClosed = sim.tipTime <= 0,
+    }
+end
+function FakeController:startDischargeToGround()
+    sim.dischargeState = 2
+end
+function FakeController:stopDischarge()
+    sim.dischargeState = 0
+end
+
+--- Stones on a 1 m grid of the pure frame, key "ix:iy" for the square ix..ix+1, iy..iy+1.
+local function stoneKey(ix, iy)
+    return ix .. ':' .. iy
+end
+
+local function addStones(x0, y0, x1, y1)
+    for ix = x0, x1 - 1 do
+        for iy = y0, y1 - 1 do
+            if not sim.stones[stoneKey(ix, iy)] then
+                sim.stones[stoneKey(ix, iy)] = { x = ix + 0.5, y = iy + 0.5 }
+                sim.numStones = sim.numStones + 1
+            end
+        end
+    end
+end
+
+local function countStones()
+    local n = 0
+    for _ in pairs(sim.stones) do
+        n = n + 1
+    end
+    return n
+end
+
+local function sampler(x0, y0, size)
+    local area = 0
+    for ix = math.floor(x0), math.ceil(x0 + size) - 1 do
+        for iy = math.floor(y0), math.ceil(y0 + size) - 1 do
+            local s = sim.stones[stoneKey(ix, iy)]
+            if s and s.x >= x0 and s.x < x0 + size and s.y >= y0 and s.y < y0 + size then
+                area = area + 1
+            end
+        end
+    end
+    if area == 0 then
+        return nil
+    end
+    return { stoneArea = area, pickableArea = sim.sowable and area or 0, litres = area * LITRES_PER_SQM,
+             accessible = sim.accessible }
+end
+
+RockPickerScanner.createEngineSampler = function(picker, farmId)
+    sim.samplerFarmId = farmId
+    if not sim.mapHasStones then
+        return nil
+    end
+    return sampler
+end
+
+local function pick()
+    local w = workCentre()
+    local _, u = tractorPose()
+    local l = G.left(u)
+    local half = sim.rig.work.width / 2
+    for ix = math.floor(w.x - 3), math.ceil(w.x + 3) do
+        for iy = math.floor(w.y - 3), math.ceil(w.y + 3) do
+            local key = stoneKey(ix, iy)
+            local s = sim.stones[key]
+            if s then
+                local d = G.sub(s, w)
+                if math.abs(G.dot(d, u)) <= 0.6 and math.abs(G.dot(d, l)) <= half then
+                    sim.stones[key] = nil
+                    if sim.fill + LITRES_PER_SQM > sim.capacity then
+                        -- the engine skips the full check while the AI is active: these stones are lost
+                        sim.destroyedLitres = sim.destroyedLitres + LITRES_PER_SQM
+                    else
+                        sim.fill = sim.fill + LITRES_PER_SQM
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function updateDischarge()
+    if sim.dischargeState == 2 then
+        sim.tipTime = math.min(1, sim.tipTime + 0.1)
+    else
+        sim.tipTime = math.max(0, sim.tipTime - 0.1)
+    end
+    if sim.dischargeState == 2 and sim.tipTime >= START_TIP_TIME and sim.fill > 0 then
+        local D = dischargePoint()
+        local x, z = D.x, -D.y
+        local heap
+        for _, h in ipairs(sim.heaps) do
+            if math.abs(h.x - x) < 0.5 and math.abs(h.z - z) < 0.5 then
+                heap = h
+            end
+        end
+        if not heap then
+            heap = { x = x, z = z, litres = 0 }
+            table.insert(sim.heaps, heap)
+        end
+        if not sim.accessLand(x, z) then
+            -- the engine discharges nothing on land the farm may not use
+            return
+        end
+        local amount = math.min(DISCHARGE_PER_TICK, sim.fill, sim.heapLimit - heap.litres)
+        if amount > 0 then
+            heap.litres = heap.litres + amount
+            sim.fill = sim.fill - amount
+        end
+        if sim.fill <= 0 then
+            -- stopDischargeOnEmpty
+            sim.dischargeState = 0
+        end
+    end
+end
+
+--- Moves the vehicle along the current course, calls the waypoint callbacks.
+local function move(speed)
+    if not sim.course or speed <= 0 then
+        return
+    end
+    local budget = 1
+    while budget > 0 do
+        local course = sim.course
+        local wp = course.points[sim.ix]
+        if not wp then
+            return
+        end
+        local dx, dz = wp.x - sim.x, wp.z - sim.z
+        local d = math.sqrt(dx * dx + dz * dz)
+        if d > 1e-6 then
+            sim.dx, sim.dz = dx / d, dz / d
+        end
+        if d <= budget then
+            sim.x, sim.z = wp.x, wp.z
+            budget = budget - d
+            local ix = sim.ix
+            local next = course.points[ix + 1]
+            if next then
+                local nx, nz = next.x - sim.x, next.z - sim.z
+                local nd = math.sqrt(nx * nx + nz * nz)
+                if nd > 1e-6 then
+                    sim.dx, sim.dz = nx / nd, nz / nd
+                end
+            end
+            sim.s:onWaypointPassed(ix, course)
+            if sim.course ~= course or sim.stopped then
+                return
+            end
+            if ix >= #course.points then
+                return
+            end
+            sim.ix = ix + 1
+        else
+            sim.x, sim.z = sim.x + sim.dx * budget, sim.z + sim.dz * budget
+            budget = 0
+        end
+        if sim.lowered then
+            pick()
+        end
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Scenario set up and run
+------------------------------------------------------------------------------------------------------------------------
+--- Degelman like rig, the same fixture as RockPickerTest (test input, not measured from the game).
+local function rig()
+    return {
+        boxes = {
+            { front = 3, back = -1.5, left = 1.3, right = -1.3 },
+            { front = -1.5, back = -7.5, left = -0.95, right = -4.25 },
+        },
+        work = { left = -2.6, forward = -4.5, width = 2 },
+        discharge = { left = -2.6, forward = -7.2, height = 1.17 },
+        hitchToAxle = 3.9,
+        turningRadius = 8,
+    }
+end
+
+local function setting(v)
+    return { getValue = function() return v end }
+end
+
+--- A rectangular field 0..w x 0..h in the pure frame (world z = -y).
+local function newSim(w, h, options)
+    options = options or {}
+    sim = {
+        stones = {}, numStones = 0, heaps = {}, obstacles = {}, log = {}, nodes = nodes,
+        x = 10, z = -10, dx = 1, dz = 0,
+        fill = 0, capacity = options.capacity or 400, destroyedLitres = 0,
+        dischargeState = 0, tipTime = 0, heapLimit = options.heapLimit or math.huge,
+        lowered = false, numLowered = 0, loweredWithTipOpen = 0, movedWhileDischarging = 0,
+        sweepBoxes = 0, stopped = false, rig = rig(),
+        mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
+        accessible = options.accessible ~= false,
+        accessLand = options.accessLand or function() return true end,
+        notifications = {},
+    }
+    sim.boundary = { { x = 0, y = 0, z = 0 }, { x = w, y = 0, z = 0 }, { x = w, y = 0, z = -h }, { x = 0, y = 0, z = -h } }
+    g_currentMission = {
+        stoneSystem = { getMapHasStones = function() return sim.mapHasStones end },
+        missionInfo = { stonesEnabled = options.stonesEnabled ~= false },
+        accessHandler = { canFarmAccessLand = function(_, farmId, x, z) return sim.accessLand(x, z) end },
+        addIngameNotification = function(_, t, text) table.insert(sim.notifications, text) end,
+        terrainRootNode = 'terrain',
+    }
+    sim.picker = { name = 'picker', getIsAccessibleAtWorldPosition = function() return sim.accessible end }
+    sim.controller = FakeController()
+    sim.pathfinderController = {
+        registerListeners = function(ctrl, object, success, failed, obstacleAtStart)
+            ctrl.object, ctrl.success, ctrl.obstacleAtStart = object, success, obstacleAtStart
+        end,
+        findPathToGoal = function(ctrl, context, goal)
+            sim.numPaths = (sim.numPaths or 0) + 1
+            sim.lastContext = context
+            -- synchronous like the FS25 pathfinder (no coroutines): the callback runs inside this call
+            local course = Course.createFromTwoWorldPositions(nil, sim.x, sim.z, goal.x, -goal.y, 0, 0, 0, 3)
+            ctrl.success(ctrl.object, ctrl, true, course)
+        end,
+    }
+    local vehicle = {
+        name = 'tractor', rootNode = 'root',
+        settings = { fieldSpeed = setting(20), fieldWorkSpeed = setting(8), turnSpeed = setting(6),
+                     avoidFruit = setting(true) },
+        getAIDirectionNode = function() return 'direction' end,
+        getActiveFarm = function() return 3 end,
+        cpGetFieldPolygon = function() return sim.boundary end,
+        cpGetIslandPolygons = function() return {} end,
+        cpGetFieldPosition = function() return 20, -20 end,
+        getAttachedImplements = function() return {} end,
+        getName = function() return 'tractor' end,
+        prepareForAIDriving = function() sim.folded = true end,
+        getIsAIReadyToDrive = function() return true end,
+        stopCurrentAIJob = function(_, msg)
+            sim.stopped = true
+            sim.message = msg
+        end,
+    }
+    sim.vehicle = vehicle
+    return sim
+end
+
+local function startStrategy()
+    local jobParameters = { startPosition = { getPosition = function() return nil end, getAngle = function() return nil end } }
+    sim.s = AIDriveStrategyRockPicker({}, {})
+    sim.s:setAIVehicle(sim.vehicle, jobParameters)
+end
+
+local function run(maxTicks)
+    startStrategy()
+    sim.ticks = 0
+    for _ = 1, maxTicks do
+        sim.ticks = sim.ticks + 1
+        g_updateLoopIndex = g_updateLoopIndex + 1
+        g_time = g_time + 50
+        sim.s:update(50)
+        local _, _, _, speed = sim.s:getDriveData(50)
+        if sim.stopped then
+            break
+        end
+        updateDischarge()
+        if sim.dischargeState ~= 0 or sim.tipTime > 0 then
+            if (speed or 0) > 0 then
+                sim.movedWhileDischarging = sim.movedWhileDischarging + 1
+            end
+        else
+            move(speed or 0)
+        end
+        if sim.stopped then
+            break
+        end
+    end
+    if os.getenv('RP_VERBOSE') then
+        print(string.format('ticks %d, stopped %s %s, stones %d/%d, heaps %d, paths %s, lowered %d', sim.ticks,
+                tostring(sim.stopped), sim.message and sim.message.name or '-', countStones(), sim.numStones,
+                #sim.heaps, tostring(sim.numPaths), sim.numLowered))
+        for _, l in ipairs(sim.log) do
+            print('  ' .. l)
+        end
+    end
+    if sim.stopped then
+        -- CpAIJob.stop: onFinished, then the task deletes the strategy
+        sim.s:onFinished(true)
+        sim.s:delete()
+    end
+end
+
+local function minDistanceToBoundary(p)
+    local points = {}
+    for _, v in ipairs(sim.boundary) do
+        table.insert(points, { x = v.x, y = -v.z })
+    end
+    return G.distanceToBoundary(G.preparePolygon(points), p)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Tests
+------------------------------------------------------------------------------------------------------------------------
+TestRockPickerStrategy = {}
+
+--- Three patches, a hopper that holds less than the field: lanes, dumps on the inset ring, field clean.
+function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
+    newSim(120, 80, { capacity = 400 })
+    addStones(30, 30, 40, 36)
+    addStones(60, 20, 68, 28)
+    addStones(85, 50, 95, 56)
+    local total = countStones()
+    run(40000)
+    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0, 'stones left on the field')
+    lu.assertEquals(sim.destroyedLitres, 0, 'picked while full')
+    lu.assertEquals(sim.loweredWithTipOpen, 0, 'lowered with the tip open')
+    lu.assertEquals(sim.movedWhileDischarging, 0, 'moved while the tip was open')
+    lu.assertTrue(#sim.heaps >= math.ceil(total * LITRES_PER_SQM / sim.capacity) - 1, 'dumps')
+    local dumped = 0
+    for _, h in ipairs(sim.heaps) do
+        dumped = dumped + h.litres
+        local d = minDistanceToBoundary({ x = h.x, y = -h.z })
+        lu.assertTrue(d >= C.DUMP_RING_INSET - 0.5, string.format('heap %.1f m from the edge', d))
+    end
+    lu.assertEquals(dumped + sim.fill, total * LITRES_PER_SQM)
+    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s), 'locks released')
+    lu.assertEquals(sim.samplerFarmId, 3, 'scans for the job farm')
+    lu.assertEquals(sim.lastContext._allowReverse, false)
+    lu.assertFalse(sim.detectorIgnoresHeaps, 'the sweep sees heaps')
+    lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
+    lu.assertEquals(#sim.notifications, 1, 'one end notification')
+end
+
+--- The heap grows up to the discharge: no progress, the next point is one spacing further up the line.
+function TestRockPickerStrategy:testNoProgressMovesToTheNextPoint()
+    newSim(120, 80, { capacity = 400, heapLimit = 150 })
+    addStones(40, 30, 50, 38)
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(#sim.heaps >= 3, 'several dump points')
+    -- different dump points are at least a heap diameter apart
+    for i = 1, #sim.heaps do
+        for j = i + 1, #sim.heaps do
+            local a, b = sim.heaps[i], sim.heaps[j]
+            local d = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+            lu.assertTrue(d >= 2 * sim.s.heapRadius, string.format('heaps %.1f m apart', d))
+        end
+    end
+end
+
+--- No land the farm may use for dumping: the rock picker full message, not the AutoDrive full message.
+function TestRockPickerStrategy:testNoDumpSiteStopsWithRockPickerFull()
+    newSim(120, 80, { capacity = 200, accessLand = function() return false end })
+    addStones(30, 30, 45, 40)
+    run(40000)
+    lu.assertTrue(sim.stopped)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
+    lu.assertNotEquals(sim.message.name, AIMessageErrorIsFull.name)
+    lu.assertEquals(sim.destroyedLitres, 0)
+    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
+end
+
+function TestRockPickerStrategy:testNoStonesOnMap()
+    newSim(60, 60, { mapHasStones = false })
+    run(100)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoStones.name)
+end
+
+function TestRockPickerStrategy:testStonesDisabled()
+    newSim(60, 60, { stonesEnabled = false })
+    addStones(20, 20, 30, 30)
+    run(100)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoStones.name)
+end
+
+function TestRockPickerStrategy:testNoStonesOnField()
+    newSim(60, 60)
+    run(1000)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoStones.name)
+end
+
+--- Stones only on sown ground (the engine picks only on sowable ground): nothing pickable.
+function TestRockPickerStrategy:testNothingPickable()
+    newSim(60, 60, { sowable = false })
+    addStones(20, 20, 30, 30)
+    run(1000)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
+end
+
+--- No access to the land (contract ended, land not owned): nothing pickable.
+function TestRockPickerStrategy:testNoAccess()
+    newSim(60, 60, { accessible = false })
+    addStones(20, 20, 30, 30)
+    run(1000)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
+end
+
+--- A tree at the end of a long patch: the lanes are clipped before their lead-in, lane and exit zone (E3) reach
+--- the tree, the rest is left over as blocked, the job ends.
+function TestRockPickerStrategy:testObstacleInPatch()
+    newSim(140, 80, { capacity = 4000 })
+    addStones(30, 30, 80, 36)
+    table.insert(sim.obstacles, { x = 76, y = 33, r = 1 })
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(countStones() > 0, 'stones near the tree are left')
+    lu.assertTrue(countStones() < sim.numStones / 2, 'most stones picked')
+    local _, byReason = sim.s.ledger:getAreas()
+    lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'left over as blocked')
+    lu.assertEquals(sim.destroyedLitres, 0)
+end
+
+--- A tree in the middle of a short patch: no lane has room for its exit zone in either direction (E3), the
+--- patch is left over as blocked and the job still ends with success.
+function TestRockPickerStrategy:testObstacleBlocksShortPatch()
+    newSim(120, 80, { capacity = 2000 })
+    addStones(30, 30, 50, 36)
+    table.insert(sim.obstacles, { x = 40, y = 33, r = 1 })
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local total, byReason = sim.s.ledger:getAreas()
+    lu.assertEquals(total, byReason[RockPickerLedger.BLOCKED], 'all left over is blocked')
+    lu.assertEquals(sim.destroyedLitres, 0)
+end
+
+--- A cell that keeps its stones (the picker misses it) is blacklisted after two passes, the job ends.
+function TestRockPickerStrategy:testCellThatKeepsStonesIsBlacklisted()
+    newSim(120, 80, { capacity = 2000 })
+    addStones(30, 30, 40, 36)
+    -- stones that the simulated picker never picks: refilled every tick
+    local stubborn = { x = 34.5, y = 32.5 }
+    local refill = function()
+        sim.stones[stoneKey(34, 32)] = stubborn
+    end
+    refill()
+    -- run with a refill hook in the discharge step
+    local updateDischargeOriginal = updateDischarge
+    updateDischarge = function()
+        refill()
+        updateDischargeOriginal()
+    end
+    run(40000)
+    updateDischarge = updateDischargeOriginal
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local total, byReason = sim.s.ledger:getAreas()
+    lu.assertTrue((byReason[RockPickerLedger.BLACKLISTED] or 0) > 0, 'blacklisted')
+end
+
+os.exit(lu.LuaUnit.run())

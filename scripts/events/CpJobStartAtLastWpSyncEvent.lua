@@ -26,6 +26,9 @@ function CpJobStartAtLastWpSyncEvent:readStream(streamId, connection)
 	--- Bale finder job
 	self.vehicle.spec_cpAIBaleFinder.cpJobStartAtLastWp:readStream(streamId, connection)
 
+	--- Rock picker job
+	self.vehicle.spec_cpAIRockPicker.cpJobStartAtLastWp:readStream(streamId, connection)
+
 	self:run(connection)
 end
 
@@ -37,6 +40,9 @@ function CpJobStartAtLastWpSyncEvent:writeStream(streamId, connection)
 
 	--- Bale finder job
 	self.vehicle.spec_cpAIBaleFinder.cpJobStartAtLastWp:writeStream(streamId, connection)
+
+	--- Rock picker job
+	self.vehicle.spec_cpAIRockPicker.cpJobStartAtLastWp:writeStream(streamId, connection)
 
 end
 

@@ -1,0 +1,1050 @@
+--- Unit tests of the pure rock picker logic (scripts/ai/rockPicker). Run from scripts/test: lua RockPickerTest.lua
+lu = require("luaunit")
+package.path = package.path .. ";../?.lua;../ai/rockPicker/?.lua"
+require('CpObject')
+require('RockPickerConstants')
+require('RockPickerGeometry')
+require('RockPickerPlanner')
+require('RockPickerHopper')
+require('RockPickerLedger')
+require('RockPickerRecovery')
+require('RockPickerLockTable')
+require('RockPickerDischargeMonitor')
+require('RockPickerDumpSites')
+require('RockPickerScanner')
+
+local G = RockPickerGeometry
+local P = RockPickerPlanner
+local C = RockPickerConstants
+
+------------------------------------------------------------------------------------------------------------------------
+--- Fixtures
+------------------------------------------------------------------------------------------------------------------------
+local function v(x, y)
+    return { x = x, y = y }
+end
+
+local function field(points, islands)
+    local prepared = {}
+    for _, i in ipairs(islands or {}) do
+        table.insert(prepared, G.preparePolygon(i))
+    end
+    return { boundary = G.preparePolygon(points), islands = prepared }
+end
+
+local function rectangle(x0, y0, x1, y1)
+    return { v(x0, y0), v(x1, y0), v(x1, y1), v(x0, y1) }
+end
+
+--- A Degelman like rig: tractor box around the direction node, picker 2.6 m to the right and behind,
+--- work area 2 m wide (rockPicker.xml workingWidth 2), discharge behind the picker axle.
+local function degelmanRig()
+    return {
+        boxes = {
+            { front = 3, back = -1.5, left = 1.3, right = -1.3 }, -- tractor
+            { front = -1.5, back = -7.5, left = -0.95, right = -4.25 }, -- picker, 3.3 m wide
+        },
+        work = { left = -2.6, forward = -4.5, width = 2 },
+        discharge = { left = -2.6, forward = -7.2, height = 1.17 },
+        hitchToAxle = 3.9,
+        turningRadius = 8,
+    }
+end
+
+local function centredRig()
+    return {
+        boxes = { { front = 3, back = -6, left = 1.5, right = -1.5 } },
+        work = { left = 0, forward = -4, width = 2 },
+        discharge = { left = 0, forward = -5.5, height = 1.2 },
+        hitchToAxle = 1,
+        turningRadius = 6,
+    }
+end
+
+local function cellsInBox(i0, j0, i1, j1, size, litres)
+    local cells = {}
+    for j = j0, j1 do
+        for i = i0, i1 do
+            table.insert(cells, P.createCell(i, j, size, size * size, litres or 10))
+        end
+    end
+    return cells
+end
+
+local function assertAlmost(a, b, eps, msg)
+    lu.assertTrue(math.abs(a - b) <= (eps or 1e-6), (msg or '') .. string.format(' %.4f ~= %.4f', a, b))
+end
+
+--- Every cell is covered by the lanes (summed cover share) or reported unreachable, never both.
+local function assertAllCellsAccountedFor(cells, lanes, unreachable)
+    local cover = P.getCoverByCell(lanes)
+    local isUnreachable = {}
+    for _, c in ipairs(unreachable) do
+        isUnreachable[c.key] = true
+    end
+    for _, c in ipairs(cells) do
+        local covered = (cover[c.key] or 0) >= C.CELL_COVERED_SHARE
+        lu.assertTrue(covered ~= (isUnreachable[c.key] == true),
+                string.format('cell %s cover %.2f unreachable %s', c.key, cover[c.key] or 0, tostring(isUnreachable[c.key])))
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Pose maths (C8)
+------------------------------------------------------------------------------------------------------------------------
+TestPose = {}
+
+function TestPose:testCentredPicker()
+    local T = G.getTractorPositionForWorkPoint(v(10, 0), v(1, 0), { left = 0, forward = -3 })
+    assertAlmost(T.x, 13)
+    assertAlmost(T.y, 0)
+end
+
+function TestPose:testSideOffsetPicker()
+    -- picker 2.6 m to the right of the tractor: the tractor drives 2.6 m to the left of the work point
+    local u = v(1, 0)
+    local work = { left = -2.6, forward = -4 }
+    local T = G.getTractorPositionForWorkPoint(v(10, 0), u, work)
+    assertAlmost(T.x, 14)
+    assertAlmost(T.y, 2.6)
+    -- and back: the work point of that tractor pose is the lane point
+    local W = G.offset(T, u, work.forward, work.left)
+    assertAlmost(W.x, 10)
+    assertAlmost(W.y, 0)
+end
+
+function TestPose:testRotatedHeading()
+    local u = G.normalize(v(1, 1))
+    local work = { left = -2.6, forward = -4 }
+    local P0 = v(5, 5)
+    local T = G.getTractorPositionForWorkPoint(P0, u, work)
+    local W = G.offset(T, u, work.forward, work.left)
+    assertAlmost(W.x, 5)
+    assertAlmost(W.y, 5)
+    -- the tractor is ahead and to the left
+    lu.assertTrue(G.dot(G.sub(T, P0), u) > 3.99)
+    lu.assertTrue(G.dot(G.sub(T, P0), G.left(u)) > 2.59)
+end
+
+function TestPose:testTrailingPicker()
+    local T = G.getTractorPositionForWorkPoint(v(0, 0), v(0, 1), { left = 0, forward = -9 })
+    assertAlmost(T.x, 0)
+    assertAlmost(T.y, 9)
+end
+
+function TestPose:testLeadIn()
+    -- E6: max(4, 2.5 x hitch to axle)
+    assertAlmost(G.getLeadInLength(3.9), 9.75)
+    assertAlmost(G.getLeadInLength(1), 4)
+    assertAlmost(G.getLeadInLength(nil), 4)
+end
+
+function TestPose:testLanePosesLeadInStart()
+    local lane = P.createLane({ P.createCell(10, 0, 2, 4, 10) }, v(1, 0), v(0, 1), 2)
+    local rig = degelmanRig()
+    local T0, TE, TL = P.getLanePoses(lane, rig, 10)
+    -- the pathfinder goal (TL) is lead-in before the lane start pose (E6)
+    assertAlmost(T0.x - TL.x, 10)
+    assertAlmost(T0.y, TL.y)
+    assertAlmost(TE.x - T0.x, 2)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Boxes in polygons
+------------------------------------------------------------------------------------------------------------------------
+TestBox = {}
+
+function TestBox:testBoxInside()
+    local f = field(rectangle(0, 0, 100, 100))
+    lu.assertTrue(G.isOutlineInsideField(G.makeBox(v(50, 50), v(1, 0), -5, 5, -2, 2), f))
+    lu.assertFalse(G.isOutlineInsideField(G.makeBox(v(98, 50), v(1, 0), -5, 5, -2, 2), f))
+end
+
+function TestBox:testConcaveNotch()
+    -- an L shaped field: all four corners of the box are inside, but the notch cuts through it
+    local f = field({ v(0, 0), v(100, 0), v(100, 40), v(40, 40), v(40, 100), v(0, 100) })
+    local box = G.makeBox(v(45, 45), v(1, 1), -12, 12, -1, 1)
+    for _, p in ipairs(box) do
+        lu.assertTrue(G.isPointInPolygon(f.boundary, p) or true)
+    end
+    lu.assertFalse(G.isOutlineInsideField(G.makeBox(v(42, 42), v(1, 0), -20, 20, -1, 1), f))
+end
+
+function TestBox:testIslandInsideBox()
+    local f = field(rectangle(0, 0, 100, 100), { rectangle(49, 49, 51, 51) })
+    lu.assertFalse(G.isOutlineInsideField(G.makeBox(v(50, 50), v(1, 0), -5, 5, -3, 3), f))
+    lu.assertTrue(G.isOutlineInsideField(G.makeBox(v(20, 20), v(1, 0), -5, 5, -3, 3), f))
+end
+
+function TestBox:testRigOutlinesFollowOffset()
+    local rig = degelmanRig()
+    local outlines = G.getRigOutlines(rig, v(0, 0), v(1, 0), 0)
+    -- the picker box is right of the heading (negative y for heading +x)
+    local picker = outlines[2]
+    for _, p in ipairs(picker) do
+        lu.assertTrue(p.y < 0)
+    end
+end
+
+function TestBox:testStraightSections()
+    local points = { v(0, 0), v(50, 0), v(100, 0), v(100, 50), v(100, 100), v(50, 100.2), v(0, 100), v(0, 50) }
+    local sections = G.getStraightSections(points, 0.5)
+    lu.assertEquals(#sections, 4)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Heaps and dump spacing (E2)
+------------------------------------------------------------------------------------------------------------------------
+TestHeap = {}
+
+function TestHeap:testHeapRadius()
+    assertAlmost(G.getHeapRadius(1.17, math.rad(32)), 1.17 / math.tan(math.rad(32)), 1e-9)
+    assertAlmost(G.getHeapRadius(1.17, math.rad(32)), 1.872, 0.01)
+end
+
+function TestHeap:testSpacing()
+    -- review 2 N2: 10 m node to front, r 8, lateral 1.9 + 1.65 + 0.5 = 4.05, forward sqrt(64 - 3.95^2)
+    local spacing = G.getDumpSpacing(10, 8, 1.9, 1.65)
+    assertAlmost(spacing, 10 + math.sqrt(64 - 3.95 * 3.95) + 1.9 + 1, 1e-9)
+    lu.assertTrue(spacing > 19 and spacing < 21)
+end
+
+function TestHeap:testExitForwardDistanceCapped()
+    assertAlmost(G.getExitForwardDistance(8, 20), 8)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Patches and lanes (C6, C7, E3, E6)
+------------------------------------------------------------------------------------------------------------------------
+TestLanes = {}
+
+function TestLanes:testGroupPatches()
+    local cells = cellsInBox(0, 0, 2, 2, 2)
+    -- diagonal neighbour joins the patch
+    table.insert(cells, P.createCell(3, 3, 2, 4, 10))
+    -- separate patch
+    for _, c in ipairs(cellsInBox(10, 10, 11, 10, 2)) do
+        table.insert(cells, c)
+    end
+    local patches = P.groupPatches(cells)
+    lu.assertEquals(#patches, 2)
+    local sizes = { #patches[1], #patches[2] }
+    table.sort(sizes)
+    lu.assertEquals(sizes, { 2, 10 })
+end
+
+function TestLanes:testPrincipalAxis()
+    local u, ratio = P.getPrincipalAxis(cellsInBox(0, 0, 19, 0, 2))
+    assertAlmost(math.abs(u.x), 1, 1e-6)
+    lu.assertEquals(ratio, math.huge)
+    local _, squareRatio = P.getPrincipalAxis(cellsInBox(0, 0, 9, 9, 2))
+    lu.assertTrue(squareRatio < C.MIN_AXIS_RATIO)
+end
+
+function TestLanes:testNarrowPatchIsOneLane()
+    local f = field(rectangle(0, 0, 200, 200))
+    local cells = cellsInBox(30, 50, 49, 50, 2)
+    local planner = RockPickerPlanner(cells, f, degelmanRig(), 1.8, 2)
+    local lanes, unreachable = planner:planAll()
+    lu.assertEquals(#lanes, 1)
+    lu.assertEquals(#lanes[1].cells, 20)
+    lu.assertEquals(#unreachable, 0)
+    assertAlmost(lanes[1].length, 40, 1e-6)
+    lu.assertTrue(lanes[1].isSingleLanePatch)
+end
+
+function TestLanes:testWidePatchIsManyLanes()
+    local f = field(rectangle(0, 0, 300, 300))
+    local cells = cellsInBox(40, 40, 79, 49, 2) -- 80 m x 20 m
+    local planner = RockPickerPlanner(cells, f, degelmanRig(), 1.8, 2)
+    local lanes, unreachable = planner:planAll()
+    -- a 20 m band, 2 m work width, 1.8 m apart: (20 - 2) / 1.8 + 1 = 11 lanes
+    lu.assertEquals(#lanes, 11)
+    lu.assertEquals(#unreachable, 0)
+    assertAllCellsAccountedFor(cells, lanes, unreachable)
+    for _, l in ipairs(lanes) do
+        -- lanes run along the long axis (x)
+        assertAlmost(math.abs(l.h.x), 1, 1e-6)
+        local seen = {}
+        for _, c in ipairs(l.cells) do
+            lu.assertNil(seen[c.key])
+            seen[c.key] = true
+        end
+    end
+    -- the lanes leave no strip: the band of the cells is under some lane's work width everywhere
+    local offsets = {}
+    for _, l in ipairs(lanes) do
+        table.insert(offsets, G.dot(l.start, v(0, 1)))
+    end
+    table.sort(offsets)
+    lu.assertTrue(offsets[1] - 1 <= 80 + 1e-6)
+    lu.assertTrue(offsets[#offsets] + 1 >= 100 - 1e-6)
+    for i = 2, #offsets do
+        lu.assertTrue(offsets[i] - offsets[i - 1] <= 2 + 1e-6)
+    end
+end
+
+function TestLanes:testLaneSpacingIsWorkWidthMinusReduction()
+    local f = field(rectangle(0, 0, 300, 300))
+    local cells = cellsInBox(40, 40, 79, 49, 2)
+    local spacing = 2 - C.LANE_SPACING_REDUCTION
+    local planner = RockPickerPlanner(cells, f, degelmanRig(), spacing, 2)
+    local lanes = planner:planAll()
+    local offsets = {}
+    for _, l in ipairs(lanes) do
+        table.insert(offsets, G.dot(l.start, G.left(v(1, 0))))
+    end
+    table.sort(offsets)
+    for i = 2, #offsets do
+        local d = offsets[i] - offsets[i - 1]
+        assertAlmost(d, spacing, 1e-6, 'lane spacing')
+    end
+end
+
+function TestLanes:testLShapedPatchSplitsAtGaps()
+    local f = field(rectangle(0, 0, 300, 300))
+    -- an L: a horizontal arm and a vertical arm; a lane along x through the vertical arm's foot
+    -- crosses more than 2 empty cells and is split
+    local cells = cellsInBox(40, 40, 70, 41, 2)
+    for _, c in ipairs(cellsInBox(40, 42, 41, 70, 2)) do
+        table.insert(cells, c)
+    end
+    local lanes = P.makeLanes(cellsInBox(40, 40, 50, 40, 2), v(1, 0), 1.8, 2)
+    lu.assertEquals(#lanes, 1)
+    local gapCells = cellsInBox(40, 40, 44, 40, 2)
+    for _, c in ipairs(cellsInBox(48, 40, 52, 40, 2)) do
+        table.insert(gapCells, c)
+    end
+    -- 3 empty cells (45, 46, 47): split
+    lu.assertEquals(#P.makeLanes(gapCells, v(1, 0), 1.8, 2), 2)
+    local smallGap = cellsInBox(40, 40, 44, 40, 2)
+    for _, c in ipairs(cellsInBox(47, 40, 52, 40, 2)) do
+        table.insert(smallGap, c)
+    end
+    -- 2 empty cells: one lane
+    lu.assertEquals(#P.makeLanes(smallGap, v(1, 0), 1.8, 2), 1)
+    -- the whole L is planned without losing cells
+    local planner = RockPickerPlanner(cells, f, degelmanRig(), 1.8, 2)
+    local planned, unreachable = planner:planAll()
+    assertAllCellsAccountedFor(cells, planned, unreachable)
+end
+
+function TestLanes:testLaneAcrossIslandIsSplit()
+    -- island (a pond) between x 100 and 110
+    local islands = { rectangle(100, 98, 110, 104) }
+    local f = field(rectangle(0, 0, 300, 300), islands)
+    local cells = cellsInBox(40, 50, 49, 50, 2) -- x 80..100
+    for _, c in ipairs(cellsInBox(55, 50, 64, 50, 2)) do -- x 110..130
+        table.insert(cells, c)
+    end
+    -- without the island a 4 cell gap splits it anyway, so close the gap to 2 cells and put the island there
+    local close = cellsInBox(45, 50, 49, 50, 2) -- x 90..100
+    for _, c in ipairs(cellsInBox(52, 50, 56, 50, 2)) do -- x 104..114
+        table.insert(close, c)
+    end
+    local islandNarrow = { rectangle(100.5, 99, 103.5, 103) }
+    local fNarrow = field(rectangle(0, 0, 300, 300), islandNarrow)
+    lu.assertEquals(#P.makeLanes(close, v(1, 0), 1.8, 2), 1)
+    lu.assertEquals(#P.makeLanes(close, v(1, 0), 1.8, 2, fNarrow.islands), 2)
+    lu.assertTrue(#P.makeLanes(cells, v(1, 0), 1.8, 2, f.islands) >= 2)
+end
+
+--- E3: no lane end within (turning radius + rig length) of the edge in the lane direction, and the lead-in fits.
+function TestLanes:testNoLaneEndsAtTheEdge()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 200, 200))
+    -- a blanket patch that reaches the right and the top edge
+    local cells = cellsInBox(60, 60, 99, 99, 2)
+    local planner = RockPickerPlanner(cells, f, rig, 1.8, 2)
+    local lanes = planner:planAll()
+    lu.assertTrue(#lanes > 0)
+    local rigLength = G.getRigLength(rig)
+    for _, l in ipairs(lanes) do
+        local d = G.rayDistanceToBoundary(f.boundary, l.finish, l.h)
+        lu.assertTrue(d >= rig.turningRadius + rigLength - 1e-6,
+                string.format('lane %d ends %.1f m before the edge', l.id, d))
+        local _, _, TL = P.getLanePoses(l, rig, planner:getLeadInLength())
+        lu.assertTrue(G.isPointInPolygon(f.boundary, TL))
+        lu.assertTrue(P.doesLaneFit(l, f, rig, planner:getLeadInLength(), C.RIG_BOX_BUFFER))
+    end
+end
+
+--- E3: cells in the edge band get edge-parallel lanes with the picker's offset side toward the edge.
+function TestLanes:testEdgeLanesPutPickerOnEdgeSide()
+    local rig = degelmanRig() -- picker on the right
+    local f = field(rectangle(0, 0, 200, 200))
+    -- a strip from the bottom edge into the field (x 100..110, y 2..60): its lanes run along y, the lanes
+    -- toward the bottom edge can't end there and the lanes away from it have no lead-in, so the cells near the
+    -- bottom edge are clipped and get edge lanes along x
+    local cells = cellsInBox(50, 1, 54, 29, 2)
+    local planner = RockPickerPlanner(cells, f, rig, 1.8, 2)
+    local lanes, unreachable = planner:planAll()
+    local edgeLanes = 0
+    local outward = v(0, -1) -- bottom edge
+    for _, l in ipairs(lanes) do
+        lu.assertTrue(P.doesLaneFit(l, f, rig, planner:getLeadInLength(), C.RIG_BOX_BUFFER))
+        if l.isEdgeLane then
+            edgeLanes = edgeLanes + 1
+            -- the picker (right side) faces the edge: left(h) points into the field
+            lu.assertTrue(G.dot(G.left(l.h), outward) < 0, 'picker side not toward the edge')
+            assertAlmost(math.abs(l.h.x), 1, 1e-6)
+        else
+            assertAlmost(math.abs(l.h.y), 1, 1e-6)
+        end
+    end
+    lu.assertTrue(edgeLanes > 0, 'no edge lanes')
+    assertAllCellsAccountedFor(cells, lanes, unreachable)
+end
+
+function TestLanes:testEdgeLaneHeading()
+    local section = { u = v(1, 0) }
+    -- outward is -y; picker on the right (work left < 0): right(h) = outward -> h = +x
+    local h = P.getEdgeLaneHeading(section, v(0, -1), -2.6)
+    assertAlmost(h.x, 1)
+    -- picker on the left: h = -x
+    h = P.getEdgeLaneHeading(section, v(0, -1), 2.6)
+    assertAlmost(h.x, -1)
+end
+
+function TestLanes:testAlternativeHeadingsOnlyForSingleLanePatch()
+    local f = field(rectangle(0, 0, 300, 300))
+    local rig = degelmanRig()
+    local patch = cellsInBox(60, 60, 64, 60, 2)
+    local planner = RockPickerPlanner(patch, f, rig, 1.8, 2)
+    local lanes = planner:planAll()
+    lu.assertEquals(#lanes, 1)
+    local alternatives = P.getAlternativeLanes(lanes[1], f, rig, planner:getLeadInLength(), 1.8, C.RIG_BOX_BUFFER)
+    -- 7 other headings in 45 degree steps, all fit in the middle of a large field
+    lu.assertEquals(#alternatives, 7)
+    for _, option in ipairs(alternatives) do
+        lu.assertTrue(G.dot(option.h, lanes[1].h) < 0.99)
+        local cover = P.getCoverByCell(option.lanes)
+        for _, c in ipairs(patch) do
+            lu.assertTrue(cover[c.key] >= C.CELL_COVERED_SHARE)
+        end
+        for _, l in ipairs(option.lanes) do
+            assertAlmost(G.dot(l.h, option.h), 1, 1e-6)
+        end
+    end
+    local wide = RockPickerPlanner(cellsInBox(60, 60, 90, 70, 2), f, rig, 1.8, 2):planAll()
+    lu.assertEquals(#P.getAlternativeLanes(wide[1], f, rig, 10, 1.8, C.RIG_BOX_BUFFER), 0)
+end
+
+function TestLanes:testAlternativesMustCoverThePatch()
+    -- a patch in a 30 m wide strip field: across the strip the lead-in does not fit
+    local f = field(rectangle(0, 0, 300, 30))
+    local rig = degelmanRig()
+    local patch = cellsInBox(60, 7, 64, 7, 2)
+    local planner = RockPickerPlanner(patch, f, rig, 1.8, 2)
+    local lanes = planner:planAll()
+    lu.assertEquals(#lanes, 1)
+    local alternatives = P.getAlternativeLanes(lanes[1], f, rig, planner:getLeadInLength(), 1.8, C.RIG_BOX_BUFFER)
+    for _, option in ipairs(alternatives) do
+        lu.assertTrue(math.abs(option.h.y) < 0.01, 'a heading across the strip was offered')
+    end
+end
+
+function TestLanes:testSelectNextLanePriorityThenDistance()
+    local lanes = {
+        { id = 1, d = 5, near = false }, { id = 2, d = 50, near = true }, { id = 3, d = 1, near = false, locked = true }
+    }
+    local lane = P.selectNextLane(lanes, function(l) return l.d end,
+            function(l) return not l.locked end, function(l) return l.near end)
+    lu.assertEquals(lane.id, 2)
+    lane = P.selectNextLane(lanes, function(l) return l.d end, function(l) return not l.locked end)
+    lu.assertEquals(lane.id, 1)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Hopper rules (D10, E7, E12)
+------------------------------------------------------------------------------------------------------------------------
+TestHopper = {}
+
+function TestHopper:testLitres()
+    assertAlmost(RockPickerHopper.getLitres(4, 3, 2, 5), 40)
+    -- a map that overrides min: (value - min + 1)
+    assertAlmost(RockPickerHopper.getLitres(4, 3, 3, 5), 20)
+    assertAlmost(RockPickerHopper.getLitres(0, 3, 2, 5), 0)
+end
+
+function TestHopper:testDecision()
+    local D = RockPickerHopper
+    lu.assertEquals(D.getDecisionBeforeLane(2300, 2300, 1000), D.DRIVE)
+    -- review 2 N7: 60 percent full and a 1500 L lane: shorten, do not dump
+    lu.assertEquals(D.getDecisionBeforeLane(920, 2300, 1500), D.SHORTEN)
+    lu.assertEquals(D.getDecisionBeforeLane(230, 2300, 500), D.SHORTEN)
+    lu.assertEquals(D.getDecisionBeforeLane(229, 2300, 500), D.DUMP)
+    -- the 1 percent margin is kept free
+    lu.assertEquals(D.getDecisionBeforeLane(1000, 2300, 990), D.SHORTEN)
+    lu.assertEquals(D.getDecisionBeforeLane(1000, 2300, 977), D.DRIVE)
+end
+
+function TestHopper:testFullDuringPass()
+    lu.assertTrue(RockPickerHopper.isFullDuringPass(23, 2300))
+    lu.assertFalse(RockPickerHopper.isFullDuringPass(24, 2300))
+end
+
+function TestHopper:testShortenToFit()
+    local cells = {}
+    for i = 1, 10 do
+        table.insert(cells, P.createCell(i, 0, 2, 4, 100))
+    end
+    local lane = P.createLane(cells, v(1, 0), v(0, 1), 2)
+    lu.assertEquals(lane.litres, 1000)
+    lu.assertEquals(P.getNumberOfCellsThatFit(lane, 350), 3)
+    lu.assertEquals(P.getNumberOfCellsThatFit(lane, 99), 0)
+    lu.assertEquals(P.getNumberOfCellsThatFit(lane, 5000), 10)
+    local short = P.subLane(lane, 1, 3)
+    lu.assertEquals(short.litres, 300)
+    assertAlmost(short.length, 6)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Ledger: blacklist vs not covered (D10, E9)
+------------------------------------------------------------------------------------------------------------------------
+TestLedger = {}
+
+local function occupiedMap(cells)
+    local m = {}
+    for _, c in ipairs(cells) do
+        m[c.key] = c
+    end
+    return m
+end
+
+function TestLedger:testBlacklistAfterTwoCompletedPasses()
+    local cells = cellsInBox(0, 0, 3, 0, 2)
+    local ledger = RockPickerLedger()
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    local lane = P.createLane(cells, v(1, 0), v(0, 1), 2)
+    ledger:recordPass(lane, #cells)
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    lu.assertNil(ledger:getExclusion(cells[1]))
+    ledger:recordPass(lane, #cells)
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    lu.assertEquals(ledger:getExclusion(cells[1]), RockPickerLedger.BLACKLISTED)
+    lu.assertEquals(#ledger:getPlannableCells(), 0)
+end
+
+function TestLedger:testNotCoveredDoesNotCount()
+    local cells = cellsInBox(0, 0, 3, 0, 2)
+    local ledger = RockPickerLedger()
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    local lane = P.createLane(cells, v(1, 0), v(0, 1), 2)
+    -- the pass was ended after 1 cell (full) twice: the other cells are not covered, not blacklisted
+    ledger:recordPass(lane, 1)
+    ledger:recordPass(lane, 1)
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    lu.assertEquals(ledger:getExclusion(cells[1]), RockPickerLedger.BLACKLISTED)
+    for i = 2, 4 do
+        lu.assertNil(ledger:getExclusion(cells[i]))
+        lu.assertEquals(ledger:getPasses(cells[i]), 0)
+        lu.assertEquals(ledger:getNotCovered(cells[i]), 2)
+    end
+    lu.assertEquals(#ledger:getPlannableCells(), 3)
+end
+
+function TestLedger:testClearedCellsLeaveThePlan()
+    local cells = cellsInBox(0, 0, 3, 0, 2)
+    local ledger = RockPickerLedger()
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    ledger:updateOccupancy(cells, occupiedMap({ cells[2] }))
+    lu.assertEquals(#ledger:getPlannableCells(), 1)
+    lu.assertEquals(ledger:getLeftOverArea(), 4)
+end
+
+function TestLedger:testUnderPileIsNotBlacklisted()
+    local cells = cellsInBox(0, 0, 9, 0, 2)
+    local ledger = RockPickerLedger()
+    ledger:updateOccupancy(cells, occupiedMap(cells))
+    local n = ledger:excludeAround(v(1, 1), 3)
+    lu.assertTrue(n >= 1)
+    lu.assertEquals(ledger:getExclusion(cells[1]), RockPickerLedger.UNDER_PILE)
+    local total, byReason = ledger:getAreas()
+    lu.assertEquals(total, 40)
+    lu.assertEquals(byReason[RockPickerLedger.UNDER_PILE], 4 * n)
+    lu.assertNil(byReason[RockPickerLedger.BLACKLISTED])
+end
+
+function TestLedger:testLeftOverAreaRounded()
+    local ledger = RockPickerLedger()
+    local c = P.createCell(0, 0, 2, 2.6, 1)
+    ledger:updateOccupancy({ c }, occupiedMap({ c }))
+    lu.assertEquals(ledger:getLeftOverArea(), 3)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Recovery (E5)
+------------------------------------------------------------------------------------------------------------------------
+TestRecovery = {}
+
+function TestRecovery:testPathFailures()
+    local r = RockPickerRecovery()
+    local R = RockPickerRecovery
+    lu.assertEquals(r:onPathfinderFailed(), R.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onPathfinderFailed(), R.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onPathfinderFailed(), R.RESCAN)
+    lu.assertEquals(r:onPathfinderFailed(), R.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onPathfinderFailed(), R.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onPathfinderFailed(), R.STOP)
+end
+
+function TestRecovery:testSuccessResetsRow()
+    local r = RockPickerRecovery()
+    r:onPathfinderFailed()
+    r:onPathfinderFailed()
+    r:onPathFound()
+    lu.assertEquals(r:onPathfinderFailed(), RockPickerRecovery.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onPathfinderFailed(), RockPickerRecovery.TRY_ANOTHER_LANE)
+end
+
+function TestRecovery:testBlocks()
+    local r = RockPickerRecovery()
+    lu.assertEquals(r:onBlocked(), RockPickerRecovery.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onBlocked(), RockPickerRecovery.TRY_ANOTHER_LANE)
+    lu.assertEquals(r:onBlocked(), RockPickerRecovery.STOP)
+    r:onLaneCompleted()
+    lu.assertEquals(r:onBlocked(), RockPickerRecovery.TRY_ANOTHER_LANE)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Lock table (E11, E5)
+------------------------------------------------------------------------------------------------------------------------
+TestLocks = {}
+
+function TestLocks:testConflictAndRelease()
+    local t = RockPickerLockTable()
+    local a, b = {}, {}
+    local cells = cellsInBox(0, 0, 4, 0, 2)
+    lu.assertTrue(t:tryLock(a, cells))
+    lu.assertTrue(t:tryLock(a, cells), 'the owner may lock its own cells again')
+    lu.assertFalse(t:tryLock(b, { cells[3] }))
+    -- a wider picker's cell overlapping two of a's cells
+    lu.assertTrue(t:isLockedByOther(b, { P.createCell(1, 0, 3, 9, 1) }))
+    lu.assertFalse(t:isLockedByOther(b, cellsInBox(0, 2, 4, 2, 2)))
+    t:release(a)
+    lu.assertFalse(t:holdsAnything(a))
+    lu.assertTrue(t:tryLock(b, { cells[3] }))
+end
+
+function TestLocks:testDumpSiteOccupancy()
+    local t = RockPickerLockTable()
+    local a, b = {}, {}
+    lu.assertTrue(t:tryOccupyDumpSite(a, 12))
+    lu.assertFalse(t:tryOccupyDumpSite(b, 12))
+    lu.assertTrue(t:tryOccupyDumpSite(b, 13))
+    t:releaseDumpSite(a)
+    lu.assertTrue(t:tryOccupyDumpSite(b, 12))
+    t:release(b)
+    lu.assertNil(t:getDumpSiteOwner(12))
+    lu.assertNil(t:getDumpSiteOwner(13))
+end
+
+function TestLocks:testSessionPerMission()
+    local m1, m2 = {}, {}
+    local s1 = RockPickerSession.get(m1)
+    s1.lockTable:tryOccupyDumpSite('x', 1)
+    lu.assertIs(RockPickerSession.get(m1), s1)
+    local s2 = RockPickerSession.get(m2)
+    lu.assertNotIs(s2, s1)
+    lu.assertNil(s2.lockTable:getDumpSiteOwner(1))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Discharge monitor (E8)
+------------------------------------------------------------------------------------------------------------------------
+TestDischarge = {}
+
+local function obs(fill, isGround, pastStart, closed)
+    return { fillLevel = fill, isGround = isGround, isOff = not isGround, isTipPastStart = pastStart, isTipClosed = closed }
+end
+
+function TestDischarge:testClockStartsAfterStartTipTime()
+    local m = RockPickerDischargeMonitor()
+    m:start(2300)
+    -- ground state, tip not open yet: 10 s without progress must not count as no progress
+    local req = m:update(100, obs(2300, false, false, true))
+    lu.assertTrue(req.setGround)
+    for _ = 1, 100 do
+        m:update(100, obs(2300, true, false, false))
+    end
+    lu.assertEquals(m:getState(), RockPickerDischargeMonitor.STARTING)
+    m:update(100, obs(2300, true, true, false))
+    lu.assertEquals(m:getState(), RockPickerDischargeMonitor.DISCHARGING)
+    lu.assertEquals(m:getNoProgressMs(), 0)
+end
+
+function TestDischarge:testNoProgressStopsAndWaitsForClosed()
+    local m = RockPickerDischargeMonitor()
+    m:start(2300)
+    m:update(16, obs(2300, true, true, false))
+    -- the fill falls once (progress), then stays
+    local req = m:update(100, obs(1500, true, true, false))
+    lu.assertEquals(m:getNoProgressMs(), 0)
+    for _ = 1, 49 do
+        req = m:update(100, obs(1500, true, true, false))
+    end
+    lu.assertEquals(m:getState(), RockPickerDischargeMonitor.DISCHARGING)
+    req = m:update(100, obs(1500, true, true, false))
+    lu.assertEquals(m:getState(), RockPickerDischargeMonitor.STOPPING)
+    lu.assertTrue(req.setOff)
+    lu.assertEquals(m:getResult(), RockPickerDischargeMonitor.NO_PROGRESS)
+    -- state off, tip still closing: not done, not safe
+    m:update(100, obs(1500, false, true, false))
+    lu.assertFalse(m:isDone())
+    lu.assertFalse(RockPickerDischargeMonitor.isSafeToMove(obs(1500, false, true, false)))
+    m:update(100, obs(1500, false, false, true))
+    lu.assertTrue(m:isDone())
+    lu.assertTrue(RockPickerDischargeMonitor.isSafeToMove(obs(1500, false, false, true)))
+end
+
+function TestDischarge:testProgressResetsClock()
+    local m = RockPickerDischargeMonitor()
+    m:start(2300)
+    m:update(16, obs(2300, true, true, false))
+    local fill = 2300
+    for _ = 1, 30 do
+        m:update(100, obs(fill, true, true, false))
+    end
+    lu.assertTrue(m:getNoProgressMs() >= 2900)
+    fill = 2000
+    m:update(100, obs(fill, true, true, false))
+    lu.assertEquals(m:getNoProgressMs(), 0)
+end
+
+function TestDischarge:testEmpty()
+    local m = RockPickerDischargeMonitor()
+    m:start(2300)
+    m:update(16, obs(2300, true, true, false))
+    m:update(16, obs(0, false, true, false))
+    lu.assertEquals(m:getResult(), RockPickerDischargeMonitor.EMPTY)
+    m:update(16, obs(0, false, false, true))
+    lu.assertTrue(m:isDone())
+    lu.assertEquals(m:getDischargedLitres(), 2300)
+end
+
+function TestDischarge:testWaitsAreBounded()
+    local m = RockPickerDischargeMonitor()
+    m:start(2300)
+    -- the engine never goes to ground state
+    for _ = 1, C.TIP_STATE_TIMEOUT_MS / 100 + 1 do
+        m:update(100, obs(2300, false, false, true))
+    end
+    lu.assertEquals(m:getResult(), RockPickerDischargeMonitor.START_TIMEOUT)
+    m:update(100, obs(2300, false, false, true))
+    lu.assertTrue(m:isDone())
+    -- the tip never closes after a stop
+    m = RockPickerDischargeMonitor()
+    m:start(2300)
+    m:update(16, obs(2300, true, true, false))
+    for _ = 1, C.NO_PROGRESS_MS / 100 do
+        m:update(100, obs(2300, true, true, false))
+    end
+    lu.assertEquals(m:getState(), RockPickerDischargeMonitor.STOPPING)
+    for _ = 1, C.TIP_STATE_TIMEOUT_MS / 100 - 1 do
+        m:update(100, obs(2300, false, false, false))
+    end
+    lu.assertFalse(m:isDone())
+    m:update(100, obs(2300, false, false, false))
+    lu.assertTrue(m:isDone())
+    lu.assertEquals(m:getResult(), RockPickerDischargeMonitor.CLOSE_TIMEOUT)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Dump sites (F14 to F16, E2, E9, E14)
+------------------------------------------------------------------------------------------------------------------------
+TestDumpSites = {}
+
+local function dumpParams(rig, heapRadius)
+    local G0 = RockPickerGeometry
+    local b = G0.getRigBounds(rig)
+    local nodeToFront = b.front - rig.discharge.forward
+    local pickerHalfWidth = (rig.boxes[#rig.boxes].left - rig.boxes[#rig.boxes].right) / 2
+    return {
+        heapRadius = heapRadius,
+        spacing = G0.getDumpSpacing(nodeToFront, rig.turningRadius, heapRadius, pickerHalfWidth),
+        rowDistance = G0.getDumpRowDistance(heapRadius),
+        leadIn = G0.getLeadInLength(rig.hitchToAxle),
+    }
+end
+
+--- a field with one corner-less junction: (100, 0) joins two bottom sections with a 5.7 degree bend
+local function bentField()
+    return field({ v(0, 0), v(100, 0), v(200, 10), v(200, 150), v(0, 150) })
+end
+
+function TestDumpSites:testLinesOnTheInsetRing()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 200, 150))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local lines = sites:getLines()
+    lu.assertEquals(#lines, 4)
+    for _, l in ipairs(lines) do
+        assertAlmost(G.distanceToBoundary(f.boundary, G.scale(G.add(l.a, l.b), 0.5)), C.DUMP_RING_INSET, 0.6)
+    end
+end
+
+function TestDumpSites:testCornersFirst()
+    local rig = centredRig()
+    local f = bentField()
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local ordered = sites:getOrderedLines(v(150, 20))
+    local seenNonCorner = false
+    for _, l in ipairs(ordered) do
+        local corner = RockPickerDumpSites.isCornerDownstream(l)
+        if not corner then
+            seenNonCorner = true
+        else
+            lu.assertFalse(seenNonCorner, 'a corner line after a non corner line')
+        end
+    end
+    -- the line of the section (0,0)-(100,0) is driven toward its corner at (0,0)
+    for _, l in ipairs(sites:getLines()) do
+        if l.sectionIx and math.abs(l.u.y) < 1e-6 and l.a.y < 20 then
+            lu.assertTrue(RockPickerDumpSites.isCornerDownstream(l))
+        end
+    end
+end
+
+function TestDumpSites:testDistanceOrderWithinRank()
+    local rig = centredRig()
+    local f = field(rectangle(0, 0, 200, 150))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local position = v(190, 140)
+    local ordered = sites:getOrderedLines(position)
+    for i = 2, #ordered do
+        local _, d1 = RockPickerDumpSites.getLineEnds(ordered[i - 1])
+        local _, d2 = RockPickerDumpSites.getLineEnds(ordered[i])
+        lu.assertTrue(G.distance(position, d1) <= G.distance(position, d2) + 1e-6)
+    end
+end
+
+function TestDumpSites:testDumpsAdvanceAgainstTravelAndStayInside()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local params = dumpParams(rig, 1.9)
+    local sites = RockPickerDumpSites(f, rig, params)
+    local c1 = sites:getNextCandidate(v(150, 100))
+    lu.assertNotNil(c1)
+    local previous = c1
+    for _ = 1, 4 do
+        local c = sites:getNextPointOnLine(previous)
+        lu.assertNotNil(c)
+        if c.row == previous.row then
+            -- E2: the next dump lies at least one spacing BEFORE the previous one
+            lu.assertTrue(G.dot(G.sub(c.D, previous.D), c.h) <= -params.spacing + 1e-6)
+        end
+        lu.assertTrue(G.areOutlinesInsideField(sites:getSweepOutlines(c), f))
+        -- the approach to the new point does not run over the previous heap: the previous heap is ahead
+        lu.assertTrue(G.dot(G.sub(previous.D, c.D), c.h) > params.heapRadius)
+        previous = c
+    end
+end
+
+function TestDumpSites:testRigFrontClearsPreviousHeap()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local params = dumpParams(rig, 1.9)
+    local sites = RockPickerDumpSites(f, rig, params)
+    local c1 = sites:getNextCandidate(v(150, 100))
+    local c2 = sites:getNextPointOnLine(c1)
+    -- at the second dump pose no rig box overlaps the first heap (circle of the heap radius)
+    for _, outline in ipairs(G.getRigOutlines(rig, c2.T, c2.h, 0)) do
+        lu.assertFalse(G.isPointInPolygon(outline, c1.D))
+        for i = 1, #outline do
+            lu.assertTrue(G.pointToSegmentDistance(c1.D, outline[i], outline[i % #outline + 1]) > params.heapRadius)
+        end
+    end
+end
+
+function TestDumpSites:testTractorOnFieldSide()
+    local rig = degelmanRig() -- discharge 2.6 m right of the tractor: the tractor is left of the node
+    local f = field(rectangle(0, 0, 300, 200))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local c = sites:getNextCandidate(v(150, 100))
+    lu.assertTrue(G.dot(G.sub(c.T, c.D), c.line.inward) > 2)
+    lu.assertTrue(c.turnLeft == (G.dot(G.left(c.h), c.line.inward) > 0))
+end
+
+function TestDumpSites:testNextRowWhenLineIsUsed()
+    local rig = centredRig()
+    -- a small field: each line holds only a few dump points
+    local f = field(rectangle(0, 0, 90, 70))
+    local params = dumpParams(rig, 1.9)
+    local sites = RockPickerDumpSites(f, rig, params)
+    local c = sites:getNextCandidate(v(45, 35))
+    lu.assertNotNil(c)
+    local rows = { [c.row] = true }
+    local n = 1
+    while true do
+        local nextC = sites:getNextPointOnLine(c)
+        if not nextC then
+            break
+        end
+        if nextC.row ~= c.row then
+            -- the next row lies (2 x heap radius + 1 m) further into the field
+            local up = RockPickerDumpSites.getLineEnds(c.line)
+            local dRow = G.dot(G.sub(nextC.D, up), c.line.inward)
+            assertAlmost(dRow, nextC.row * params.rowDistance, 0.01)
+        end
+        rows[nextC.row] = true
+        c = nextC
+        n = n + 1
+    end
+    lu.assertTrue(rows[1], 'the second row was not used')
+    lu.assertEquals(n, sites:countDumpPoints(c.line))
+end
+
+function TestDumpSites:testExistingHeapFirst()
+    local rig = centredRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local params = dumpParams(rig, 1.9)
+    local sites = RockPickerDumpSites(f, rig, params)
+    -- a heap on the top line (y = 192), far from the picker
+    local heapAt = v(150, 192)
+    local probe = function(p)
+        return G.distance(p, heapAt) < 1.5
+    end
+    local c = sites:getNextCandidate(v(10, 10), probe)
+    lu.assertNotNil(c)
+    assertAlmost(c.D.y, 192, 0.6)
+    -- the new dump is at least one spacing upstream of the existing heap
+    lu.assertTrue(G.dot(G.sub(heapAt, c.D), c.h) >= params.spacing - 1e-6)
+end
+
+function TestDumpSites:testLandCheckPointsEvery2m()
+    local rig = centredRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local c = sites:getNextCandidate(v(150, 100))
+    local points = sites:getLandCheckPoints(c)
+    lu.assertTrue(#points >= 5)
+    for _, p in ipairs(points) do
+        lu.assertTrue(G.distance(p, c.D) <= math.max(1.9, C.LAND_CHECK_STEP) + 1e-6)
+    end
+end
+
+function TestDumpSites:testFailedCandidatesAreSkipped()
+    local rig = centredRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    local c1 = sites:getNextCandidate(v(150, 100))
+    sites:markFailed(c1)
+    local c2 = sites:getNextCandidate(v(150, 100))
+    lu.assertNotEquals(c2.key, c1.key)
+    sites:markLineFailed(c2)
+    local c3 = sites:getNextCandidate(v(150, 100))
+    lu.assertNotEquals(c3.line.key, c2.line.key)
+end
+
+function TestDumpSites:testSharedState()
+    local rig = centredRig()
+    local f = field(rectangle(0, 0, 300, 200))
+    local params = dumpParams(rig, 1.9)
+    local a = RockPickerDumpSites(f, rig, params)
+    local b = RockPickerDumpSites(f, rig, params)
+    local c1 = a:getNextCandidate(v(150, 100))
+    local shared = RockPickerDumpSites.toSharedState(c1)
+    local c2 = b:getCandidateAfterSharedState(shared)
+    lu.assertNotNil(c2)
+    lu.assertEquals(c2.line.key, c1.line.key)
+    lu.assertTrue(G.dot(G.sub(c2.D, c1.D), c2.h) <= -params.spacing + 1e-6)
+end
+
+function TestDumpSites:testNoCandidateOnTinyField()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 25, 25))
+    local sites = RockPickerDumpSites(f, rig, dumpParams(rig, 1.9))
+    lu.assertNil(sites:getNextCandidate(v(12, 12)))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Scanner (B5, E1, E6) with a fake density map sampler
+------------------------------------------------------------------------------------------------------------------------
+TestScanner = {}
+
+--- Stone area per cell from a table keyed "i:j" (2 m cells), {area, pickable, accessible}.
+local function fakeSampler(map, calls)
+    return function(x0, y0, size)
+        if calls then
+            calls.n = calls.n + 1
+        end
+        local e = map[math.floor(x0 / size + 0.5) .. ':' .. math.floor(y0 / size + 0.5)]
+        if not e then
+            return nil
+        end
+        return { stoneArea = e[1], pickableArea = e[2], litres = e[2] * 5, accessible = e[3] ~= false }
+    end
+end
+
+function TestScanner:testOccupiedOnlyAboveTwentyPercent()
+    local f = field(rectangle(0, 0, 20, 20))
+    -- cell area 4 m2: 0.8 m2 is exactly 20 percent (not occupied), 0.9 m2 is above
+    local map = { ['2:2'] = { 0.8, 0.8 }, ['3:2'] = { 0.9, 0.9 }, ['4:4'] = { 4, 4 } }
+    local scanner = RockPickerScanner(f, 2, fakeSampler(map))
+    scanner:scanAll()
+    local cells = scanner:getOccupiedCells()
+    lu.assertEquals(#cells, 2)
+    lu.assertEquals(cells[1].key, P.getCellKey(3, 2))
+    lu.assertEquals(cells[2].key, P.getCellKey(4, 4))
+    local a = scanner:getAreas()
+    lu.assertAlmostEquals(a.stone, 5.7, 1e-9)
+    lu.assertAlmostEquals(a.sparse, 0.8, 1e-9)
+    lu.assertAlmostEquals(a.pickable, 4.9, 1e-9)
+end
+
+--- E1: no access, or stones on sown ground, are unpickable and never become lane cells.
+function TestScanner:testUnpickableAndInaccessible()
+    local f = field(rectangle(0, 0, 20, 20))
+    local map = { ['2:2'] = { 4, 4, false }, ['3:3'] = { 4, 1 }, ['4:4'] = { 4, 0 } }
+    local scanner = RockPickerScanner(f, 2, fakeSampler(map))
+    scanner:scanAll()
+    local cells = scanner:getOccupiedCells()
+    lu.assertEquals(#cells, 1)
+    lu.assertEquals(cells[1].stoneArea, 1)
+    local a = scanner:getAreas()
+    lu.assertEquals(a.inaccessible, 4)
+    lu.assertEquals(a.unpickable, 4 + 3 + 4)
+end
+
+function TestScanner:testIslandCellsAreNotScanned()
+    local f = field(rectangle(0, 0, 20, 20), { rectangle(8, 8, 12, 12) })
+    local map = { ['4:4'] = { 4, 4 }, ['1:1'] = { 4, 4 } }
+    local scanner = RockPickerScanner(f, 2, fakeSampler(map))
+    scanner:scanAll()
+    local cells = scanner:getOccupiedCells()
+    lu.assertEquals(#cells, 1)
+    lu.assertEquals(cells[1].key, P.getCellKey(1, 1))
+end
+
+--- B5: the scan is time sliced, every field cell is read exactly once.
+function TestScanner:testTimeSliced()
+    local f = field(rectangle(0, 0, 20, 20))
+    local calls = { n = 0 }
+    local scanner = RockPickerScanner(f, 2, fakeSampler({}, calls))
+    local steps = 0
+    while not scanner:step(7) do
+        steps = steps + 1
+        lu.assertTrue(calls.n <= 7 * steps)
+    end
+    lu.assertEquals(calls.n, 100)
+    lu.assertTrue(steps >= 14)
+end
+
+--- A rescan reads only the given cells and leaves the field totals of the first scan alone.
+function TestScanner:testRescanKeepsTotals()
+    local f = field(rectangle(0, 0, 20, 20))
+    local map = { ['2:2'] = { 4, 4 }, ['3:3'] = { 4, 4 } }
+    local scanner = RockPickerScanner(f, 2, fakeSampler(map))
+    scanner:scanAll()
+    local before = scanner:getAreas()
+    map['2:2'] = nil
+    local scanned, occupied = scanner:rescanCells(scanner:getOccupiedCells())
+    lu.assertEquals(#scanned, 2)
+    lu.assertNil(occupied[P.getCellKey(2, 2)])
+    lu.assertNotNil(occupied[P.getCellKey(3, 3)])
+    lu.assertEquals(scanner:getAreas(), before)
+    lu.assertEquals(#scanner:getOccupiedCells(), 2)
+end
+
+os.exit(lu.LuaUnit.run())

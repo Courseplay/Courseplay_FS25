@@ -1,0 +1,412 @@
+--- Wiring of the rock picker job: savegame keys, multiplayer sync, HUD mode, job start, info texts, mod
+--- description and translations. Engine classes are stand-ins; the Courseplay files under test are the real ones.
+--- Run from scripts/test: lua RockPickerWiringTest.lua
+lu = require("luaunit")
+package.path = package.path .. ";../?.lua"
+require('CpObject')
+
+local ROOT = '../../'
+
+local function readFile(path)
+    local f = assert(io.open(ROOT .. path, 'r'), 'missing file ' .. path)
+    local s = f:read('*a')
+    f:close()
+    return s
+end
+
+local function fileExists(path)
+    local f = io.open(ROOT .. path, 'r')
+    if f then
+        f:close()
+        return true
+    end
+    return false
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Stand-ins
+------------------------------------------------------------------------------------------------------------------------
+local schemaKeys = {}
+Vehicle = { xmlSchemaSavegame = {} }
+CpJobParameters = {
+    registerXmlSchema = function(schema, key)
+        table.insert(schemaKeys, key)
+    end
+}
+CpAIWorker = {}
+StonePicker = {}
+FarmManager = { SPECTATOR_FARM_ID = 0 }
+AIJobType = { ROCK_PICKER_CP = 42 }
+SpecializationUtil = {
+    hasSpecialization = function(spec, specs)
+        for _, s in ipairs(specs) do
+            if s == spec then
+                return true
+            end
+        end
+        return false
+    end,
+}
+CpAIFieldWorker = { KEY = '.FS25_Courseplay.cpAIFieldWorker' }
+g_currentModName = 'FS25_Courseplay'
+
+--- A job with stream and xml calls recorded in order.
+local function newJob(log, name)
+    local job = { name = name }
+    local params = {
+        loadFromXMLFile = function(_, xmlFile, key)
+            table.insert(log, 'load ' .. name .. ' ' .. key)
+        end,
+        saveToXMLFile = function(_, xmlFile, key)
+            table.insert(log, 'save ' .. name .. ' ' .. key)
+        end,
+        validateSettings = function() end,
+    }
+    function job:getCpJobParameters()
+        return params
+    end
+    function job:setVehicle(v)
+        self.vehicle = v
+    end
+    function job:readStream()
+        table.insert(log, 'read ' .. name)
+    end
+    function job:writeStream()
+        table.insert(log, 'write ' .. name)
+    end
+    function job:applyCurrentState(vehicle, mission, farmId)
+        table.insert(log, 'apply ' .. name .. ' farm ' .. tostring(farmId))
+    end
+    function job:setValues()
+    end
+    function job:validate()
+        return true
+    end
+    function job:copyFrom()
+    end
+    return job
+end
+
+dofile('../specializations/CpAIRockPicker.lua')
+
+local function newVehicle(log, options)
+    options = options or {}
+    local jobs = {}
+    g_currentMission = {
+        aiJobTypeManager = {
+            createJob = function(_, jobType)
+                assert(jobType == AIJobType.ROCK_PICKER_CP)
+                local job = newJob(log, #jobs == 0 and 'cpJob' or 'cpJobStartAtLastWp')
+                table.insert(jobs, job)
+                return job
+            end
+        },
+        playerSystem = { getLocalPlayer = function() return options.player end },
+    }
+    local vehicle = {
+        ['spec_' .. CpAIRockPicker.SPEC_NAME] = {},
+        hasPicker = options.hasPicker ~= false,
+        hudRockPicker = options.hudRockPicker,
+        cpIsHudRockPickerJobSelected = function(self) return self.hudRockPicker end,
+        getCanStartCpRockPicker = function(self) return self.hasPicker end,
+        getIsCpCourseRecorderActive = function() return false end,
+        getOwnerFarmId = function() return 5 end,
+    }
+    CpAIRockPicker.onLoad(vehicle, nil)
+    return vehicle
+end
+
+AIUtil = { hasImplementWithSpecialization = function(vehicle, spec) return vehicle.hasPicker end }
+local sentEvents = {}
+g_client = { getServerConnection = function()
+    return { sendEvent = function(_, e) table.insert(sentEvents, e) end }
+end }
+AIJobStartRequestEvent = { new = function(job, farmId) return { job = job, farmId = farmId } end }
+
+------------------------------------------------------------------------------------------------------------------------
+--- Tests
+------------------------------------------------------------------------------------------------------------------------
+TestRockPickerSpec = {}
+
+function TestRockPickerSpec:testSchemaUsesOwnKey()
+    schemaKeys = {}
+    CpAIRockPicker.initSpecialization()
+    lu.assertEquals(schemaKeys, {
+        'vehicles.vehicle(?).FS25_Courseplay.cpAIRockPicker.cpJob',
+        'vehicles.vehicle(?).FS25_Courseplay.cpAIRockPicker.cpJobStartAtLastWp' })
+end
+
+--- Both jobs load from the rock picker key (the bale finder loads its second job from the field worker key).
+function TestRockPickerSpec:testSaveAndLoadUseTheSameKeys()
+    local log = {}
+    local vehicle = newVehicle(log)
+    CpAIRockPicker.saveToXMLFile(vehicle, {}, 'vehicles.vehicle(3).FS25_Courseplay.cpAIRockPicker', {})
+    CpAIRockPicker.onLoadFinished(vehicle, { xmlFile = {}, key = 'vehicles.vehicle(3)' })
+    lu.assertEquals(log, {
+        'save cpJob vehicles.vehicle(3).FS25_Courseplay.cpAIRockPicker.cpJob',
+        'save cpJobStartAtLastWp vehicles.vehicle(3).FS25_Courseplay.cpAIRockPicker.cpJobStartAtLastWp',
+        'load cpJob vehicles.vehicle(3).FS25_Courseplay.cpAIRockPicker.cpJob',
+        'load cpJobStartAtLastWp vehicles.vehicle(3).FS25_Courseplay.cpAIRockPicker.cpJobStartAtLastWp',
+    })
+end
+
+function TestRockPickerSpec:testStreamsTheJob()
+    local log = {}
+    local vehicle = newVehicle(log)
+    CpAIRockPicker.onWriteStream(vehicle, 1, {})
+    CpAIRockPicker.onReadStream(vehicle, 1, {})
+    lu.assertEquals(log, { 'write cpJob', 'read cpJob' })
+end
+
+--- The rock picker job is only handed out when it is the job selected in the HUD.
+function TestRockPickerSpec:testStartableOnlyWhenSelectedInHud()
+    local log = {}
+    local other = { name = 'other' }
+    local super = function() return other end
+    local vehicle = newVehicle(log, { hudRockPicker = false })
+    lu.assertEquals(CpAIRockPicker.getCpStartableJob(vehicle, super, true), other)
+    lu.assertEquals(CpAIRockPicker.getCpStartableJob(vehicle, super, false), other)
+    vehicle.hudRockPicker = true
+    lu.assertEquals(CpAIRockPicker.getCpStartableJob(vehicle, super, true).name, 'cpJob')
+    vehicle.hasPicker = false
+    lu.assertFalse(CpAIRockPicker.getCpStartableJob(vehicle, super, true))
+end
+
+--- Key bind and AutoDrive start: the local player's farm, the owner's farm on a client without a player.
+function TestRockPickerSpec:testStartFarm()
+    local log = {}
+    sentEvents = {}
+    local vehicle = newVehicle(log, { hudRockPicker = true, player = { farmId = 2 } })
+    lu.assertTrue(CpAIRockPicker.startCpAtFirstWp(vehicle, function() return false end))
+    lu.assertEquals(sentEvents[1].farmId, 2)
+    lu.assertEquals(log[#log], 'apply cpJob farm 2')
+    vehicle = newVehicle(log, { hudRockPicker = true, player = nil })
+    lu.assertTrue(CpAIRockPicker.startCpAtLastWp(vehicle, function() return false end))
+    lu.assertEquals(sentEvents[2].farmId, 5)
+    lu.assertEquals(sentEvents[2].job.name, 'cpJobStartAtLastWp')
+    -- not selected: the other jobs
+    vehicle = newVehicle(log, { hudRockPicker = false })
+    lu.assertEquals(CpAIRockPicker.startCpAtFirstWp(vehicle, function() return 'super' end), 'super')
+    lu.assertEquals(#sentEvents, 2)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Sync events: every job of a vehicle is written and read in the same order
+------------------------------------------------------------------------------------------------------------------------
+TestRockPickerSync = {}
+
+local function loadEvent(file)
+    Event = { new = function(mt) return setmetatable({}, mt) end }
+    Class = function(class, base)
+        return { __index = class }
+    end
+    InitEventClass = function() end
+    NetworkUtil = { readNodeObject = function() return TestRockPickerSync.vehicle end, writeNodeObject = function() end }
+    dofile(file)
+end
+
+local function streamSpec(log, name)
+    return {
+        onReadStream = function(vehicle) table.insert(log, 'read ' .. name) end,
+        onWriteStream = function(vehicle) table.insert(log, 'write ' .. name) end,
+    }
+end
+
+function TestRockPickerSync:testSyncOnLeave()
+    loadEvent('../events/CpJobSyncOnLeaveEvent.lua')
+    local log = {}
+    local savedRockPicker = CpAIRockPicker
+    CpAIBunkerSiloWorker = streamSpec(log, 'bunkerSilo')
+    CpAICombineUnloader = streamSpec(log, 'unloader')
+    CpAIBaleFinder = streamSpec(log, 'baleFinder')
+    CpAISiloLoaderWorker = streamSpec(log, 'siloLoader')
+    CpAIRockPicker = streamSpec(log, 'rockPicker')
+    local e = CpJobSyncOnLeaveEvent.new({})
+    e:writeStream(1, {})
+    local written = log
+    log = {}
+    CpAIBunkerSiloWorker = streamSpec(log, 'bunkerSilo')
+    CpAICombineUnloader = streamSpec(log, 'unloader')
+    CpAIBaleFinder = streamSpec(log, 'baleFinder')
+    CpAISiloLoaderWorker = streamSpec(log, 'siloLoader')
+    CpAIRockPicker = streamSpec(log, 'rockPicker')
+    e:readStream(1, {})
+    CpAIRockPicker = savedRockPicker
+    lu.assertEquals(written[#written], 'write rockPicker')
+    lu.assertEquals(log[#log], 'read rockPicker')
+    lu.assertEquals(#written, #log)
+end
+
+function TestRockPickerSync:testStartAtLastWpSync()
+    loadEvent('../events/CpJobStartAtLastWpSyncEvent.lua')
+    local log = {}
+    local function job(name)
+        return {
+            readStream = function() table.insert(log, 'read ' .. name) end,
+            writeStream = function() table.insert(log, 'write ' .. name) end,
+        }
+    end
+    local vehicle = {
+        spec_cpAIFieldWorker = { cpJobStartAtLastWp = job('fieldWork') },
+        spec_cpAIBaleFinder = { cpJobStartAtLastWp = job('baleFinder') },
+        spec_cpAIRockPicker = { cpJobStartAtLastWp = job('rockPicker') },
+    }
+    TestRockPickerSync.vehicle = vehicle
+    local e = CpJobStartAtLastWpSyncEvent.new(vehicle)
+    e:writeStream(1, {})
+    e:readStream(1, {})
+    lu.assertEquals(log, { 'write fieldWork', 'write baleFinder', 'write rockPicker',
+                           'read fieldWork', 'read baleFinder', 'read rockPicker' })
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Configuration files
+------------------------------------------------------------------------------------------------------------------------
+TestRockPickerConfig = {}
+
+--- Saved HUD values 1 to 5 keep their meaning; the rock picker is value 7 with its own text at the end.
+function TestRockPickerConfig:testHudModeValue()
+    local xml = readFile('config/HudSettingsSetup.xml'):gsub('<!%-%-.-%-%->', '')
+    local values, texts = {}, {}
+    for name, value in xml:gmatch('<Value name="([%w_]+)"[^>]*>(%d+)</Value>') do
+        table.insert(values, { name = name, value = tonumber(value) })
+    end
+    for text in xml:gmatch('<Text prefix="false">([%w_]+)</Text>') do
+        table.insert(texts, text)
+    end
+    lu.assertEquals(#values, #texts)
+    for i = 1, 5 do
+        lu.assertEquals(values[i].value, i)
+    end
+    lu.assertEquals(values[#values].name, 'ROCK_PICKER_SELECTED')
+    lu.assertEquals(values[#values].value, 7)
+    lu.assertEquals(texts[#texts], 'CP_job_rockPicker')
+    lu.assertStrContains(xml, 'isDisabled="isRockPickerModeDisabled"')
+    local hud = readFile('scripts/specializations/CpHud.lua')
+    lu.assertStrContains(hud, 'function CpHud:isRockPickerModeDisabled()')
+    lu.assertStrContains(hud, '"cpIsHudRockPickerJobSelected", CpHud.cpIsHudRockPickerJobSelected')
+end
+
+--- The MP sync of info texts has 31 bits; the full message has no AutoDrive event (E4).
+function TestRockPickerConfig:testInfoTexts()
+    local xml = readFile('config/InfoTexts.xml'):gsub('<!%-%-.-%-%->', '')
+    local n = 0
+    for _ in xml:gmatch('<InfoText ') do
+        n = n + 1
+    end
+    local limit = tonumber(readFile('scripts/ai/InfoTextsManager.lua'):match('InfoTextManager.NUM_BITS = (%d+)'))
+    lu.assertTrue(n <= limit, string.format('%d info texts, %d allowed', n, limit))
+    local line = xml:match('<InfoText name="ERROR_ROCK_PICKER_FULL"[^>]*/>')
+    lu.assertNotNil(line)
+    lu.assertNil(line:find('event='))
+    lu.assertStrContains(line, 'class="AIMessageErrorRockPickerFull"')
+end
+
+local newFiles = {
+    'scripts/ai/rockPicker/RockPickerConstants.lua',
+    'scripts/ai/rockPicker/RockPickerGeometry.lua',
+    'scripts/ai/rockPicker/RockPickerPlanner.lua',
+    'scripts/ai/rockPicker/RockPickerHopper.lua',
+    'scripts/ai/rockPicker/RockPickerLedger.lua',
+    'scripts/ai/rockPicker/RockPickerRecovery.lua',
+    'scripts/ai/rockPicker/RockPickerLockTable.lua',
+    'scripts/ai/rockPicker/RockPickerDischargeMonitor.lua',
+    'scripts/ai/rockPicker/RockPickerDumpSites.lua',
+    'scripts/ai/rockPicker/RockPickerScanner.lua',
+    'scripts/ai/rockPicker/RockPickerController.lua',
+    'scripts/ai/strategies/AIDriveStrategyRockPicker.lua',
+    'scripts/ai/jobs/CpAIJobRockPicker.lua',
+    'scripts/ai/tasks/CpAITaskRockPicker.lua',
+    'scripts/gui/hud/CpRockPickerHudPage.lua',
+}
+
+function TestRockPickerConfig:testModDesc()
+    local modDesc = readFile('modDesc.xml')
+    local position = {}
+    local ix = 0
+    for file in modDesc:gmatch('<sourceFile filename="([^"]+)"') do
+        ix = ix + 1
+        position[file] = ix
+    end
+    for _, file in ipairs(newFiles) do
+        lu.assertNotNil(position[file], file .. ' not in modDesc')
+        lu.assertTrue(fileExists(file), file .. ' missing')
+    end
+    -- load order: the pure modules before their users, the controller after its base class
+    lu.assertTrue(position['scripts/ai/rockPicker/RockPickerConstants.lua'] <
+            position['scripts/ai/rockPicker/RockPickerGeometry.lua'])
+    lu.assertTrue(position['scripts/ai/rockPicker/RockPickerGeometry.lua'] <
+            position['scripts/ai/rockPicker/RockPickerPlanner.lua'])
+    lu.assertTrue(position['scripts/ai/controllers/ImplementController.lua'] <
+            position['scripts/ai/rockPicker/RockPickerController.lua'])
+    lu.assertTrue(position['scripts/ai/strategies/AIDriveStrategyCourse.lua'] <
+            position['scripts/ai/strategies/AIDriveStrategyRockPicker.lua'])
+    lu.assertTrue(position['scripts/ai/rockPicker/RockPickerDumpSites.lua'] <
+            position['scripts/ai/strategies/AIDriveStrategyRockPicker.lua'])
+    lu.assertStrContains(modDesc, '<specialization name="cpAIRockPicker" className="CpAIRockPicker" ' ..
+            'filename="scripts/specializations/CpAIRockPicker.lua"/>')
+    lu.assertStrContains(readFile('Courseplay.lua'),
+            'CpAIRockPicker.register(typeManager, typeName, typeEntry.specializations)')
+    lu.assertStrContains(readFile('scripts/ai/jobs/CpAIJob.lua'), 'register(CpAIJobRockPicker)')
+    lu.assertStrContains(readFile('scripts/ai/AIMessages.lua'), 'register(AIMessageErrorRockPickerFull)')
+    lu.assertTrue(fileExists('config/jobParameters/RockPickerJobParameterSetup.xml'))
+    lu.assertTrue(fileExists('config/gamePadHud/RockPickerGamePadHudPage.xml'))
+end
+
+--- Every text key the rock picker code reads has an English text in both translation files.
+function TestRockPickerConfig:testTranslations()
+    local en = readFile('translations/translation_en.xml')
+    local master = readFile('config/MasterTranslations.xml')
+    local keys = {}
+    local sources = {}
+    for _, f in ipairs(newFiles) do
+        table.insert(sources, readFile(f))
+    end
+    table.insert(sources, readFile('scripts/ai/AIMessages.lua'))
+    for _, s in ipairs(sources) do
+        for key in s:gmatch('"(CP_[%w_]+)"') do
+            keys[key] = true
+        end
+        for key in s:gmatch("'(CP_[%w_]+)'") do
+            keys[key] = true
+        end
+    end
+    keys['CP_infoTexts_errorRockPickerFull'] = true
+    keys['CP_job_rockPicker'] = true
+    local n = 0
+    for key in pairs(keys) do
+        if key:find('[Rr]ockPicker') or key:find('PicksRocks') then
+            n = n + 1
+            lu.assertStrContains(en, 'name="' .. key .. '"', false)
+            local entry = master:match('<Translation name="' .. key .. '">(.-)</Translation>')
+            lu.assertNotNil(entry, key .. ' not in MasterTranslations.xml')
+            lu.assertStrContains(entry, '<Text language="en">')
+        end
+    end
+    lu.assertEquals(n, 9, 'rock picker keys')
+end
+
+--- The job parameters: drive-to start position and field position, nothing else.
+function TestRockPickerConfig:testJobParameterSetup()
+    local xml = readFile('config/jobParameters/RockPickerJobParameterSetup.xml')
+    lu.assertStrContains(xml, 'prefixText="CP_rockPickerJobParameters_"')
+    lu.assertStrContains(xml, 'classType="CpAIParameterPositionAngle" name="startPosition" positionParameterType="DRIVE_TO"')
+    lu.assertStrContains(xml, 'classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"')
+    lu.assertStrContains(readFile('scripts/ai/jobs/CpJobParameters.lua'),
+            'CpRockPickerJobParameters, "RockPickerJobParameterSetup.xml"')
+end
+
+--- Rules that must hold in the shipped code (spec "rules that bite").
+function TestRockPickerConfig:testForbiddenPatterns()
+    for _, f in ipairs(newFiles) do
+        local s = readFile(f):gsub('%-%-[^\n]*', '')
+        lu.assertNil(s:find('ignoreFruitHeaps%('), f .. ' sets ignoreFruitHeaps')
+        lu.assertNil(s:find('toolOffsetX'), f .. ' touches the tool offset')
+        lu.assertNil(s:find('AIMessageErrorIsFull'), f .. ' uses the AutoDrive full message')
+        lu.assertNil(s:find('StonePickerController'), f .. ' uses the StonePickerController')
+        lu.assertNil(s:find('getLocalPlayer'), f .. ' uses the local player in server code')
+        lu.assertNil(s:find('getEnvironment') or s:find('dayTime'), f .. ' uses game time')
+    end
+end
+
+os.exit(lu.LuaUnit.run())

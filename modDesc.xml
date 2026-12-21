@@ -262,6 +262,18 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/controllers/PalletFillerController.lua"/>
 		<sourceFile filename="scripts/ai/controllers/TreePlanterController.lua"/>
 
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerConstants.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerGeometry.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerPlanner.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerHopper.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerLedger.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerRecovery.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerLockTable.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerDischargeMonitor.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerDumpSites.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerScanner.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerController.lua"/>
+
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyCourse.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyDriveToFieldWorkStart.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyAttachHeader.lua"/>
@@ -274,6 +286,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyBunkerSilo.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategySiloLoader.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyShovelSiloLoader.lua"/>
+		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyRockPicker.lua"/>
 
 		<sourceFile filename="scripts/ai/parameters/AIParameterSettingInterface.lua"/>
 		<sourceFile filename="scripts/ai/parameters/AIParameterSetting.lua"/>
@@ -289,6 +302,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/jobs/CpAIJobCombineUnloader.lua"/>
 		<sourceFile filename="scripts/ai/jobs/CpAIJobBunkerSilo.lua"/>
 		<sourceFile filename="scripts/ai/jobs/CpAIJobSiloLoader.lua"/>
+		<sourceFile filename="scripts/ai/jobs/CpAIJobRockPicker.lua"/>
 
 		<sourceFile filename="scripts/ai/tasks/CpAITask.lua"/>
 		<sourceFile filename="scripts/ai/tasks/CpAITaskFieldWork.lua"/>
@@ -298,6 +312,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/tasks/CpAITaskAttachHeader.lua"/>
 		<sourceFile filename="scripts/ai/tasks/CpAITaskBunkerSilo.lua"/>
 		<sourceFile filename="scripts/ai/tasks/CpAITaskSiloLoader.lua"/>
+		<sourceFile filename="scripts/ai/tasks/CpAITaskRockPicker.lua"/>
 
 		<sourceFile filename="scripts/gui/CpGuiUtil.lua"/>
 		<sourceFile filename="scripts/gui/plots/CoursePlot.lua"/>
@@ -330,6 +345,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/gui/hud/CpCombineUnloaderHudPage.lua"/>
 		<sourceFile filename="scripts/gui/hud/CpBunkerSiloWorkerHudPage.lua"/>
 		<sourceFile filename="scripts/gui/hud/CpSiloLoaderWorkerHudPage.lua"/>
+		<sourceFile filename="scripts/gui/hud/CpRockPickerHudPage.lua"/>
 
 		<sourceFile filename="scripts/editor/brushes/BaseBrush.lua"/>
 		<sourceFile filename="scripts/editor/brushes/basic/InsertWaypoint.lua"/>
@@ -374,6 +390,7 @@ Changelog 8.1.0.3
 		<specialization name="cpAICombineUnloader" className="CpAICombineUnloader" filename="scripts/specializations/CpAICombineUnloader.lua"/>
 		<specialization name="cpAIBunkerSiloWorker" className="CpAIBunkerSiloWorker" filename="scripts/specializations/CpAIBunkerSiloWorker.lua"/>
 		<specialization name="cpAISiloLoaderWorker" className="CpAISiloLoaderWorker" filename="scripts/specializations/CpAISiloLoaderWorker.lua"/>
+		<specialization name="cpAIRockPicker" className="CpAIRockPicker" filename="scripts/specializations/CpAIRockPicker.lua"/>
 		<!-- <specialization name="cpGamePadHud" className="CpGamePadHud" filename="scripts/specializations/CpGamePadHud.lua"/> -->
 		<specialization name="cpHud" className="CpHud" filename="scripts/specializations/CpHud.lua"/>
 		<specialization name="cpInfoTexts" className="CpInfoTexts" filename="scripts/specializations/CpInfoTexts.lua"/>

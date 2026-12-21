@@ -25,6 +25,7 @@ function CpJobSyncOnLeaveEvent:readStream(streamId, connection)
 	CpAICombineUnloader.onReadStream(self.vehicle, streamId, connection)
 	CpAIBaleFinder.onReadStream(self.vehicle, streamId, connection)
 	CpAISiloLoaderWorker.onReadStream(self.vehicle, streamId, connection)
+	CpAIRockPicker.onReadStream(self.vehicle, streamId, connection)
 	self:run(connection)
 end
 
@@ -35,6 +36,7 @@ function CpJobSyncOnLeaveEvent:writeStream(streamId, connection)
 	CpAICombineUnloader.onWriteStream(self.vehicle, streamId, connection)
 	CpAIBaleFinder.onWriteStream(self.vehicle, streamId, connection)
 	CpAISiloLoaderWorker.onWriteStream(self.vehicle, streamId, connection)
+	CpAIRockPicker.onWriteStream(self.vehicle, streamId, connection)
 end
 
 function CpJobSyncOnLeaveEvent:run(connection)

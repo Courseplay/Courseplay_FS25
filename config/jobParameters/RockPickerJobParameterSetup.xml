@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- 
+	Rock picker ai parameters.
+	The start position is the Giants drive-to target and, turned around, the optional finish position.
+	For documentation look up the CpSettingUtil.lua.
+-->
+
+<Settings prefixText="CP_rockPickerJobParameters_">
+	<SettingSubTitle title="ai_parameterGroupTitlePosition" prefix="false">
+		<Setting classType="CpAIParameterPositionAngle" name="startPosition" positionParameterType="DRIVE_TO"/>
+	</SettingSubTitle>
+	<SettingSubTitle title="CP_fieldWorkJobParameters_fieldPosition_title" prefix="false">
+		<Setting classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"/>
+	</SettingSubTitle>
+</Settings>

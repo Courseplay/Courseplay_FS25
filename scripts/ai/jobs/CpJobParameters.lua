@@ -260,6 +260,19 @@ function CpBaleFinderJobParameters:hasBaleLoader()
     return true
 end
 
+--- AI parameters for the rock picker job.
+---@class CpRockPickerJobParameters : CpJobParameters
+CpRockPickerJobParameters = CpObject(CpJobParameters)
+
+function CpRockPickerJobParameters:init(job)
+    CpJobParameters.init(self, job,
+        CpRockPickerJobParameters, "RockPickerJobParameterSetup.xml")
+end
+
+function CpRockPickerJobParameters.getSettings(vehicle)
+    return vehicle.spec_cpAIRockPicker.cpJob:getCpJobParameters()
+end
+
 --- AI parameters for the bale finder job.
 ---@class CpCombineUnloaderJobParameters : CpJobParameters
 ---@field useGiantsUnload AIParameterBooleanSetting
