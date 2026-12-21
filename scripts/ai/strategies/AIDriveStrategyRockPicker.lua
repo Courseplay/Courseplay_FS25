@@ -2853,12 +2853,20 @@ function AIDriveStrategyRockPicker:getOtherCellsInSwath(lane, numCovered)
             G.dot(G.sub(last, lane.start), lane.h)
     local n = G.left(lane.h)
     local halfWidth = self.rig.work.width / 2
+    -- the lowered lead-in (the pick cycle lowers standing at the lead-in point and picks from there): its cells too,
+    -- so the ledger does not keep cells the lead-in cleared (bench-5823dd0b-s1: work area active from 3.5 to 10.8 m
+    -- before the first cell on 11 of 24 passes)
+    local sStart = 0
+    local swept = self.sweptFrom
+    if swept and swept.lane == lane and swept.s and swept.s > -math.huge then
+        sStart = math.min(0, swept.s)
+    end
     for key, c in pairs(self.ledger.occupied) do
         if not inLane[key] then
             local d = G.sub(c, lane.start)
             local half = (c.size or self.cellSize or 0) / 2
             local along, across = G.dot(d, lane.h), math.abs(G.dot(d, n))
-            if along >= -half and along <= sEnd + half and across < halfWidth + half then
+            if along >= sStart - half and along <= sEnd + half and across < halfWidth + half then
                 table.insert(result, c)
             end
         end
@@ -2962,6 +2970,8 @@ function AIDriveStrategyRockPicker:updateStationaryLowering()
         table.insert(list, ms)
         self:info('Lane %d: picker lowered standing, working after %d ms (try %d)', lane.id, ms, w.attempt)
         self.stationaryLowering = nil
+        -- the work area picks from here on, the lead-in included: the rescan after the pass starts here
+        self.sweptFrom = { lane = lane, s = self:getWorkCentreAlongLane(lane) }
         self.pickerWorked = true
         self.state = self.states.PICKING
         return

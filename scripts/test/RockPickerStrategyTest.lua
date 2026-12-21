@@ -3655,6 +3655,50 @@ function TestRockPickerStrategy:testEveryPassIsRecordedWithItsHits()
     lu.assertNotNil(sim.s.stats.rework)
 end
 
+--- The ledger is true after every pass: the pick cycle lowers at the lead-in point, so the lead-in picks too
+--- (bench-5823dd0b-s1: work area active 3.5 to 10.8 m before the first cell); a cell it cleared must not stay as a
+--- target. After each pass every cell the ledger keeps as occupied still holds stones. Fails on 5823dd0b.
+function TestRockPickerStrategy:testLedgerHoldsNoClearedCellAfterAPass()
+    newSim(140, 100, { capacity = 4000, noLoweredHops = true })
+    sim.verbose = os.getenv('RP_V') ~= nil
+    -- short rows 5 m apart on one line (closer than the 9.8 m lead-in): the lead-in to one runs over the other
+    for _, x in ipairs({ 30, 37, 44, 51, 58, 65 }) do
+        addStones(x, 40, x + 2, 41)
+    end
+    for _, y in ipairs({ 15, 22, 29 }) do
+        addStones(90, y, 91, y + 2)
+    end
+    local wrong, passes = {}, 0
+    local function hook(s)
+    local finish = s.finishLaneBookKeeping
+    s.finishLaneBookKeeping = function(self, lane, numCovered)
+        finish(self, lane, numCovered)
+        passes = passes + 1
+        local cells = {}
+        for _, c in pairs(self.ledger.occupied) do
+            table.insert(cells, c)
+        end
+        local _, occupied = self.scanner:rescanCells(cells)
+        for _, c in ipairs(cells) do
+            if not occupied[c.key] then
+                table.insert(wrong, string.format('pass %d: cell %s', passes, c.key))
+            end
+        end
+    end
+    end
+    local hooked = false
+    run(120000, function()
+        if not hooked and sim.s then
+            hooked = true
+            hook(sim.s)
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(passes > 3)
+    lu.assertEquals(#wrong, 0, table.concat(wrong, ', '))
+end
+
 --- A pass that leaves stones in a covered cell (the sim keeps one stone the work area passes) is no hit.
 function TestRockPickerStrategy:testAPassThatLeavesStonesIsNoHit()
     newSim(120, 80, { capacity = 4000, noLoweredHops = true })
