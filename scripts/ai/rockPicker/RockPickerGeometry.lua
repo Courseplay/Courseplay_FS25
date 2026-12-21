@@ -507,7 +507,12 @@ function G.createRigNodeValidator(rig, options)
         end
         return false
     end
+    -- options.stats: counts of the checks and the rejects by cause, for the log of a failed search
+    local stats = options.stats
     return function(node, ignoreTrailer)
+        if stats then
+            stats.calls = stats.calls + 1
+        end
         local T = { x = node.x, y = node.y }
         local u = G.fromAngle(node.t)
         local uTrailer
@@ -521,6 +526,9 @@ function G.createRigNodeValidator(rig, options)
         end
         local outlines = G.getRigOutlinesWithTrailer(rig, T, u, uTrailer, 0)
         if field and not G.isFarInsideField(field, T, reach) and not G.areOutlinesInsideField(outlines, field) then
+            if stats then
+                stats.outsideField = stats.outsideField + 1
+            end
             return false
         end
         for _, h in ipairs(heaps) do
@@ -528,6 +536,9 @@ function G.createRigNodeValidator(rig, options)
                 if G.outlineIntersectsCircle(o, h, heapRadius) then
                     if isExempt(h, T, node.d) then
                         break
+                    end
+                    if stats then
+                        stats.onHeap = stats.onHeap + 1
                     end
                     return false
                 end
@@ -562,23 +573,110 @@ function G.getSweptRigOutlines(rig, T0, u, d, buffer)
     return outlines
 end
 
---- The area the rig needs to leave forward when the work-area centre reached the lane end (tractor at T):
---- (turning radius + rig length) long from the lane end and (rig width + turning radius) wide, widened toward
---- the side of the turn (E3). It also covers the rig itself at T.
----@param turnLeft boolean widen to the left (true) or to the right
+--- Extents (in the frame of the tractor at the start, x forward, y left) of the rig in a U-turn of the turning
+--- radius to one side: the tractor on the half circle, the picker at its own heading by the pathfinder's recursion
+--- (State3D.lua:180-186, setTrailerHeadings), and the rig straight after the turn. 5 degree steps plus 0.1 m.
+--- Computed once per rig and side.
+function G.getUTurnExtents(rig, turnLeft)
+    rig.uTurnExtents = rig.uTurnExtents or {}
+    local key = turnLeft and 'left' or 'right'
+    if rig.uTurnExtents[key] then
+        return rig.uTurnExtents[key]
+    end
+    local r, side = rig.turningRadius, turnLeft and 1 or -1
+    local points = {}
+    for k = 0, 36 do
+        local phi = math.pi * k / 36
+        table.insert(points, { x = r * math.sin(phi), y = side * (r - r * math.cos(phi)), t = side * phi })
+    end
+    G.setTrailerHeadings(points, rig.hitchToAxle or 0, 0)
+    local e = { back = huge, front = -huge, right = huge, left = -huge }
+    local function add(outlines)
+        for _, o in ipairs(outlines) do
+            for _, q in ipairs(o) do
+                e.back, e.front = min(e.back, q.x), max(e.front, q.x)
+                e.right, e.left = min(e.right, q.y), max(e.left, q.y)
+            end
+        end
+    end
+    for _, n in ipairs(points) do
+        add(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), G.fromAngle(n.tTrailer), 0))
+    end
+    local last = points[#points]
+    add(G.getRigOutlines(rig, last, G.fromAngle(last.t), 0))
+    local margin = 0.1
+    e.back, e.front, e.right, e.left = e.back - margin, e.front + margin, e.right - margin, e.left + margin
+    rig.uTurnExtents[key] = e
+    return e
+end
+
+--- The rig boxes along the U-turn (getUTurnExtents) every 15 degrees and straight after it, placed at T, u: what
+--- the obstacle sweep checks at a lane end (the exit zone box around all of it would count a tree on the lane line
+--- 15 m ahead, which the turn does not reach).
+function G.getUTurnOutlines(rig, T, u, turnLeft, buffer)
+    buffer = buffer or 0
+    rig.uTurnOutlines = rig.uTurnOutlines or {}
+    local key = (turnLeft and 'left' or 'right') .. buffer
+    local local_ = rig.uTurnOutlines[key]
+    if not local_ then
+        local r, side = rig.turningRadius, turnLeft and 1 or -1
+        local points = {}
+        for k = 0, 36 do
+            local phi = math.pi * k / 36
+            table.insert(points, { x = r * math.sin(phi), y = side * (r - r * math.cos(phi)), t = side * phi })
+        end
+        G.setTrailerHeadings(points, rig.hitchToAxle or 0, 0)
+        local_ = {}
+        for k, n in ipairs(points) do
+            if (k - 1) % 3 == 0 then
+                for _, o in ipairs(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), G.fromAngle(n.tTrailer), buffer)) do
+                    table.insert(local_, o)
+                end
+            end
+        end
+        local last = points[#points]
+        for _, o in ipairs(G.getRigOutlines(rig, last, G.fromAngle(last.t), buffer)) do
+            table.insert(local_, o)
+        end
+        rig.uTurnOutlines[key] = local_
+    end
+    local outlines = {}
+    for _, o in ipairs(local_) do
+        local placed = {}
+        for _, q in ipairs(o) do
+            table.insert(placed, G.offset(T, u, q.x, q.y))
+        end
+        table.insert(outlines, placed)
+    end
+    return outlines
+end
+
+--- The area the rig needs to turn back after the work-area centre reached the lane end (tractor at T): the U-turn
+--- to the side of the turn (getUTurnExtents), and forward at least (turning radius + rig length) from the lane end
+--- (E3). It also covers the rig at T.
+--- Before (scatter-1221-b/c, field 44): the zone was one turning radius wide, a quarter turn. A pass ended in the
+--- narrowing south end of the field, where the forward only rig could not turn back inside the field: every search
+--- from there failed (maxDistance 30 to 33 m whatever the goal) and the job left the rest of the field.
+---@param turnLeft boolean the side of the turn
 function G.getExitZone(rig, T, u, turnLeft, buffer)
     buffer = buffer or 0
     local b = G.getRigBounds(rig)
+    local e = G.getUTurnExtents(rig, turnLeft)
     local r = rig.turningRadius
-    local right, left = b.right - buffer, b.left + buffer
-    if turnLeft then
-        left = left + r
-    else
-        right = right - r
-    end
     local laneEnd = rig.work and rig.work.forward or 0
-    local front = math.max(b.front + r, laneEnd + r + (b.front - b.back))
-    return G.makeBox(T, u, b.back - buffer, front + buffer, right, left)
+    local front = max(b.front + r, laneEnd + r + (b.front - b.back), e.front)
+    return G.makeBox(T, u, min(b.back, e.back) - buffer, front + buffer, min(b.right, e.right) - buffer,
+            max(b.left, e.left) + buffer)
+end
+
+--- Can the rig at T, u turn back inside the field (the U-turn of the exit zone fits to one side)?
+function G.canTurnBack(rig, T, u, field, buffer)
+    for _, turnLeft in ipairs({ true, false }) do
+        if G.isOutlineInsideField(G.getExitZone(rig, T, u, turnLeft, buffer), field) then
+            return true
+        end
+    end
+    return false
 end
 
 ------------------------------------------------------------------------------------------------------------------------

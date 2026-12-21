@@ -430,9 +430,71 @@ function TestLanes:testAlternativeHeadingsOnlyForSingleLanePatch()
     lu.assertEquals(#P.getAlternativeLanes(wide[1], f, rig, 10, 1.8, C.RIG_BOX_BUFFER), 0)
 end
 
+--- The rig outlines along a U-turn of the turning radius from T, u to one side, in 1 degree steps: the tractor on
+--- the half circle, the picker at its own heading (the pathfinder's recursion), then the rig straight.
+local function uTurnOutlines(rig, T, u, turnLeft)
+    local r, side = rig.turningRadius, turnLeft and 1 or -1
+    local points = {}
+    for k = 0, 180 do
+        local phi = math.pi * k / 180
+        table.insert(points, G.offset(T, u, r * math.sin(phi), side * (r - r * math.cos(phi))))
+        points[#points].t = G.toAngle(u) + side * phi
+    end
+    G.setTrailerHeadings(points, rig.hitchToAxle, G.toAngle(u))
+    local outlines = {}
+    for _, n in ipairs(points) do
+        local uTrailer = rig.hitch and G.fromAngle(n.tTrailer) or nil
+        for _, o in ipairs(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), uTrailer, 0)) do
+            table.insert(outlines, o)
+        end
+    end
+    local last = points[#points]
+    for _, o in ipairs(G.getRigOutlines(rig, last, G.fromAngle(last.t), 0)) do
+        table.insert(outlines, o)
+    end
+    return outlines
+end
+
+--- The exit zone holds a U-turn of the rig to its side. Before it was one turning radius wide (a quarter turn): in
+--- scatter-1221-b/c a pass ended in the narrow south end of field 44 where the forward only rig could not turn
+--- back, and every search from there failed.
+function TestLanes:testExitZoneHoldsAUTurn()
+    local rig = degelmanRig()
+    rig.hitch = { left = 0, forward = -1.5 }
+    local T, u = v(0, 0), v(1, 0)
+    for _, turnLeft in ipairs({ true, false }) do
+        -- 5 cm: the rig straight at T touches the zone's back
+        local zone = field(G.getExitZone(rig, T, u, turnLeft, 0.05))
+        for k, o in ipairs(uTurnOutlines(rig, T, u, turnLeft)) do
+            lu.assertTrue(G.isOutlineInsideField(o, zone),
+                    string.format('turn %s, outline %d of the U-turn', turnLeft and 'left' or 'right', k))
+        end
+    end
+end
+
+--- In a channel 26 m wide every planned lane ends where the rig can turn back inside the field (scatter-1221-c:
+--- a pass that ended where it could not left the rig stuck, 21 of 26 searches failed).
+function TestLanes:testLanesEndWhereTheRigCanTurnBack()
+    local f = field(rectangle(0, 0, 26, 140))
+    local rig = degelmanRig()
+    rig.hitch = { left = 0, forward = -1.5 }
+    local planner = RockPickerPlanner(cellsInBox(2, 40, 10, 55, 2), f, rig, 1.8, 2)
+    local lanes = planner:planAll()
+    lu.assertTrue(#lanes >= 1)
+    for _, lane in ipairs(lanes) do
+        local _, TE = P.getLanePoses(lane, rig, planner:getLeadInLength())
+        local fits = false
+        for _, turnLeft in ipairs({ true, false }) do
+            fits = fits or G.areOutlinesInsideField(uTurnOutlines(rig, TE, lane.h, turnLeft), f)
+        end
+        lu.assertTrue(fits, string.format('lane %d ends at %.1f/%.1f without room to turn back', lane.id, TE.x, TE.y))
+    end
+end
+
 function TestLanes:testAlternativesMustCoverThePatch()
-    -- a patch in a 30 m wide strip field: across the strip the lead-in does not fit
-    local f = field(rectangle(0, 0, 300, 30))
+    -- a patch in a 32 m wide strip field: across the strip the lead-in does not fit (32 m: along the strip the
+    -- rig needs the room of a U-turn at the lane end, about 18 m to the side away from the picker)
+    local f = field(rectangle(0, 0, 300, 32))
     local rig = degelmanRig()
     local patch = cellsInBox(60, 7, 64, 7, 2)
     local planner = RockPickerPlanner(patch, f, rig, 1.8, 2)
@@ -1431,6 +1493,29 @@ function TestScatter:testAlignedStonesAreOnePass()
     lu.assertEquals(#unreachable, 0)
     lu.assertEquals(#lanes, 1)
     lu.assertEquals(#lanes[1].cells, 6)
+end
+
+--- scatter-1221-c, field 42: 238 passes for 84 lanes. A scatter pass links stones up to SCATTER_LINK_GAP apart,
+--- but the check before each pass (filterLane) split every lane at MAX_EMPTY_CELLS_IN_LANE empty cells, and the
+--- copies (subLane, reverseLane) did not keep the gap: each pass fell apart into pieces driven to one by one.
+function TestScatter:testScatterPassKeepsItsGapsWhenFiltered()
+    local cells = {}
+    for _, i in ipairs({ 20, 24, 30, 36, 44, 50 }) do
+        table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
+    end
+    local lanes = planScatter(rectangle(0, 0, 200, 100), cells)
+    lu.assertEquals(#lanes, 1)
+    local all = function() return true end
+    lu.assertEquals(#P.filterLane(lanes[1], all), 1, 'all cells kept: one pass')
+    lu.assertEquals(#P.filterLane(P.reverseLane(lanes[1]), all), 1, 'reversed')
+    lu.assertEquals(#P.filterLane(P.subLane(lanes[1], 2, 6), all), 1, 'a part of it')
+    -- one stone picked meanwhile: still one pass over the rest
+    local parts = P.filterLane(lanes[1], function(c) return c ~= cells[3] end)
+    lu.assertEquals(#parts, 1)
+    lu.assertEquals(#parts[1].cells, 5)
+    -- a lane of a rock field still splits at gaps of more than MAX_EMPTY_CELLS_IN_LANE cells (6 and 10 m here)
+    local dense = P.createLane({ cells[1], cells[2], cells[3] }, v(1, 0), v(0, 0), 2)
+    lu.assertEquals(#P.filterLane(dense, all), 3)
 end
 
 --- scatter-1221-b, field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area)

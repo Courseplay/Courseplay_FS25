@@ -1942,7 +1942,8 @@ end
 function TestRockPickerStrategy:testPreparedApproachIsUsed()
     newSim(160, 80, { capacity = 4000 })
     addStones(30, 30, 45, 31)
-    addStones(75, 30, 90, 31)
+    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
+    addStones(100, 30, 115, 31)
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
@@ -2000,7 +2001,8 @@ end
 function TestRockPickerStrategy:testPreparedApproachDiscardedWhenCellsArePicked()
     newSim(160, 80, { capacity = 4000 })
     addStones(30, 30, 45, 31)
-    addStones(75, 30, 90, 31)
+    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
+    addStones(100, 30, 115, 31)
     local done = false
     run(40000, function(sim)
         local prepared = sim.s.prepared
@@ -2029,7 +2031,8 @@ end
 function TestRockPickerStrategy:testPreparedApproachDiscardedWhenAHeapIsAdded()
     newSim(160, 80, { capacity = 4000 })
     addStones(30, 30, 45, 31)
-    addStones(75, 30, 90, 31)
+    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
+    addStones(100, 30, 115, 31)
     local done = false
     run(40000, function(sim)
         if sim.s.prepared and not done then
@@ -2051,8 +2054,8 @@ function TestRockPickerStrategy:testFailedPreparedSearchPutsTheLaneOnTheRetryLis
     newSim(160, 100, { capacity = 4000 })
     sim.directBlocked = true
     addStones(30, 30, 45, 31) -- A
-    addStones(60, 30, 75, 31) -- B, straight ahead of A
-    addStones(30, 70, 45, 71) -- C
+    addStones(100, 30, 115, 31) -- B, straight ahead of A, more than SCATTER_LINK_GAP away
+    addStones(30, 90, 45, 91) -- C, farther than B
     sim.blockB = true
     sim.verbose = os.getenv('RP_DEBUG') ~= nil
     sim.noPathTo = function(goal)
@@ -2086,7 +2089,9 @@ function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
     newSim(120, 80, { capacity = 4000 })
     addStones(60, 30, 61, 31)
     sim.directBlocked = true
-    table.insert(sim.obstacles, { x = 58, y = 22, r = 1.5 })
+    -- trees 8 m to either side of the west lane's exit: its U-turn is blocked to both sides, the east lane's is not
+    table.insert(sim.obstacles, { x = 44, y = 22, r = 1.5 })
+    table.insert(sim.obstacles, { x = 44, y = 38, r = 1.5 })
     sim.noPathTo = function(goal) return math.cos(goal.t) > 0.9 end
     run(20000)
     lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
@@ -2119,8 +2124,9 @@ function TestRockPickerStrategy:testUnreachableStonesDoNotStopTheJob()
     lu.assertTrue((sim.numPaths or 0) < 200, tostring(sim.numPaths) .. ' searches')
 end
 
---- Nothing can be reached: after MAX_FAILED_SEARCHES_IN_ROW searches the job finishes with every stone in the
---- leftover report, not with an error and not searching on.
+--- Nothing can be reached: once every lane has had its tries (and at least MAX_FAILED_SEARCHES_IN_ROW searches
+--- failed in a row) the job finishes with every stone in the leftover report, not with an error and not searching
+--- on.
 function TestRockPickerStrategy:testNothingReachableFinishesWithTheLeftoverReport()
     newSim(160, 100, { capacity = 4000 })
     scatterStones(15, 15, 145, 85, 0.014, 12)
@@ -2129,8 +2135,10 @@ function TestRockPickerStrategy:testNothingReachableFinishesWithTheLeftoverRepor
     run(200000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), sim.numStones)
-    -- 37 lanes, two tries each would be 74 searches; the cap in a row (20) ends it
-    lu.assertTrue((sim.numNoPath or 0) <= 21, tostring(sim.numNoPath) .. ' searches')
+    -- at most one try from each end of every lane: the rig can turn where it stands, so a failure says nothing
+    -- about the lanes not tried yet
+    lu.assertTrue((sim.numNoPath or 0) <= 2 * sim.s.stats.lanesPlanned,
+            string.format('%d searches for %d lanes', sim.numNoPath or 0, sim.s.stats.lanesPlanned))
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
     lu.assertEquals(#sim.notifications, 1, 'the finish report')
 end
@@ -2150,6 +2158,138 @@ function TestRockPickerStrategy:testObstacleAtStartWithNoRoomTriesAnotherLane()
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertTrue((sim.numObstaclesAtStart or 0) >= 1)
+end
+
+
+--- scatter-1221-c, field 42: 238 passes for 84 lanes, 12055 m driven for 361 l. Each scatter pass fell apart into
+--- pieces at its first check (filterLane split at 2 empty cells, not at the pass's own 50 m), and each piece was
+--- driven to on its own. Stones on one row 8 to 16 m apart are one pass now.
+function TestRockPickerStrategy:testScatterPassIsDrivenWhole()
+    newSim(160, 80, { capacity = 4000 })
+    for _, x in ipairs({ 30, 38, 50, 66, 80, 92 }) do
+        addStones(x, 40, x + 1, 41)
+    end
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.numPasses, 1)
+end
+
+--- A lane is driven from the end that is cheaper to reach: the rig stands east of a row of stones, facing west.
+--- Before, the lane kept the direction of the plan (east) and the rig had to drive around to its west end.
+function TestRockPickerStrategy:testLaneIsDrivenFromTheCheaperEnd()
+    newSim(200, 80, { capacity = 4000 })
+    sim.x, sim.z, sim.dx, sim.dz = 150, -40, -1, 0
+    for _, x in ipairs({ 40, 52, 64, 76 }) do
+        addStones(x, 40, x + 1, 41)
+    end
+    local first
+    run(40000, function(sim)
+        if not first and sim.s.currentLane then
+            first = sim.s.currentLane
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(first ~= nil)
+    lu.assertTrue(first.h.x < -0.99, string.format('first pass heading %.2f/%.2f', first.h.x, first.h.y))
+end
+
+--- Unreachable lanes next to the rig (more than MAX_FAILED_SEARCHES_IN_ROW of them) do not end the job while the
+--- rig can turn where it stands and lanes farther away are not tried yet. Before, 20 failed searches in a row left
+--- everything as out of reach (scatter-1221-c field 44: 793 cells after 20 failures).
+function TestRockPickerStrategy:testUnreachableLanesNextToTheRigDoNotEndTheJob()
+    newSim(160, 100, { capacity = 4000 })
+    sim.x, sim.z = 150, -50
+    sim.dx, sim.dz = 0, 1
+    scatterStones(110, 15, 150, 85, 0.05, 3)
+    scatterStones(15, 15, 40, 85, 0.02, 4)
+    sim.directBlocked = true
+    sim.noPathTo = function(goal) return goal.x > 60 end
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numNoPath or 0) > C.MAX_FAILED_SEARCHES_IN_ROW, tostring(sim.numNoPath) .. ' failed searches')
+    for _, st in pairs(sim.stones) do
+        lu.assertTrue(st.x > 60, string.format('a reachable stone at %.1f/%.1f is left', st.x, st.y))
+    end
+end
+
+--- Where the rig can not turn back (no U-turn fits to either side), MAX_FAILED_SEARCHES_IN_ROW failed searches end
+--- the job with the leftover report (guard).
+function TestRockPickerStrategy:testBoxedInFinishesAfterTheSearchesInARow()
+    -- a 14 m wide arm to the west of the field where the rig stands, too narrow to turn in
+    newSim(200, 100, { capacity = 4000 })
+    sim.boundary = { { x = 0, y = 0, z = -40 }, { x = 60, y = 0, z = -40 }, { x = 60, y = 0, z = 0 },
+                     { x = 200, y = 0, z = 0 }, { x = 200, y = 0, z = -100 }, { x = 60, y = 0, z = -100 },
+                     { x = 60, y = 0, z = -54 }, { x = 0, y = 0, z = -54 } }
+    sim.x, sim.z, sim.dx, sim.dz = 30, -47, -1, 0
+    scatterStones(80, 15, 190, 85, 0.03, 5)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals((sim.numNoPath or 0), C.MAX_FAILED_SEARCHES_IN_ROW)
+    lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
+end
+
+--- The finish goal 1.5 vehicle lengths before the start marker would put the picker off the field (scatter-1221-c
+--- field 44: the path to the finish was then searched without the field rule and took the rig 2.5 m outside). A
+--- closer goal keeps the rig in the field and the path keeps the field rule.
+function TestRockPickerStrategy:testFinishPathKeepsTheRigInTheField()
+    newSim(120, 80, { capacity = 4000 })
+    -- the rig ends 16 m from the field edge facing into the field; 1.5 vehicle lengths (15 m in the sim) back
+    -- would put the rig over the edge, half a length (5 m) does not
+    sim.startPosition = { 20, -16, 0 }
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local finish
+    for _, c in ipairs(sim.contexts) do
+        if c.kind == 'finish' then
+            finish = c
+        end
+    end
+    lu.assertNotNil(finish, 'a search to the finish')
+    local validator = finish.context._nodeValidator
+    lu.assertFalse(validator({ x = 60, y = -20, t = 0, d = 50 }), 'a node off the field is rejected')
+    local goal = sim.s.pathTarget.goal
+    lu.assertTrue(G.areOutlinesInsideField(G.getRigOutlines(sim.s.rig, goal, { x = 0, y = 1 }, 0), sim.s.field))
+    lu.assertNotNil(sim.s.pathTarget.tail, 'a closer goal with the straight to the marker, not the marker itself')
+end
+
+--- A tree on one side of a lane end: the U-turn to the other side is free, the lane is driven whole in one pass
+--- (the exit zone of a U-turn is about 20 m wide to one side; with one side only the lane was clipped).
+function TestRockPickerStrategy:testTreeOnOneSideOfTheLaneEnd()
+    newSim(140, 80, { capacity = 4000 })
+    for _, x in ipairs({ 40, 50, 60 }) do
+        addStones(x, 40, x + 1, 41)
+    end
+    -- north of the east end and south of the west end: a left turn is blocked at either end
+    table.insert(sim.obstacles, { x = 73, y = 52, r = 1 })
+    table.insert(sim.obstacles, { x = 28, y = 28, r = 1 })
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.numPasses, 1)
+end
+
+--- Every failed search is in the log with where from and to and what the node check rejected (scatter-1221-c: 21
+--- of 26 searches on field 44 failed and the log said only "no path").
+function TestRockPickerStrategy:testFailedSearchIsLogged()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 30, 60, 31)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    run(40000)
+    local found
+    for _, l in ipairs(sim.log) do
+        if l:find('No path to lane') and l:find('node check') and l:find('U%-turn room at the start') then
+            found = l
+        end
+    end
+    lu.assertNotNil(found, 'a failed search in the log')
 end
 
 os.exit(lu.LuaUnit.run())

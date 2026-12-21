@@ -179,7 +179,8 @@ end
 local function copyAttributes(lane)
     return { patchId = lane.patchId, isEdgeLane = lane.isEdgeLane, isSingleLanePatch = lane.isSingleLanePatch,
              patchCells = lane.patchCells, parentId = lane.parentId or lane.id, sectionIx = lane.sectionIx,
-             forcedHeading = lane.forcedHeading }
+             forcedHeading = lane.forcedHeading, isScatter = lane.isScatter, maxGap = lane.maxGap,
+             directionFixed = lane.directionFixed }
 end
 
 --- A copy of the lane with the cells firstIx..lastIx, same heading and attributes.
@@ -202,11 +203,14 @@ function RockPickerPlanner.reverseLane(lane)
     return RockPickerPlanner.createLane(cells, G.scale(lane.h, -1), lane.origin, lane.size, copyAttributes(lane), cover)
 end
 
---- The same lane without the cells for which keep(cell) is false, split where that leaves too large a gap.
+--- The same lane without the cells for which keep(cell) is false, split where that leaves too large a gap: the
+--- lane's own longest gap (a scatter pass links stones up to SCATTER_LINK_GAP apart), default
+--- MAX_EMPTY_CELLS_IN_LANE cells. scatter-1221-c: with the default for every lane each scatter pass fell apart into
+--- pieces at its first check, 238 passes for 84 lanes on field 42, each piece driven to on its own.
 ---@return table array of lanes (empty if no cell is kept)
 function RockPickerPlanner.filterLane(lane, keep)
     local lanes, firstIx = {}, nil
-    local maxGap = RockPickerConstants.MAX_EMPTY_CELLS_IN_LANE * lane.size
+    local maxGap = lane.maxGap or RockPickerConstants.MAX_EMPTY_CELLS_IN_LANE * lane.size
     local e = RockPickerPlanner.getProjectedHalfExtent(lane.size, lane.h)
     local lastKept
     for i, c in ipairs(lane.cells) do
@@ -285,7 +289,13 @@ function RockPickerPlanner.makeLanes(cells, u, spacing, size, islands, attribute
         end
     end
     local lanes = {}
+    -- a longer gap than the default stays with the lanes, so later splits (filterLane) keep it
+    local laneMaxGap = maxGap
     maxGap = maxGap or RockPickerConstants.MAX_EMPTY_CELLS_IN_LANE * size
+    if laneMaxGap then
+        attributes = attributes or {}
+        attributes.maxGap = laneMaxGap
+    end
     for k = 0, numLanes - 1 do
         local entries = byLane[k]
         if entries then
@@ -443,6 +453,22 @@ function RockPickerPlanner.getLanePoses(lane, rig, leadIn)
     local TE = G.getTractorPositionForWorkPoint(lane.finish, lane.h, rig.work)
     local TL = G.offset(T0, lane.h, -leadIn, 0)
     return T0, TE, TL
+end
+
+--- The lead-in start of the lane driven the other way (its start is the lane's finish), without making the lane.
+---@return table TL tractor position at the lead-in start
+---@return table h heading
+function RockPickerPlanner.getReversedLeadInStart(lane, rig, leadIn)
+    local h = G.scale(lane.h, -1)
+    local T0 = G.getTractorPositionForWorkPoint(lane.finish, h, rig.work)
+    return G.offset(T0, h, -leadIn, 0), h
+end
+
+--- A lane may be driven either way unless its heading is fixed: edge lanes keep the picker toward the edge, the
+--- other headings of a blocked patch are fixed, and so is a lane that is tried from its other end after a failed
+--- search or a blocked sweep (directionFixed).
+function RockPickerPlanner.canReverse(lane)
+    return not lane.forcedHeading and not lane.isEdgeLane and not lane.directionFixed
 end
 
 --- Outlines that must lie in the field and be clear of obstacles: the rig driving from the lead-in start to the
