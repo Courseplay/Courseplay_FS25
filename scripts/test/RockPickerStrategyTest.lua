@@ -27,7 +27,7 @@ local sim
 
 g_updateLoopIndex = 0
 g_time = 0
-FillType = { STONE = 7, UNKNOWN = 0 }
+FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20 }
 WorkAreaType = { STONEPICKER = 11 }
 FSBaseMission = { INGAME_NOTIFICATION_INFO = 3 }
 CpDebug = { DBG_FIELDWORK = 1, isChannelActive = function() return false end }
@@ -128,16 +128,25 @@ function getTerrainHeightAtWorldPos()
     return 0
 end
 
+--- Heaps are points with litres (sim.heaps: STONE from the dumps; sim.groundFill: other fill types, windrows).
+--- The area is the bounding box of the parallelogram (all four corners), a superset of it.
+local function heapsInArea(heaps, fillType, x0, z0, x1, z1, x2, z2)
+    local x3, z3 = x1 + x2 - x0, z1 + z2 - z0
+    local n = 0
+    for _, h in ipairs(heaps) do
+        if (h.fillType or FillType.STONE) == fillType and
+                h.x >= math.min(x0, x1, x2, x3) and h.x <= math.max(x0, x1, x2, x3) and
+                h.z >= math.min(z0, z1, z2, z3) and h.z <= math.max(z0, z1, z2, z3) then
+            n = n + h.litres
+        end
+    end
+    return n
+end
+
 DensityMapHeightUtil = {
     getFillLevelAtArea = function(fillType, x0, z0, x1, z1, x2, z2)
-        local n = 0
-        for _, h in ipairs(sim.heaps) do
-            if h.x >= math.min(x0, x1, x2) and h.x <= math.max(x0, x1, x2) and
-                    h.z >= math.min(z0, z1, z2) and h.z <= math.max(z0, z1, z2) then
-                n = n + h.litres
-            end
-        end
-        return n
+        return heapsInArea(sim.heaps, fillType, x0, z0, x1, z1, x2, z2) +
+                heapsInArea(sim.groundFill or {}, fillType, x0, z0, x1, z1, x2, z2)
     end
 }
 
@@ -240,9 +249,10 @@ end
 PathfinderCollisionDetector = CpObject()
 function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIgnore, ignoreFruitHeaps, collisionMask)
     sim.detectorIgnoresHeaps = sim.detectorIgnoresHeaps or ignoreFruitHeaps
-    -- PathfinderCollisionDetector.lua:35: nil means the default flags, without TERRAIN_DELTA
+    -- PathfinderCollisionDetector.lua:35: nil means the default flags, without TERRAIN_DELTA. With that bit the
+    -- overlap box hits the terrain at any heap, and any fill type there counts (PathfinderCollisionDetector.lua:86-88)
     self.seesHeaps = bit32.band(collisionMask or CpUtil.getDefaultCollisionFlags(), CollisionFlag.TERRAIN_DELTA) ~= 0
-    sim.detectorMissesHeaps = sim.detectorMissesHeaps or not self.seesHeaps
+    sim.detectorSeesAllFillTypes = sim.detectorSeesAllFillTypes or self.seesHeaps
 end
 function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
     sim.sweepBoxes = sim.sweepBoxes + 1
@@ -257,9 +267,13 @@ function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
             return 1
         end
     end
-    for _, h in ipairs(self.seesHeaps and sim.heaps or {}) do
-        if inBox({ x = h.x, y = -h.z }, 1) then
-            return 1
+    if self.seesHeaps then
+        for _, list in ipairs({ sim.heaps, sim.groundFill or {} }) do
+            for _, h in ipairs(list) do
+                if inBox({ x = h.x, y = -h.z }, 1) then
+                    return 1
+                end
+            end
         end
     end
     return 0
@@ -790,7 +804,7 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
     lu.assertEquals(sim.samplerFarmId, 3, 'scans for the job farm')
     lu.assertEquals(sim.lastContext._allowReverse, false)
     lu.assertFalse(sim.detectorIgnoresHeaps, 'the sweep sees heaps')
-    lu.assertFalse(sim.detectorMissesHeaps, 'the sweep mask has TERRAIN_DELTA')
+    lu.assertFalse(sim.detectorSeesAllFillTypes, 'the sweep collision mask has no TERRAIN_DELTA (windrows)')
     lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
     lu.assertEquals(#sim.notifications, 1, 'one end notification')
     lu.assertEquals(sim.proximityChecks, sim.driveDataCalls, 'proximity sensors every update (E5)')
@@ -871,6 +885,78 @@ function TestRockPickerStrategy:testDumpLinesHeldByAnotherPicker()
     lu.assertEquals(countStones(), 0)
 end
 
+--- The other picker dumps on the very point this one waited for, then leaves the line: this one chooses again
+--- from the session (the point after that dump), it does not drive to the old point (E5, F16).
+function TestRockPickerStrategy:testAfterTheWaitTheDumpPointIsChosenAgain()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, waitedFor, released = false, nil, false
+    local dumps = {}
+    local startDischarge = AIDriveStrategyRockPicker.startDischarge
+    AIDriveStrategyRockPicker.startDischarge = function(self)
+        table.insert(dumps, self.dumpCandidate.key)
+        return startDischarge(self)
+    end
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            -- the other picker dumps on the point this one waits for and leaves the line
+            waitedFor = s.dumpCandidate.key
+            s.session.dumpSites[s.fieldKey] = RockPickerDumpSites.toSharedState(s.dumpCandidate)
+            s.lockTable:releaseDumpSite(other)
+            released = true
+        end
+        return false
+    end)
+    AIDriveStrategyRockPicker.startDischarge = startDischarge
+    lu.assertTrue(released)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertNotEquals(dumps[1], waitedFor, 'dumped on the point the other picker used')
+end
+
+--- Straw windrows every 4 m across the field: only STONE heaps are obstacles of the sweep (E2), so the lanes
+--- and the dumps still find their way.
+function TestRockPickerStrategy:testWindrowsAreNoObstacle()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    sim.groundFill = {}
+    for y = 2, 78, 4 do
+        for x = 0, 120, 1 do
+            table.insert(sim.groundFill, { x = x, z = -y, litres = 50, fillType = FillType.STRAW })
+        end
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(#sim.heaps >= 1)
+end
+
+--- The tip is opened and stays open (a mod holds it): the rig waits at most TIP_STATE_TIMEOUT_MS, then stops.
+function TestRockPickerStrategy:testTipThatNeverClosesStopsTheJob()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 36)
+    local updateDischargeOriginal = updateDischarge
+    local since
+    updateDischarge = function()
+        if since or sim.s.state == sim.s.states.DRIVING_TO_LANE then
+            since = since or sim.ticks
+            sim.dischargeState, sim.tipTime = 2, 1
+        end
+        updateDischargeOriginal()
+    end
+    run(20000)
+    updateDischarge = updateDischargeOriginal
+    lu.assertTrue(sim.stopped)
+    lu.assertEquals(sim.message.name, 'UNKNOWN')
+    lu.assertTrue((sim.ticks - since) * 50 <= C.TIP_STATE_TIMEOUT_MS + 1000)
+end
+
 --- The other picker never leaves: the wait ends after DUMP_SITE_MAX_WAITS waits with the rock picker full message.
 function TestRockPickerStrategy:testDumpLinesHeldForever()
     newSim(120, 80, { capacity = 200 })
@@ -936,6 +1022,47 @@ function TestRockPickerStrategy:testParkedVehicleReportedEveryUpdate()
     lu.assertEquals(countStones(), 0)
 end
 
+--- A STONE heap from an earlier session lies in the stone patch: the rig never drives over it (E2: STONE heaps
+--- are obstacles of the sweep, the lanes that reach it are clipped or blocked).
+function TestRockPickerStrategy:testOldHeapInThePatchIsNotDrivenOver()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 60, 36)
+    local heap = { x = 45, z = -33, litres = 1000 }
+    table.insert(sim.heaps, heap)
+    local overruns = 0
+    run(40000, function(sim)
+        local p = tractorPose()
+        local w = workCentre()
+        for _, q in ipairs({ p, w }) do
+            if math.sqrt((q.x - heap.x) ^ 2 + (q.y + heap.z) ^ 2) < 1.5 then
+                overruns = overruns + 1
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(overruns, 0, 'drove over the old heap')
+end
+
+--- Right after a dump the pathfinder finds an obstacle at the start (the picker next to its heap): the forward
+--- move is allowed, the heap under the back of the rig is not in its way.
+function TestRockPickerStrategy:testForwardMoveAfterADump()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local fired = 0
+    sim.obstacleAtStartFor = function(s)
+        if s.numDumps == 1 and fired == 0 and s.pathTarget and s.pathTarget.kind == 'lane' then
+            fired = 1
+            return true
+        end
+        return false
+    end
+    run(80000)
+    lu.assertEquals(fired, 1)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
 --- Someone opens the tip while the rig drives to a lane: the picker is not lowered before the tip is closed (E8).
 function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     newSim(120, 80, { capacity = 4000 })
@@ -943,7 +1070,11 @@ function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     local opened = false
     local updateDischargeOriginal = updateDischarge
     updateDischarge = function()
-        if not opened and sim.s.state == sim.s.states.DRIVING_TO_LANE then
+        -- just before the lowering point: on the next update the strategy would lower the picker
+        local s = sim.s
+        if not opened and s.state == s.states.DRIVING_TO_LANE and s.currentLane and
+                s.ppc:getCurrentWaypointIx() >= (s.laneStartIx or 1) and
+                s:getWorkCentreAlongLane(s.currentLane) >= -C.LOWER_BEFORE_FIRST_CELL - 1 then
             opened = true
             sim.dischargeState, sim.tipTime = 2, 1
         end

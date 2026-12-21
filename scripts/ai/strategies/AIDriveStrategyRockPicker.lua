@@ -316,12 +316,21 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     elseif state == self.states.FINISHED then
         self:setMaxSpeed(0)
     end
-    if (state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
+    if (state == self.states.DRIVING_TO_LANE or state == self.states.PICKING or
+            state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
             state == self.states.DRIVING_TO_FINISH) and self.pickerController and
             not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
-        -- E8: the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass)
+        -- E8: the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass),
+        -- waiting at most TIP_STATE_TIMEOUT_MS, as for the close after a dump
         self.pickerController:stopDischarge()
         self:setMaxSpeed(0)
+        self.tipOpenMs = (self.tipOpenMs or 0) + dt
+        if self.tipOpenMs > C.TIP_STATE_TIMEOUT_MS then
+            self:info('The tip did not close in %d s', C.TIP_STATE_TIMEOUT_MS / 1000)
+            self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+        end
+    else
+        self.tipOpenMs = 0
     end
 
     local moveForwards = not self.ppc:isReversing()
@@ -457,16 +466,45 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Collision sweep (C11 with E3, F15 c)
 ------------------------------------------------------------------------------------------------------------------------
+--- No STONE heap in any outline (E2: STONE heaps are obstacles), from the height map itself
+--- (DensityMapHeightUtil.getFillLevelAtArea, a parallelogram given by three corners).
+function AIDriveStrategyRockPicker:isFreeOfStoneHeaps(outlines)
+    local maxLength = 2 * C.SWEEP_STEP
+    for _, o in ipairs(outlines) do
+        -- makeBox order: back right, front right, front left, back left
+        local along, across = G.sub(o[2], o[1]), G.sub(o[4], o[1])
+        local length = G.length(along)
+        local n = math.max(1, math.ceil(length / maxLength))
+        for i = 0, n - 1 do
+            local a = G.add(o[1], G.scale(along, i / n))
+            local b = G.add(o[1], G.scale(along, (i + 1) / n))
+            local c = G.add(a, across)
+            local x0, z0 = toWorld(a)
+            local x1, z1 = toWorld(b)
+            local x2, z2 = toWorld(c)
+            local fillLevel = DensityMapHeightUtil.getFillLevelAtArea(FillType.STONE, x0, z0, x1, z1, x2, z2)
+            if fillLevel and fillLevel > 0 then
+                self:debug('Sweep blocked by a STONE heap (%.0f l) at %.1f/%.1f', fillLevel, x0, z0)
+                return false
+            end
+        end
+    end
+    return true
+end
+
 --- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and heaps?
-function AIDriveStrategyRockPicker:isSweepClear(outlines)
+---@param stoneOutlines table|nil outlines checked for STONE heaps, default the same outlines
+function AIDriveStrategyRockPicker:isSweepClear(outlines, stoneOutlines)
+    if not self:isFreeOfStoneHeaps(stoneOutlines or outlines) then
+        return false
+    end
     if not self.sweepNode then
         self.sweepNode = CpUtil.createNode('rockPickerSweep', 0, 0, 0)
     end
-    -- never ignore fruit heaps: STONE heaps are obstacles (E2). The overlap box hits a heap only with the
-    -- TERRAIN_DELTA bit ("Tip anything", CollisionFlag.lua:193), as in the pathfinder context default
-    -- (PathfinderContext.lua:108); the default flags alone do not have it.
-    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false,
-            CpUtil.getDefaultCollisionFlags() + CollisionFlag.TERRAIN_DELTA)
+    -- Objects, trees and vehicles. The default flags have no TERRAIN_DELTA bit ("Tip anything",
+    -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
+    -- (PathfinderCollisionDetector.lua:86-88). STONE heaps are checked above instead (E2).
+    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false, CpUtil.getDefaultCollisionFlags())
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         local u = G.sub(o[2], o[1])
@@ -880,7 +918,11 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
     end
     local pose, u = self:getPose()
     local outlines = G.getSweptRigOutlines(self.rig, pose, u, C.START_FORWARD_MOVE, C.RIG_BOX_BUFFER)
-    if not self.movedForward and G.areOutlinesInsideField(outlines, self.field) and self:isSweepClear(outlines) then
+    -- heaps count only ahead of the rig: the one it just dumped lies under its back and it drives away from it
+    local b = G.getRigBounds(self.rig)
+    local ahead = { G.makeBox(pose, u, b.front, b.front + C.START_FORWARD_MOVE + C.RIG_BOX_BUFFER,
+            b.right - C.RIG_BOX_BUFFER, b.left + C.RIG_BOX_BUFFER) }
+    if not self.movedForward and G.areOutlinesInsideField(outlines, self.field) and self:isSweepClear(outlines, ahead) then
         self.movedForward = true
         self:debug('Obstacle at start, moving forward %d m', C.START_FORWARD_MOVE)
         self.course = Course.createStraightForwardCourse(self.vehicle, C.START_FORWARD_MOVE)
@@ -938,9 +980,8 @@ function AIDriveStrategyRockPicker:updatePass()
         return
     end
     if not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
-        -- the tip was opened (by the player or another mod): close it, never drive or lower with it open (E8)
-        self.pickerController:stopDischarge()
-        self:setMaxSpeed(0)
+        -- the tip was opened (by the player or another mod): never lower with it open (E8). getDriveData
+        -- holds the rig and closes the tip.
         return
     end
     local s = self:getWorkCentreAlongLane(lane)
@@ -1235,8 +1276,11 @@ end
 function AIDriveStrategyRockPicker:waitForDumpSite(dt)
     self.waitMs = self.waitMs + dt
     if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
+        -- the other picker may have dumped on the point chosen before the wait: choose again from the session
         self.lockTable:releaseDumpSite(self)
-        self:tryToGoToDumpSite()
+        self.nextDumpCandidate = nil
+        self.triedSharedState = false
+        self.state = self.states.SELECTING_DUMP
     elseif self.waitMs > C.DUMP_SITE_WAIT_MS then
         -- E5: the next candidate. The line is skipped for this dump only: the other picker leaves it again.
         self.numDumpSiteWaits = (self.numDumpSiteWaits or 0) + 1
