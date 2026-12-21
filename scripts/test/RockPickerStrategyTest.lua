@@ -610,14 +610,19 @@ function FakeController:getWorkAreas()
     return { { width = 'workAreaWidth', height = 'workAreaHeight' } }
 end
 --- sim.readyAfterMs: the work area is ready this long after the lowering command (0 if nil); sim.neverReady: never
+-- sim.foldedUntilMs: the picker is folded until this long after the start (the AI start events unfold it)
+local function isSimFolded()
+    return sim.foldedUntilMs and g_time - sim.startTime < sim.foldedUntilMs
+end
 local function isSimReady()
-    return sim.lowered and not sim.neverReady and g_time - (sim.loweredAtMs or 0) >= (sim.readyAfterMs or 0)
+    return sim.lowered and not sim.neverReady and not isSimFolded() and
+            g_time - (sim.loweredAtMs or 0) >= (sim.readyAfterMs or 0)
 end
 function FakeController:isWorkAreaReady()
     if isSimReady() then
         return true
     end
-    return false, sim.lowered and 'still lowering' or 'not lowered'
+    return false, isSimFolded() and 'fold position' or (sim.lowered and 'still lowering' or 'not lowered')
 end
 --- sim.raiseMs: the picker is up this long after the raise command (0 if nil)
 function FakeController:isRaised()
@@ -627,7 +632,7 @@ function FakeController:measureRig()
     return sim.rig
 end
 function FakeController:canDischargeToGround()
-    return true
+    return not sim.noGroundDischarge
 end
 function FakeController:getDischargeObservation()
     return {
@@ -1004,7 +1009,8 @@ local function newSim(w, h, options)
             sim.detection = { x = x, z = z }
             sim.numDetections = (sim.numDetections or 0) + 1
         end,
-        cpGetIslandPolygons = function() return {} end,
+        -- options.islands: island polygons in the format of sim.boundary
+        cpGetIslandPolygons = function() return options.islands or {} end,
         cpGetFieldPosition = function() return 20, -20 end,
         getAttachedImplements = function() return {} end,
         getName = function() return 'tractor' end,
@@ -3680,6 +3686,193 @@ function TestRockPickerStrategy:testEveryPassIsRecordedWithItsHits()
     end
     lu.assertEquals(lines, #log)
     lu.assertNotNil(sim.s.stats.rework)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Edge cases (break-before-ship, 2026-12-21)
+------------------------------------------------------------------------------------------------------------------------
+--- One stone on the field: one pass, picked, the job ends.
+function TestRockPickerStrategy:testOneStone()
+    newSim(60, 60, { capacity = 4000 })
+    addStones(30, 30, 31, 31)
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- Stones only along the field edge, 0.5 to 1.5 m inside it: the job ends, every stone is picked or reported left
+--- over with a reason; the rig is never more than OUTSIDE_FIELD_MARGIN outside the field.
+function TestRockPickerStrategy:testStonesOnlyAtTheFieldEdge()
+    newSim(100, 70, { capacity = 4000 })
+    addStones(1, 30, 2, 33)
+    addStones(45, 1, 48, 2)
+    addStones(98, 40, 99, 43)
+    addStones(60, 68, 63, 69)
+    local worst = 0
+    run(150000, function()
+        local d = math.max(-sim.x, sim.x - 100, sim.z, -70 - sim.z, 0)
+        worst = math.max(worst, d)
+        return false
+    end)
+    lu.assertNotNil(sim.message, 'the job ends')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local _, byReason = sim.s.ledger:getAreas()
+    local excused = 0
+    for _, a in pairs(byReason) do
+        excused = excused + a
+    end
+    lu.assertTrue(countStones() == 0 or excused > 0, string.format('%d stones left, %.1f m2 reported', countStones(), excused))
+    lu.assertTrue(worst <= C.OUTSIDE_FIELD_MARGIN + 0.5, string.format('the tractor %.1f m outside the field', worst))
+end
+
+--- A field too small for the rig to turn in: the job ends with a message, no stall (bounded).
+function TestRockPickerStrategy:testTinyField()
+    newSim(18, 14, { capacity = 4000 })
+    addStones(8, 7, 9, 8)
+    run(60000)
+    lu.assertNotNil(sim.message, 'the job ends by itself')
+end
+
+--- A field with an island (a tree group): the stones around it are picked, those on it stay, no lane is worked
+--- over it (the scanner skips island cells, the lanes are clipped at it) and the path node check rejects a rig on it.
+--- The sim's search returns a straight line and checks only its goal (the real HybridA* checks every node), so the
+--- drive to a lane may cross the island here; the row checks the node check itself instead.
+function TestRockPickerStrategy:testFieldWithAnIsland()
+    local island = { { x = 50, y = 0, z = -28 }, { x = 62, y = 0, z = -28 }, { x = 62, y = 0, z = -42 }, { x = 50, y = 0, z = -42 } }
+    newSim(120, 80, { capacity = 4000, islands = { island } })
+    addStones(30, 33, 33, 36)
+    addStones(54, 33, 57, 36)
+    addStones(75, 33, 78, 36)
+    local workedOnIsland, checked = 0, false
+    run(150000, function()
+        local st = sim.s.state and sim.s.state.name
+        if st == 'PICKING' and sim.x > 50 and sim.x < 62 and sim.z < -28 and sim.z > -42 then
+            workedOnIsland = workedOnIsland + 1
+        end
+        if not checked and sim.s.rig and sim.s.field then
+            checked = true
+            local validator = sim.s:createNodeValidator({ x = 90, y = 60 }, { x = 1, y = 0 }, { kind = 'lane' })
+            lu.assertFalse(validator({ x = 56, y = 35, t = 0, tTrailer = 0, d = 50 }), 'a rig on the island is valid')
+            lu.assertTrue(validator({ x = 90, y = 60, t = 0, tTrailer = 0, d = 50 }), 'a rig in the open field is not')
+        end
+        return false
+    end)
+    lu.assertTrue(checked, 'the node check was asked')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(workedOnIsland, 0, 'ticks picking with the tractor on the island')
+    local left = 0
+    for _, st in pairs(sim.stones) do
+        lu.assertTrue(st.x > 50 and st.x < 62, string.format('stone left at %.1f/%.1f off the island', st.x, st.y))
+        left = left + 1
+    end
+    lu.assertEquals(left, 9, 'the island stones stay')
+end
+
+--- The hopper is full when the job starts: it dumps first, then picks everything.
+function TestRockPickerStrategy:testFullHopperAtStart()
+    newSim(120, 80, { capacity = 400 })
+    addStones(40, 30, 46, 31)
+    sim.fill = 400
+    local firstDumpTick, firstPickTick, tick = nil, nil, 0
+    run(150000, function()
+        tick = tick + 1
+        if not firstDumpTick and #sim.heaps > 0 then firstDumpTick = tick end
+        if not firstPickTick and countStones() < 6 then firstPickTick = tick end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertNotNil(firstDumpTick, 'a dump')
+    lu.assertTrue(firstPickTick == nil or firstDumpTick < firstPickTick, 'the dump came before the first pick')
+end
+
+--- A second picker joins in the middle of the job and works next to the lanes for a while: the job waits or works
+--- around it and still picks everything.
+function TestRockPickerStrategy:testSecondPickerJoinsMidJob()
+    newSim(120, 80, { capacity = 4000 })
+    for _, y in ipairs({ 20, 30, 40, 50 }) do
+        addStones(40, y, 60, y + 1)
+    end
+    local other = { name = 'picker 2', rootNode = { x = 110, y = 0, z = -75 } }
+    other.getIsAIActive = function() return sim.otherActive end
+    other.getRootVehicle = function(v) return v end
+    sim.otherActive = false
+    table.insert(g_currentMission.vehicleSystem.vehicles, other)
+    local obstacle = { x = 50, y = 40.5, r = 2, vehicle = other }
+    run(200000, function()
+        local t = g_time - sim.startTime
+        if t > 15000 and t < 45000 and not sim.otherActive then
+            sim.otherActive = true
+            other.rootNode = { x = 50, y = 0, z = -40.5 }
+            table.insert(sim.obstacles, obstacle)
+        elseif t >= 45000 and sim.otherActive then
+            sim.otherActive = false
+            for i, o in ipairs(sim.obstacles) do
+                if o == obstacle then table.remove(sim.obstacles, i) break end
+            end
+            other.rootNode = { x = 110, y = 0, z = -75 }
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- A contract field: the farm may pick there but the land is not its own, so the engine refuses the ground dump
+--- (Dischargeable.lua:910-935, canFarmAccessLand false off own land). When full the job stops with the rock picker
+--- full message, does not dump and destroys nothing (spec 17); the stones up to then are picked.
+function TestRockPickerStrategy:testContractFieldStopsWhenFull()
+    newSim(120, 80, { capacity = 200, accessLand = function(x, z) return not isInSimField(x, z) end })
+    addStones(30, 30, 45, 40)
+    local before = countStones()
+    local dumps = 0
+    local startDischarge = AIDriveStrategyRockPicker.startDischarge
+    AIDriveStrategyRockPicker.startDischarge = function(self)
+        dumps = dumps + 1
+        return startDischarge(self)
+    end
+    run(60000)
+    AIDriveStrategyRockPicker.startDischarge = startDischarge
+    lu.assertTrue(sim.stopped)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
+    lu.assertEquals(dumps, 0)
+    lu.assertEquals(sim.destroyedLitres, 0)
+    lu.assertTrue(countStones() < before, 'stones were picked before it was full')
+    lu.assertTrue(sim.fill >= 200 * 0.9, 'it stopped full')
+end
+
+--- The picker is still folded when the job starts and the AI start events unfold it 8 s later: no pass counts while
+--- it is folded (the work area check says "fold position"), every stone is picked, the job ends.
+function TestRockPickerStrategy:testFoldedAtStart()
+    newSim(120, 80, { capacity = 4000 })
+    sim.foldedUntilMs = 8000
+    addStones(30, 20, 36, 21)
+    addStones(30, 30, 36, 31)
+    local before = countStones()
+    local pickedWhileFolded = false
+    run(120000, function()
+        if g_time - sim.startTime < 8000 and countStones() < before then
+            pickedWhileFolded = true
+        end
+        return false
+    end)
+    lu.assertFalse(pickedWhileFolded, 'a stone picked while folded')
+    lu.assertEquals(sim.s.stats.loweringFailures or 0, 0, 'a lane left for good while folded')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- A picker that can not discharge to the ground at all: no dump sites; it picks until full, then stops with the
+--- rock picker full message, nothing destroyed.
+function TestRockPickerStrategy:testPickerWithNoGroundDischarge()
+    newSim(120, 80, { capacity = 200 })
+    sim.noGroundDischarge = true
+    addStones(30, 30, 45, 40)
+    run(60000)
+    lu.assertTrue(sim.stopped)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
+    lu.assertEquals(sim.destroyedLitres, 0)
+    lu.assertNil(sim.s.dumpSites)
 end
 
 --- The ledger is true after every pass: the pick cycle lowers at the lead-in point, so the lead-in picks too
