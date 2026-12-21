@@ -521,6 +521,85 @@ local function towedImplementBox(shift)
     return towed, tractor, hitchOffset
 end
 
+--- VehicleData of one geometry from the given PathfinderUtil.lua file: every field the pathfinder reads.
+local function vehicleDataFields(file, geometry, shift)
+    local g = geometry
+    local implement = g.towed and {
+        rootNode = 'pickerRoot',
+        getActiveInputAttacherJoint = function() return { node = 'hitch' } end,
+        getName = function() return 'picker' end,
+    } or nil
+    local vehicle = { rootNode = 'tractorRoot', getRootVehicle = function(self) return self end,
+                      getName = function() return 'tractor' end }
+    local Scanner = CpObject()
+    function Scanner:init() end
+    function Scanner:scan() return g.front, g.rear, g.left, g.right end
+    function Scanner:getLength() return g.front - g.rear end
+    local result
+    withGlobals({
+        Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
+        DubinsSolver = CpObject(), ReedsSheppSolver = CpObject(),
+        VehicleSizeScanner = Scanner,
+        AIUtil = {
+            getFirstReversingImplementWithWheels = function() return implement end,
+            getDirectionNode = function() return 'direction' end,
+            getWidth = function() return g.width end,
+        },
+        ImplementUtil = { getDistanceToImplementNode = function() return 0 end },
+        WorkWidthUtil = { getAIMarkers = function() return nil end },
+        localToLocal = function(node, ref)
+            if node == 'hitch' and ref == 'direction' then
+                return 0, 0, g.hitchZ
+            elseif node == 'hitch' and ref == 'pickerRoot' then
+                return g.side, 0, 3.4
+            end
+            return 0, 0, 0
+        end,
+    }, function()
+        vehicle.size = { length = g.length, lengthOffset = g.lengthOffset, width = g.width }
+        dofile(file)
+        local data = PathfinderUtil.VehicleData(vehicle, false, g.buffer, shift)
+        result = { towed = data:getTowedImplementOverlapBoxParams(), tractor = data:getVehicleOverlapBoxParams(),
+                   hitch = data:getHitchOffset(), dFront = data.dFront, dRear = data.dRear, dLeft = data.dLeft,
+                   dRight = data.dRight }
+    end)
+    return result
+end
+
+local function vehicleDataGeometries()
+    local list = {}
+    for _, towed in ipairs({ false, true }) do
+        for _, side in ipairs({ -2.58, -1, 0, 0.4, 2.58 }) do
+            for _, buffer in ipairs({ 0, 0.25 }) do
+                table.insert(list, { towed = towed, side = side, buffer = buffer, front = 2.7, rear = -2.75, left = 1.65,
+                                     right = -1.65, width = 2.5, length = 4.9, lengthOffset = 0.3, hitchZ = -1.5 })
+            end
+        end
+    end
+    return list
+end
+
+--- Every job but the rock picker: VehicleData without the flag (nil, as PathfinderConstraints passes it when the
+--- context does not set it, or false) is the same, value for value, for towed and not towed rigs, any side offset.
+--- With UPSTREAM_PATHFINDER_UTIL set to a copy of upstream's PathfinderUtil.lua (git show
+--- origin/beta-testing:scripts/pathfinder/PathfinderUtil.lua) it is also compared with upstream's file, bit for bit.
+function TestRockPickerPathfinder:testVehicleDataWithoutTheFlagIsUpstreams()
+    local upstream = os.getenv('UPSTREAM_PATHFINDER_UTIL')
+    local n = 0
+    for _, g in ipairs(vehicleDataGeometries()) do
+        local a = vehicleDataFields('../pathfinder/PathfinderUtil.lua', g, nil)
+        local b = vehicleDataFields('../pathfinder/PathfinderUtil.lua', g, false)
+        lu.assertEquals(b, a)
+        if upstream then
+            lu.assertEquals(vehicleDataFields(upstream, g, nil), a)
+            n = n + 1
+        end
+    end
+    if upstream then
+        print(string.format('VehicleData: %d geometries equal to %s', n, upstream))
+    end
+end
+
 --- Without the rock picker's flag the box is upstream's (bf1b610a, "Might fix #1179", the bale wrapper case):
 --- dLeft - offset, dRight + offset, half width (|dRight| + |dLeft|) / 2. The branch had changed that for every job.
 function TestRockPickerPathfinder:testTowedImplementBoxIsUpstreamsWithoutTheFlag()
@@ -604,6 +683,27 @@ function TestRockPickerPathfinder:testConstraintsAskTheNodeValidator()
         lu.assertFalse(constraints:isValidNode({ x = 1, y = 2, t = 0, d = 5 }))
         lu.assertEquals(#calls, n)
     end)
+end
+
+--- A context built the normal way (every job but the rock picker) has no node validator and the box flag false,
+--- so the constraints pass false to VehicleData: upstream's box (testVehicleDataWithoutTheFlagIsUpstreams).
+function TestRockPickerPathfinder:testContextDefaultsLeaveOtherJobsAsBefore()
+    local context
+    withGlobals({
+        HybridAStar = { defaultMaxIterations = 40000 },
+        CpUtil = { getDefaultCollisionFlags = function() return 1 end },
+        CollisionFlag = { TERRAIN_DELTA = 2 },
+    }, function()
+        dofile('../pathfinder/PathfinderContext.lua')
+        context = PathfinderContext({ name = 'any vehicle' })
+    end)
+    lu.assertIsFalse(context._shiftTowedImplementBox)
+    lu.assertNil(context._nodeValidator)
+    -- the rock picker sets both
+    local validator = function() return true end
+    context:shiftTowedImplementBox(true):nodeValidator(validator)
+    lu.assertTrue(context._shiftTowedImplementBox)
+    lu.assertEquals(context._nodeValidator, validator)
 end
 
 os.exit(lu.LuaUnit.run())
