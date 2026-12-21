@@ -3737,6 +3737,26 @@ function TestRockPickerStrategy:testAPassThatLeavesStonesIsNoHit()
     lu.assertTrue(rate < 1, string.format('hit rate %.2f of %d', rate, n))
 end
 
+--- The stone that stays after a pass comes back in a new lane: that pass is a second try ("again", rework
+--- secondTries), not a first try, so the first-pass hit rate counts the miss once.
+function TestRockPickerStrategy:testTheRepassOfAMissedCellIsNoFirstTry()
+    newSim(120, 80, { capacity = 4000, noLoweredHops = true })
+    addStones(40, 30, 46, 31)
+    sim.stones['42:30'].stuck = true
+    run(80000)
+    local first, again = 0, 0
+    for _, e in ipairs(sim.s.targetLog) do
+        if e.firstTry then first = first + 1 else again = again + 1 end
+    end
+    lu.assertTrue(#sim.s.targetLog >= 2, #sim.s.targetLog .. ' targets')
+    lu.assertEquals(first, 1, 'one first try')
+    lu.assertEquals(again, #sim.s.targetLog - 1)
+    lu.assertEquals(sim.s.stats.rework.secondTries, again)
+    local rate, n = sim.s:getFirstPassHitRate()
+    lu.assertEquals(n, 1)
+    lu.assertEquals(rate, 0)
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 --- Rocks to pick: all, or large only (the user, 2026-12-21: "The smaller rocks get pushed down with rollers while
 --- the large ones don't"). Small is the stone value 2 (minValue), the only one a roller lowers

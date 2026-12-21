@@ -2817,9 +2817,18 @@ function AIDriveStrategyRockPicker:startTargetRecord(lane, course)
         approach = course:getDistanceFromFirstWaypoint(math.max(1, (self.laneStartIx or 1) - 1))
     end
     local key = getCellSetKey(lane)
+    -- a first try: no failed try of this lane, and no cell of it fully covered by an earlier pass (a cell that
+    -- still holds stones after a pass comes back in a new lane: that pass is a second try)
+    local firstTry = (self.laneTries[key] or 0) == 0 and (lane.failedPasses or 0) == 0
+    for _, c in ipairs(lane.cells) do
+        if not firstTry then
+            break
+        end
+        firstTry = self.ledger:getPasses(c) < C.CELL_COVERED_SHARE
+    end
     self.targetRecord = { lane = lane, since = g_time, fill = self.pickerController:getFillLevel(),
                           dumped = self.dumpedLitres or 0, approachM = approach,
-                          firstTry = (self.laneTries[key] or 0) == 0 and (lane.failedPasses or 0) == 0,
+                          firstTry = firstTry,
                           projectedS = self:getProjectedTargetSeconds(approach, lane.length or 0) }
 end
 
