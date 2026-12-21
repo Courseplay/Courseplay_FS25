@@ -708,14 +708,14 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
             setTranslation(self.sweepNode, x, y, z)
             setRotation(self.sweepNode, 0, MathUtil.getYRotationFromDirection(u.x, -u.y), 0)
             local box = { width = width / 2, length = l / 2, xOffset = 0, zOffset = 0 }
-            local hits = detector:findCollidingShapes(self.sweepNode, self.vehicle, box)
+            local hits = self:findCollidingShapes(detector, box)
             if hits > 0 and not byRig then
                 -- another working rig is in the way for now, not for good: the same box without them
                 local others = self:getOtherWorkingRigs()
                 if #others > 0 then
                     local without = PathfinderCollisionDetector(self.vehicle, others, nil, false,
                             CpUtil.getDefaultCollisionFlags())
-                    if without:findCollidingShapes(self.sweepNode, self.vehicle, box) == 0 then
+                    if self:findCollidingShapes(without, box) == 0 then
                         byRig, detector, hits = true, without, 0
                         self.lastSweepHit = { text = tostring(detector.collidingShapesText), x = x, z = z, byRig = true }
                     end
@@ -729,6 +729,22 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
         end
     end
     return not byRig
+end
+
+--- One collision check of the job's own (a sweep, the ground next to the field) at self.sweepNode. The detector adds
+--- a debug box per hit to PathfinderUtil.overlapBoxes (PathfinderCollisionDetector.lua:124-125), which upstream
+--- clears only when a search starts (PathfinderUtil.lua:445, 489): the boxes of this check are taken out again, so
+--- the list does not grow for the whole job.
+function AIDriveStrategyRockPicker:findCollidingShapes(detector, box)
+    local boxes = PathfinderUtil and PathfinderUtil.overlapBoxes
+    local n = boxes and #boxes
+    local hits = detector:findCollidingShapes(self.sweepNode, self.vehicle, box)
+    if boxes and PathfinderUtil.overlapBoxes == boxes then
+        for i = #boxes, n + 1, -1 do
+            boxes[i] = nil
+        end
+    end
+    return hits
 end
 
 --- The root vehicles of the other rigs driven by an AI helper now (another picker on the same field).
@@ -1561,7 +1577,7 @@ function AIDriveStrategyRockPicker:hasObjectNear(x, y, z)
     setRotation(self.sweepNode, 0, 0, 0)
     local half = C.OUTSIDE_GROUND_CELL / 2 + C.OUTSIDE_OBJECT_CLEARANCE
     local box = { width = half, length = half, xOffset = 0, zOffset = 0 }
-    local hits = self.outsideDetector:findCollidingShapes(self.sweepNode, self.vehicle, box)
+    local hits = self:findCollidingShapes(self.outsideDetector, box)
     if hits > 0 then
         self:debug('Ground at %.1f/%.1f next to the field: an object within %.1f m (%s)', x, z, half,
                 tostring(self.outsideDetector.collidingShapesText))

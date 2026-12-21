@@ -260,6 +260,12 @@ function State3D:init(x, y, t)
 end
 
 PathfinderUtil = {
+    -- the debug boxes of colliding checks (PathfinderUtil.lua:29, 759-763); upstream clears them only when a
+    -- search starts (PathfinderUtil.lua:445, 489)
+    overlapBoxes = {},
+    addOverlapBox = function(x, y, z, xRot, yRot, zRot, width, height, length)
+        table.insert(PathfinderUtil.overlapBoxes, { x = x, y = y, z = z, width = width, length = length })
+    end,
     dubinsSolver = {
         solve = function(_, start, goal, r)
             sim.numDubins = (sim.numDubins or 0) + 1
@@ -380,16 +386,21 @@ function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
         local d = G.sub(p, c)
         return math.abs(G.dot(d, u)) <= params.length + r and math.abs(G.dot(d, G.left(u))) <= params.width + r
     end
+    -- a hit records a debug box, as PathfinderCollisionDetector.lua:124-125 does
+    local function hit()
+        PathfinderUtil.addOverlapBox(node.x, 0, node.z, 0, node.ry, 0, params.width, 1, params.length)
+        return 1
+    end
     for _, o in ipairs(sim.obstacles) do
         if not (o.vehicle and self.ignored[o.vehicle]) and inBox(o, o.r) then
-            return 1
+            return hit()
         end
     end
     if self.seesHeaps then
         for _, list in ipairs({ sim.heaps, sim.groundFill or {} }) do
             for _, h in ipairs(list) do
                 if inBox({ x = h.x, y = -h.z }, 1) then
-                    return 1
+                    return hit()
                 end
             end
         end
@@ -3009,6 +3020,31 @@ function TestRockPickerStrategy:testObjectsNextToTheFieldAreNotClearGround()
     lu.assertFalse(s:isOutsideGroundOk({ x = -3, y = 20 }), 'kept within the cache time')
     g_time = g_time + C.OUTSIDE_GROUND_CACHE_MS + 1
     lu.assertTrue(s:isOutsideGroundOk({ x = -3, y = 20 }), 'read again after the cache time')
+end
+
+--- The job's own collision checks (sweeps, the ground next to the field) leave no debug boxes behind: upstream adds
+--- one per colliding check (PathfinderCollisionDetector.lua:124-125) and clears the list only when a search starts,
+--- so a job that checks many sweeps without a search would grow it for ever.
+function TestRockPickerStrategy:testOwnChecksLeaveNoDebugBoxes()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    addStones(40, 50, 46, 51)
+    -- trees next to the stones and on the ground west of the field
+    table.insert(sim.obstacles, { x = 58, y = 30.5, r = 1 })
+    table.insert(sim.obstacles, { x = 63, y = 30.5, r = 1 })
+    table.insert(sim.obstacles, { x = -3, y = 40, r = 1 })
+    PathfinderUtil.overlapBoxes = { 'a box of an earlier search' }
+    local most, sweepsBlocked = 0, 0
+    run(60000, function(sim)
+        most = math.max(most, #PathfinderUtil.overlapBoxes)
+        sweepsBlocked = sim.s.lastSweepHit and sweepsBlocked + 1 or sweepsBlocked
+        return false
+    end)
+    lu.assertTrue(sweepsBlocked > 0, 'a sweep was blocked')
+    sim.s.outsideGround = nil
+    lu.assertFalse(sim.s:checkOutsideGround(-3, -40), 'the tree west of the field')
+    lu.assertEquals(#PathfinderUtil.overlapBoxes, 1, 'only the box of the earlier search is left')
+    lu.assertTrue(most <= 1, most .. ' boxes at most')
 end
 
 --- A vehicle parked on the ground next to the field (the other picker): a lane whose exit turn there would hit it
