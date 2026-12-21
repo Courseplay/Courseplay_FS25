@@ -379,6 +379,76 @@ function G.setTrailerHeadings(points, hitchLength, tTrailer)
     return points
 end
 
+--- Trailer model with the measured hitch (rig.hitch, in the tractor frame) and drawbar (rig.hitchToAxle): the picker
+--- axle follows the hitch point at the drawbar length (a pursuit curve, exact for any step), so an off-axle hitch
+--- (Degelman: 0.77 m behind the direction node, Rig: log line of scatter-1221-d) is modelled, not only one at the
+--- direction node as in setTrailerHeadings. Sets tTrailer (the picker heading) on each point {x, y, t}.
+---@param tTrailer number picker heading at the first point, default the tractor heading
+function G.simulateTrailer(rig, points, tTrailer)
+    if #points == 0 then
+        return points
+    end
+    local hitch = rig.hitch or { forward = 0, left = 0 }
+    local L = rig.hitchToAxle or 0
+    local first = points[1]
+    first.tTrailer = tTrailer or first.t
+    if L <= 0 then
+        for _, n in ipairs(points) do
+            n.tTrailer = n.t
+        end
+        return points
+    end
+    local H = G.offset(first, G.fromAngle(first.t), hitch.forward, hitch.left)
+    local A = G.offset(H, G.fromAngle(first.tTrailer), -L, 0)
+    for i = 2, #points do
+        local n = points[i]
+        H = G.offset(n, G.fromAngle(n.t), hitch.forward, hitch.left)
+        local d = G.sub(H, A)
+        local l = G.length(d)
+        if l > 1e-9 then
+            local dir = G.scale(d, 1 / l)
+            A = G.sub(H, G.scale(dir, L))
+            n.tTrailer = G.toAngle(dir)
+        else
+            n.tTrailer = points[i - 1].tTrailer
+        end
+    end
+    return points
+end
+
+--- Work-area centre with the tractor at T, u and the picker at heading uTrailer: rig.work is measured with the rig
+--- straight, so in the picker frame it is rig.work minus the hitch.
+function G.getWorkCentre(rig, T, u, uTrailer)
+    local w, hitch = rig.work, rig.hitch
+    if not hitch or not uTrailer then
+        return G.offset(T, u, w.forward, w.left)
+    end
+    local H = G.offset(T, u, hitch.forward, hitch.left)
+    return G.offset(H, uTrailer, w.forward - hitch.forward, w.left - hitch.left)
+end
+
+--- The trailer model along a tractor path, then straight on to T0 at heading h: the work-area centre and the
+--- picker heading when the tractor reaches T0 (where the work area should be over the lane's first cell).
+---@return table work-area centre
+---@return number picker heading
+function G.getWorkCentreAfterStraight(rig, points, T0, h, tTrailer)
+    local path = {}
+    for _, n in ipairs(points) do
+        table.insert(path, { x = n.x, y = n.y, t = n.t })
+    end
+    local last = path[#path]
+    local d = G.distance(last, T0)
+    local n = math.max(1, math.ceil(d))
+    local t = G.toAngle(h)
+    for i = 1, n do
+        local q = G.add(last, G.scale(G.sub(T0, last), i / n))
+        table.insert(path, { x = q.x, y = q.y, t = t })
+    end
+    G.simulateTrailer(rig, path, tTrailer)
+    local e = path[#path]
+    return G.getWorkCentre(rig, e, G.fromAngle(e.t), G.fromAngle(e.tTrailer)), e.tTrailer
+end
+
 --- Smallest turn from heading a to heading b (unit vectors), radians, 0..pi.
 function G.getHeadingChange(a, b)
     return abs(atan2(G.cross(a, b), G.dot(a, b)))
@@ -649,6 +719,28 @@ function G.getUTurnOutlines(rig, T, u, turnLeft, buffer)
         table.insert(outlines, placed)
     end
     return outlines
+end
+
+--- Via poses for forward only manoeuvres from start {x, y, t} to goal {x, y, t} (radius r): the pose after a
+--- U-turn to either side, at once or after a straight of 8 or 16 m (a heading reversal close to the start, the
+--- turn on the open side), and the goal pulled back along its heading by 10 and 20 m (room to line up). A path
+--- goes start -> via -> goal, each leg any Dubins word.
+---@return table[] {x, y, t}
+function G.getManeuverVias(start, goal, r)
+    local vias = {}
+    local u = G.fromAngle(start.t)
+    for _, a in ipairs({ 0, 8, 16 }) do
+        for _, side in ipairs({ 1, -1 }) do
+            local p = G.offset(start, u, a, side * 2 * r)
+            table.insert(vias, { x = p.x, y = p.y, t = start.t + math.pi })
+        end
+    end
+    local h = G.fromAngle(goal.t)
+    for _, b in ipairs({ 10, 20 }) do
+        local p = G.offset(goal, h, -b, 0)
+        table.insert(vias, { x = p.x, y = p.y, t = goal.t })
+    end
+    return vias
 end
 
 --- The area the rig needs to turn back after the work-area centre reached the lane end (tractor at T): the U-turn

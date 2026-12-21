@@ -154,6 +154,57 @@ RockPickerConstants = {
     --- The same for the long paths (to a dump line, to the finish position): they cross the field, the budget is
     --- larger, about 2.7 s per failed phase at 30 fps.
     PATH_MAX_ITERATIONS_LONG = 8000,
+    --- A lane approach whose goal is farther than this gets PATH_MAX_ITERATIONS_LONG, m (scatter-1221-d field 42:
+    --- a 226 m search to a 41 cell lane failed at 2000 iterations; HybridAStarWithAStarInTheMiddle runs its A*
+    --- middle part and both hybrid ends with the same budget, PathfinderUtil.lua:450).
+    PATH_LONG_SEARCH_DISTANCE = 50,
+    --- Forward only manoeuvres tried before a search (scatter-1221-d: 31 of 33 searches failed, nearly all to a goal
+    --- 6 to 11 m away with the heading reversed, next to the field edge): Dubins paths of every word, direct and
+    --- through a via pose (a U-turn to either side, after a straight of 0, 8 or 16 m; a goal pulled back by 10 or
+    --- 20 m), checked in order of length, at most this many with the node check.
+    MANEUVER_MAX_CHECKS = 40,
+    --- Candidates longer than this times the straight distance plus 6 turning radii are not checked.
+    MANEUVER_MAX_STRETCH = 3,
+    --- Manoeuvre checks for one lane choice over all its candidates (the exact cost of a candidate is the length of
+    --- its manoeuvre, LANE_CANDIDATES lanes at most). No in-game timing yet: no source.
+    MANEUVER_CHECKS_PER_CHOICE = 80,
+    --- Added to the Dubins length of a candidate lane that has no clear manoeuvre (it needs a search), m: a lane
+    --- reached by a clear manoeuvre up to this much longer is chosen first. No source; a design value.
+    NO_MANEUVER_PENALTY = 150,
+    --- Lead-ins tried for an approach, as shares of the full lead-in (1 first), never shorter than MIN_LEAD_IN. A shorter one is used when the
+    --- trailer model puts the work-area centre within PICKER_ALIGN_LATERAL of the lane line and the picker within
+    --- PICKER_ALIGN_DEG of the lane heading at the first cell: the full straight is not needed when the
+    --- manoeuvre already lines up the picker (user, 2026-12-21: line up the implement with the next rock).
+    LEAD_IN_SHARES = { 1, 0.5, 0.25 },
+    --- m; a cell is 2 m wide and the work area 1.97 m (Rig: log line), so 0.3 m leaves most of the cell covered.
+    PICKER_ALIGN_LATERAL = 0.3,
+    --- degrees
+    PICKER_ALIGN_DEG = 4,
+    --- Fallback search that may reverse, in transit only (picker raised, tip closed), when the forward search
+    --- failed. The Degelman rockPicker.xml has allowTurnBackward false (no reversing in field-work turns) but also
+    --- a toolReverserDirectionNode (aiReverserNode), the node Courseplay's AIReverseDriver steers a trailed tool
+    --- by. Courseplay's own strategies turn reverse pathfinding off with a towed tool
+    --- (AIDriveStrategyCourse.lua:134); this fallback is the only reverse search with one.
+    ALLOW_REVERSE_FALLBACK = true,
+    --- Longest reverse segment of a fallback path, m. No source: short enough that the reverse driver keeps a
+    --- trailed tool straight; a longer one is a failed search.
+    MAX_REVERSE_SEGMENT = 12,
+    --- The last forward part of a fallback path before the goal, at least this many rig lengths: the picker lines
+    --- up again before the lead-in. No source.
+    MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS = 1,
+    --- Reverse speed of the fallback, km/h. No source.
+    REVERSE_SPEED = 4,
+    --- A lane end can be left by a U-turn after driving straight on this far, m (0 is the U-turn at once). The
+    --- dense square of ab-1220-i left 89 m2 "blocked" with one picker: a heap or the field edge to one side of the
+    --- lane end blocks the U-turn at once, not one a few metres on.
+    EXIT_STRAIGHTS = { 0, 8, 16 },
+    --- A lane whose sweep only another working rig blocks, or an obstacle at the start next to one, waits for it
+    --- (the lane is skipped this round, the job waits when nothing else is left) instead of a failed try. This
+    --- long after the first such block of a lane's cells the block counts as an obstacle, ms (ab-1220-i second
+    --- job: 307 m2 left "blocked" with two pickers on one square). No source; a design value.
+    RIG_WAIT_MS = 45000,
+    --- Another working rig nearer than this to the tractor makes an obstacle at the start a wait, m.
+    OTHER_RIG_NEAR = 25,
     --- Lanes ahead whose approach is prepared while a pass is driven (findings F10): 1, the next lane; 0 turns it
     --- off. A second level is not built: a prepared approach is discarded by any covered cell, heap or dump trip,
     --- the one after it twice as often.

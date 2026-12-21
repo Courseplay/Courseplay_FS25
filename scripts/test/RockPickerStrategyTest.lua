@@ -16,6 +16,14 @@ require('RockPickerLockTable')
 require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
 require('RockPickerScanner')
+-- the real Dubins solver (pathfinder/Dubins.lua) for the manoeuvre tests (newSim option realDubins), hidden otherwise
+package.path = package.path .. ";../pathfinder/?.lua"
+-- Dubins.lua takes math.atan2 as an upvalue (the game's Lua 5.1); Lua 5.3+ has only math.atan
+math.atan2 = math.atan2 or math.atan
+require('AnalyticSolution')
+require('Dubins')
+local RealDubinsSolver = DubinsSolver
+DubinsSolver = nil
 
 local G = RockPickerGeometry
 local C = RockPickerConstants
@@ -203,6 +211,16 @@ CpUtil = {
 }
 
 CpMathUtil = {
+    --- CpMathUtil.lua: 0, step, 2 step, ... and the end (for the real Dubins waypoints)
+    getSeries = function(s, e, step)
+        local r, x = {}, s
+        while x < e do
+            table.insert(r, x)
+            x = x + step
+        end
+        table.insert(r, e)
+        return r
+    end,
     isPointInPolygon = function(polygon, x, z)
         local points = {}
         for _, v in ipairs(polygon) do
@@ -339,6 +357,11 @@ CpUtil.getDefaultCollisionFlags = function()
 end
 PathfinderCollisionDetector = CpObject()
 function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIgnore, ignoreFruitHeaps, collisionMask)
+    -- obstacles with o.vehicle (another rig, sim.addOtherRig) are not hits when that vehicle is ignored
+    self.ignored = {}
+    for _, v in ipairs(vehiclesToIgnore or {}) do
+        self.ignored[v] = true
+    end
     sim.detectorIgnoresHeaps = sim.detectorIgnoresHeaps or ignoreFruitHeaps
     -- PathfinderCollisionDetector.lua:35: nil means the default flags, without TERRAIN_DELTA. With that bit the
     -- overlap box hits the terrain at any heap, and any fill type there counts (PathfinderCollisionDetector.lua:86-88)
@@ -356,7 +379,7 @@ function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
         return math.abs(G.dot(d, u)) <= params.length + r and math.abs(G.dot(d, G.left(u))) <= params.width + r
     end
     for _, o in ipairs(sim.obstacles) do
-        if inBox(o, o.r) then
+        if not (o.vehicle and self.ignored[o.vehicle]) and inBox(o, o.r) then
             return 1
         end
     end
@@ -406,6 +429,17 @@ end
 function Course:isLastWaypointIx(ix)
     return ix == #self.points
 end
+function Course:isReverseAt(ix)
+    return self.points[ix] ~= nil and self.points[ix].rev == true
+end
+function Course:isForwardOnly()
+    for _, p in ipairs(self.points) do
+        if p.rev then
+            return false
+        end
+    end
+    return true
+end
 function Course:draw()
 end
 
@@ -432,7 +466,9 @@ function AIDriveStrategyCourse:setAIVehicle(vehicle, jobParameters)
     self.ppc = {
         getCurrentWaypointIx = function() return sim.ix end,
         getGoalPointPosition = function() return sim.x, 0, sim.z end,
-        isReversing = function() return false end,
+        -- the waypoint the sim drives to is a reverse one (a path of the reverse fallback)
+        isReversing = function() return sim.course ~= nil and sim.course.points[sim.ix] ~= nil and
+                sim.course.points[sim.ix].rev == true end,
     }
     self.proximityController = {
         registerBlockingVehicleListener = function() end,
@@ -475,6 +511,12 @@ function AIDriveStrategyCourse:setMaxSpeed(speed)
 end
 function AIDriveStrategyCourse:checkProximitySensors(moveForwards)
     sim.proximityChecks = sim.proximityChecks + 1
+end
+--- AIDriveStrategyCourse.lua:608-615: the reverse driver's goal point and speed
+function AIDriveStrategyCourse:getReverseDriveData()
+    sim.reverseDriveDataCalls = (sim.reverseDriveDataCalls or 0) + 1
+    local wp = sim.course and sim.course.points[sim.ix]
+    return wp and wp.x or sim.x, wp and wp.z or sim.z, 5
 end
 function AIDriveStrategyCourse:startCourse(course, ix)
     self.course = course
@@ -664,6 +706,21 @@ end
 
 --- Moves the vehicle along the current course, calls the waypoint callbacks.
 local function move(speed)
+    local current = sim.course and sim.course.points[sim.ix]
+    if current and current.rev then
+        if sim.lowerOnReverse and not sim.loweredOnReverse then
+            -- someone lowers the picker as the reverse part starts: the guard must raise it before moving
+            sim.loweredOnReverse = true
+            sim.lowered = true
+            return
+        end
+        if speed > 0 then
+            sim.reverseMoves = (sim.reverseMoves or 0) + 1
+            if sim.lowered then
+                sim.movedLoweredInReverse = (sim.movedLoweredInReverse or 0) + 1
+            end
+        end
+    end
     if not sim.course or speed <= 0 then
         return
     end
@@ -733,6 +790,9 @@ end
 --- A rectangular field 0..w x 0..h in the pure frame (world z = -y).
 local function newSim(w, h, options)
     options = options or {}
+    DubinsSolver = options.realDubins and RealDubinsSolver or nil
+    -- AIVehicleUtil.getAIToolReverserDirectionNode: the tool's reverser node (options.reverserNode)
+    AIVehicleUtil = { getAIToolReverserDirectionNode = function() return options.reverserNode end }
     sim = {
         stones = {}, numStones = 0, heaps = {}, obstacles = {}, log = {}, nodes = nodes,
         x = 10, z = -10, dx = 1, dz = 0,
@@ -752,8 +812,10 @@ local function newSim(w, h, options)
         accessHandler = { canFarmAccessLand = function(_, farmId, x, z) return sim.accessLand(x, z) end },
         addIngameNotification = function(_, t, text) table.insert(sim.notifications, text) end,
         terrainRootNode = 'terrain',
+        vehicleSystem = { vehicles = {} },
     }
-    sim.picker = { name = 'picker', getIsAccessibleAtWorldPosition = function() return sim.accessible end }
+    sim.picker = { name = 'picker', getIsAccessibleAtWorldPosition = function() return sim.accessible end,
+                   getIsLowered = function() return sim.lowered end }
     sim.controller = FakeController()
     sim.pathfinderController = {
         registerListeners = function(ctrl, object, success, failed, obstacleAtStart)
@@ -778,6 +840,23 @@ local function newSim(w, h, options)
                 sim.numGoalInvalid = (sim.numGoalInvalid or 0) + 1
                 ctrl.success(ctrl.object, ctrl, false, nil, true)
                 return
+            end
+            -- sim.reversePathTo(goal): a search that may reverse finds a path there: 6 m back, then forward
+            if context._allowReverse then
+                sim.numReverseSearches = (sim.numReverseSearches or 0) + 1
+                if sim.reversePathTo and sim.reversePathTo(goal) then
+                    local points = {}
+                    for i = 0, 6 do
+                        table.insert(points, { x = sim.x - sim.dx * i, z = sim.z - sim.dz * i, rev = i > 0 })
+                    end
+                    local bx, bz = points[#points].x, points[#points].z
+                    local forward = Course.createFromTwoWorldPositions(nil, bx, bz, goal.x, -goal.y, 0, 0, 0, 1)
+                    for i = 2, #forward.points do
+                        table.insert(points, forward.points[i])
+                    end
+                    ctrl.success(ctrl.object, ctrl, true, Course(points))
+                    return
+                end
             end
             -- options.noPathTo(goal): the search finds no path there (a blocked approach), goal valid
             if sim.noPathTo and sim.noPathTo(goal) then
@@ -2089,9 +2168,12 @@ function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
     newSim(120, 80, { capacity = 4000 })
     addStones(60, 30, 61, 31)
     sim.directBlocked = true
-    -- trees 8 m to either side of the west lane's exit: its U-turn is blocked to both sides, the east lane's is not
-    table.insert(sim.obstacles, { x = 44, y = 22, r = 1.5 })
-    table.insert(sim.obstacles, { x = 44, y = 38, r = 1.5 })
+    -- trees 8 m to either side of the west lane's exit and on beyond it: its U-turn is blocked to both sides, at
+    -- once and after driving on (EXIT_STRAIGHTS); the east lane's is not
+    for _, x in ipairs({ 44, 36, 28 }) do
+        table.insert(sim.obstacles, { x = x, y = 22, r = 1.5 })
+        table.insert(sim.obstacles, { x = x, y = 38, r = 1.5 })
+    end
     sim.noPathTo = function(goal) return math.cos(goal.t) > 0.9 end
     run(20000)
     lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
@@ -2290,6 +2372,256 @@ function TestRockPickerStrategy:testFailedSearchIsLogged()
         end
     end
     lu.assertNotNil(found, 'a failed search in the log')
+end
+
+
+--- The Degelman rig as the job measured it in scatter-1221-d (Rig: log line of log.txt): picker box, tractor box
+--- front and back, work area, discharge, hitch, drawbar, turning radius. The tractor width is not in the line
+--- (no source): 2.6 m.
+local function measuredRig()
+    return {
+        boxes = { { front = 3.81, back = -1.09, left = 1.3, right = -1.3 },
+                  { front = -0.31, back = -5.76, left = -0.92, right = -4.22 } },
+        work = { left = -2.59, forward = -3.72, width = 1.97 },
+        discharge = { left = -2.57, forward = -5.90, height = 1.21 },
+        hitch = { left = 0, forward = -0.77 }, hitchToAxle = 3.9, turningRadius = 8,
+    }
+end
+
+--- Field 42 of scatter-1221-d in the sim frame: x -255..0, z -200..-161 of the map (sim x = map x + 255, sim z =
+--- map z + 161). An estimate from the logged tractor positions and the field area (137.9 m2 is 1.40 percent of
+--- it, bridge.txt); the polygon is not in the evidence.
+local function field42(options)
+    options = options or {}
+    options.capacity, options.realDubins = 4000, true
+    newSim(255, 39, options)
+    sim.rig = measuredRig()
+    sim.directBlocked = true
+end
+
+--- scatter-1221-d field 42, 08:45:30: after a pass to the east the rig stood at -17.9/-186.6 heading east, and the
+--- lane choice took lane 431 and the like (the Dubins length to them was short: 6 to 11 m) with the heading
+--- reversed next to the east and south edges; no forward path exists there and the search failed, 5 times in a
+--- row. The lane choice now counts the length of a clear manoeuvre (or the Dubins length plus
+--- NO_MANEUVER_PENALTY when there is none): the rig drives the row in the open field first, with no failed search
+--- before it. The near row is an edge lane (its heading is fixed) that starts in the corner: forward only it can
+--- not be reached from anywhere, the reverse fallback reaches it.
+function TestRockPickerStrategy:testLaneChoiceAvoidsApproachesThatNeedAReversal()
+    field42({ reverserNode = 'aiReverserNode' })
+    -- the rig at the logged pose
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    -- near row: the logged lane's cells, the work line of a lane to the west with its lead-in start at
+    -- -11.7/-193.2 (sim y 32.2): work-area centre 2.59 m to the right of the tractor, y 34.8
+    addStones(200, 34, 238, 35)
+    -- a row in the open middle of the field, 60 m to the west
+    addStones(120, 15, 160, 16)
+    local nearGoal = function(goal) return goal.x > 225 and goal.y > 28 and math.cos(goal.t) < -0.9 end
+    sim.noPathTo = nearGoal
+    sim.reversePathTo = nearGoal
+    local failedBeforeFirstPass
+    run(200000, function(sim)
+        if failedBeforeFirstPass == nil and sim.lowered then
+            failedBeforeFirstPass = sim.numNoPath or 0
+        end
+        return false
+    end)
+    lu.assertEquals(failedBeforeFirstPass, 0, 'no failed search before the first pass')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- The same goal as the coordinator's logged failures, for the manoeuvre itself: from -17.9/-186.6 heading east to
+--- the lead-in start of a lane to the west 50 m on, a U-turn to the north and a straight (findAnalyticApproach
+--- with the real Dubins solver and the measured rig). Before, only the shortest Dubins path was tried and it
+--- left the field.
+function TestRockPickerStrategy:testManeuverReachesALaneBehindTheRig()
+    field42()
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    addStones(100, 20, 101, 21)
+    run(5000, function(sim) return sim.s.rig ~= nil and sim.s.lanes ~= nil and #sim.s.lanes > 0 end)
+    local s = sim.s
+    sim.stopped = false
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    local h = { x = -1, y = 0 }
+    -- 9 m north of the rig, the lane's first cell 40 m west: only a loop to the north and back reaches it
+    local T0 = { x = 200, y = 25.6 - 9 }
+    s.maneuverChecksLeft = nil
+    local course, goal = s:findAnalyticApproach(s:getStartState(), { id = 0, cells = {} }, T0, h)
+    lu.assertNotNil(course, 'a forward manoeuvre')
+    lu.assertTrue(goal.x >= T0.x, 'the goal is on the lane line before the first cell')
+end
+
+--- A long approach (more than PATH_LONG_SEARCH_DISTANCE) gets the long budget (scatter-1221-d: a 226 m search to a
+--- 41 cell lane failed at 2000 iterations).
+function TestRockPickerStrategy:testLongApproachSearchGetsTheLongBudget()
+    newSim(200, 80, { capacity = 4000 })
+    addStones(160, 40, 175, 41)
+    sim.directBlocked = true
+    run(40000)
+    local first
+    for _, c in ipairs(sim.contexts) do
+        if c.kind == 'lane' then
+            first = first or c
+        end
+    end
+    lu.assertNotNil(first)
+    lu.assertEquals(first.context._maxIterations, C.PATH_MAX_ITERATIONS_LONG)
+end
+
+--- No forward path to the only lane: the fallback search may reverse (the Degelman tool has a reverser node,
+--- rockPicker.xml toolReverserDirectionNode), and the stones are picked. Before, the lane was left over.
+function TestRockPickerStrategy:testReverseFallbackWhenNoForwardPath()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue((sim.numReverseSearches or 0) >= 1)
+    lu.assertTrue((sim.reverseMoves or 0) > 0, 'the rig reversed')
+    lu.assertEquals(sim.movedLoweredInReverse or 0, 0)
+end
+
+--- Guard: the picker lowered as a reverse part starts is raised and the rig stands until it is, never reversing
+--- lowered; without the tool's reverser node no search may reverse at all.
+function TestRockPickerStrategy:testNoReversingWithThePickerLowered()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    sim.lowerOnReverse = true
+    run(60000)
+    lu.assertTrue(sim.loweredOnReverse == true, 'the sim lowered the picker in reverse')
+    lu.assertTrue((sim.reverseMoves or 0) > 0)
+    lu.assertEquals(sim.movedLoweredInReverse or 0, 0, 'moved in reverse with the picker lowered')
+    lu.assertEquals(countStones(), 0)
+
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    run(60000)
+    lu.assertEquals(sim.numReverseSearches or 0, 0, 'no reverser node: forward only')
+end
+
+--- A path with a reverse part longer than MAX_REVERSE_SEGMENT is not driven (no source for the cap: a design
+--- value). Unit check of the path test.
+function TestRockPickerStrategy:testLongReversePartIsRejected()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 40, 61, 41)
+    run(5000, function(sim) return sim.s.rig ~= nil end)
+    local s = sim.s
+    local function course(reverse, forward)
+        local points = {}
+        for i = 0, reverse do
+            table.insert(points, { x = 50 - i, z = -40, rev = i > 0 })
+        end
+        for i = 1, forward do
+            table.insert(points, { x = 50 - reverse + i, z = -40 })
+        end
+        return Course(points)
+    end
+    lu.assertTrue(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT - 1, 20)))
+    lu.assertFalse(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT + 2, 20)), 'reverse part too long')
+    lu.assertFalse(s:isReverseCourseOk(course(6, 3)), 'too little forward before the goal')
+end
+
+--- ab-1220-i second job: two pickers on one square, 307 m2 left as blocked. A lane whose sweep only the other
+--- working rig blocks waits for it (skipped, then the job waits), and is picked once the rig has moved on; it is not
+--- left over.
+function TestRockPickerStrategy:testLaneBlockedByAnotherRigWaitsForIt()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    local other = { name = 'picker 2', rootNode = { x = 50, y = 0, z = -41 } }
+    other.getIsAIActive = function() return sim.otherActive end
+    other.getRootVehicle = function(v) return v end
+    sim.otherActive = true
+    table.insert(g_currentMission.vehicleSystem.vehicles, other)
+    local obstacle = { x = 50, y = 41, r = 2, vehicle = other }
+    table.insert(sim.obstacles, obstacle)
+    -- the other rig drives off after 20 s
+    run(100000, function(sim)
+        if g_time - sim.startTime > 20000 and sim.obstacles[#sim.obstacles] == obstacle then
+            table.remove(sim.obstacles)
+            other.rootNode = { x = 110, y = 0, z = -75 }
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    local total = sim.s.ledger:getAreas()
+    lu.assertEquals(total, 0, 'nothing left over')
+end
+
+--- dense square of ab-1220-i, one picker: 89 m2 left as blocked. A tree 8 m to either side of a lane end blocks
+--- the U-turn there but not one after driving on (EXIT_STRAIGHTS): the lane is driven whole.
+function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
+    newSim(140, 80, { capacity = 4000 })
+    addStones(40, 30, 61, 31)
+    sim.directBlocked = true
+    -- beside both ends of the row, 8 m to each side
+    for _, x in ipairs({ 74, 26 }) do
+        table.insert(sim.obstacles, { x = x, y = 22, r = 1 })
+        table.insert(sim.obstacles, { x = x, y = 38, r = 1 })
+    end
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.numPasses, 1)
+end
+
+
+--- The user, 2026-12-21: turn the tractor so that the implement lines up with the next rock. In a 14 m strip (no
+--- room for a loop) the rig stands on the lane line 5 m before the first cell: the full lead-in start is behind
+--- it, half of it is ahead, and the picker is straight: the approach is the short lead-in. 1 m to the side and 9 m
+--- before the cell an S-bend reaches the quarter lead-in, but the trailer model has the picker still off the line
+--- at the cell: no approach (a search or another lane instead).
+function TestRockPickerStrategy:testShortLeadInOnlyWhenThePickerLinesUp()
+    newSim(200, 14, { capacity = 4000, realDubins = true })
+    sim.rig = measuredRig()
+    sim.directBlocked = true
+    addStones(150, 9, 151, 10)
+    run(5000, function(sim) return sim.s.rig ~= nil and sim.s.lanes ~= nil and #sim.s.lanes > 0 end)
+    local s = sim.s
+    sim.stopped = false
+    local h = { x = 1, y = 0 }
+    local function approach(ahead, lateral)
+        sim.x, sim.z, sim.dx, sim.dz = 50, -6, 1, 0
+        s.maneuverChecksLeft = nil
+        return s:findAnalyticApproach(s:getStartState(), { id = 0, cells = {} }, { x = 50 + ahead, y = 6 + lateral }, h)
+    end
+    local course, goal = approach(5, 0)
+    lu.assertNotNil(course, 'the short lead-in on the lane line')
+    lu.assertAlmostEquals(55 - goal.x, 0.5 * s.leadIn, 0.01)
+    lu.assertNil(approach(9, 1), 'the picker would not be on the line at the first cell')
+end
+
+
+--- Where no U-turn fits (the 14 m arm of testBoxedInFinishesAfterTheSearchesInARow) and the tool has a reverser
+--- node, the first search may reverse at once: no forward search fails first, the stones are picked.
+function TestRockPickerStrategy:testBoxedInSearchesWithReversingAtOnce()
+    newSim(200, 100, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    sim.boundary = { { x = 0, y = 0, z = -40 }, { x = 60, y = 0, z = -40 }, { x = 60, y = 0, z = 0 },
+                     { x = 200, y = 0, z = 0 }, { x = 200, y = 0, z = -100 }, { x = 60, y = 0, z = -100 },
+                     { x = 60, y = 0, z = -54 }, { x = 0, y = 0, z = -54 } }
+    sim.x, sim.z, sim.dx, sim.dz = 30, -47, -1, 0
+    addStones(120, 50, 130, 51)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    local firstNoPath
+    run(200000, function(sim)
+        if firstNoPath == nil and (sim.numReverseSearches or 0) > 0 then
+            firstNoPath = sim.numNoPath or 0
+        end
+        return false
+    end)
+    lu.assertEquals(firstNoPath, 0, 'the reverse search came first')
+    lu.assertEquals(countStones(), 0)
 end
 
 os.exit(lu.LuaUnit.run())

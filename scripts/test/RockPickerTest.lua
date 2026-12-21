@@ -1426,6 +1426,37 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Scattered stones (F8, F9), heaps in the planning field and planned litres (ab-1220-g)
 ------------------------------------------------------------------------------------------------------------------------
+--- Trailer model (G.simulateTrailer) with the rig the job measured in scatter-1221-d (Rig: log line: hitch 0.77 m
+--- behind the direction node, hitch to axle 3.90 m, work-area centre 2.59 m right and 3.72 m behind with the rig
+--- straight): after a 30 degree articulation and 30 m straight on, the modelled work-area centre is back at the
+--- measured trailing straight offset within 0.1 m; on an arc the picker tracks inside the tractor.
+function TestLanes:testTrailerModelMatchesTheMeasuredOffset()
+    local rig = { work = { left = -2.59, forward = -3.72, width = 1.97 }, hitch = { left = 0, forward = -0.77 },
+                  hitchToAxle = 3.9, turningRadius = 8,
+                  boxes = { { front = 3.81, back = -1.09, left = 1.3, right = -1.3 },
+                            { front = -0.31, back = -5.76, left = -0.92, right = -4.22 } } }
+    local points = {}
+    for i = 0, 300 do
+        table.insert(points, { x = i * 0.1, y = 0, t = 0 })
+    end
+    G.simulateTrailer(rig, points, math.rad(30))
+    local e = points[#points]
+    local W = G.getWorkCentre(rig, e, G.fromAngle(e.t), G.fromAngle(e.tTrailer))
+    lu.assertAlmostEquals(W.x - e.x, -3.72, 0.1)
+    lu.assertAlmostEquals(W.y - e.y, -2.59, 0.1)
+    -- a left arc of the turning radius: the picker axle runs on a smaller circle than the hitch
+    local arc = {}
+    for k = 0, 360 do
+        local phi = k / 360 * math.pi
+        table.insert(arc, { x = 8 * math.sin(phi), y = 8 - 8 * math.cos(phi), t = phi })
+    end
+    G.simulateTrailer(rig, arc)
+    local a = arc[#arc]
+    local H = G.offset(a, G.fromAngle(a.t), rig.hitch.forward, rig.hitch.left)
+    local axle = G.offset(H, G.fromAngle(a.tTrailer), -rig.hitchToAxle, 0)
+    lu.assertTrue(G.distance(axle, { x = 0, y = 8 }) < G.distance(H, { x = 0, y = 8 }), 'the picker tracks inside')
+end
+
 TestScatter = {}
 
 --- Deterministic pseudo random numbers (a linear congruential generator), the same on every Lua.
