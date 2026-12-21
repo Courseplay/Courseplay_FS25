@@ -27,7 +27,7 @@ local sim
 
 g_updateLoopIndex = 0
 g_time = 0
-FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20, MANURE = 30, DRYGRASS_WINDROW = 21 }
+FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20, MANURE = 30, DRYGRASS_WINDROW = 21, DRYALFALFA_WINDROW = 22 }
 WorkAreaType = { STONEPICKER = 11 }
 FSBaseMission = { INGAME_NOTIFICATION_INFO = 3 }
 CpDebug = { DBG_FIELDWORK = 1, isChannelActive = function() return false end }
@@ -150,7 +150,7 @@ DensityMapHeightUtil = {
     end,
     -- some fill type on the ground in the area, else UNKNOWN (DensityMapHeightUtil.lua:49-84)
     getFillTypeAtArea = function(x0, z0, x1, z1, x2, z2)
-        for _, ft in ipairs({ FillType.STONE, FillType.STRAW, FillType.MANURE }) do
+        for _, ft in ipairs({ FillType.STONE, FillType.STRAW, FillType.MANURE, FillType.DRYALFALFA_WINDROW }) do
             if heapsInArea(sim.heaps, ft, x0, z0, x1, z1, x2, z2) + heapsInArea(sim.groundFill or {}, ft, x0, z0, x1, z1, x2, z2) > 0 then
                 return ft
             end
@@ -160,6 +160,16 @@ DensityMapHeightUtil = {
 }
 
 -- the wheat windrow is straw (FruitTypeDesc.windrowFillType)
+g_fillTypeManager = {
+    getFillTypeNameByIndex = function(_, index)
+        for name, i in pairs(FillType) do
+            if i == index then
+                return name
+            end
+        end
+    end
+}
+
 g_fruitTypeManager = {
     getFruitTypes = function()
         return { { name = 'WHEAT', windrowFillType = { index = FillType.STRAW } }, { name = 'POTATO' } }
@@ -173,7 +183,8 @@ g_densityMapHeightManager = {
     end,
     getDensityMapHeightTypes = function()
         return { { index = 1, fillTypeIndex = FillType.STRAW }, { index = 2, fillTypeIndex = FillType.STONE },
-                 { index = 3, fillTypeIndex = FillType.MANURE }, { index = 4, fillTypeIndex = FillType.DRYGRASS_WINDROW } }
+                 { index = 3, fillTypeIndex = FillType.MANURE }, { index = 4, fillTypeIndex = FillType.DRYGRASS_WINDROW },
+                 { index = 5, fillTypeIndex = FillType.DRYALFALFA_WINDROW } }
     end,
 }
 
@@ -940,6 +951,85 @@ function TestRockPickerStrategy:testAfterTheWaitTheDumpPointIsChosenAgain()
     lu.assertNotEquals(dumps[1], waitedFor, 'dumped on the point the other picker used')
 end
 
+--- After the wait the session points to another line: the line waited for is left at once, so the other picker
+--- may use it again.
+function TestRockPickerStrategy:testTheWaitedLineIsLeftWhenAnotherIsChosen()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
+            -- the session's last dump is on another line now
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                if s.fieldKey .. ':' .. line.key ~= waitedKey then
+                    s.session.dumpSites[s.fieldKey] = { lineKey = line.key, row = 0, s = line.length }
+                    break
+                end
+            end
+            s.lockTable:releaseDumpSite(other)
+            released = true
+        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE and
+                s.state ~= s.states.WAITING_FOR_DUMP_SITE then
+            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
+        end
+        prevState = s.state
+        return false
+    end)
+    lu.assertTrue(released)
+    lu.assertFalse(stillHeld, 'the line waited for is still held')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
+--- After the wait no point passes its checks in that update: the line waited for is free for the others again
+--- until this picker has chosen.
+function TestRockPickerStrategy:testNoChoiceYetFreesTheWaitedLine()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
+    local failSweeps = 0
+    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
+    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
+        if failSweeps > 0 then
+            failSweeps = failSweeps - 1
+            return false
+        end
+        return isSweepClear(self, ...)
+    end
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
+            s.lockTable:releaseDumpSite(other)
+            -- the next candidates all fail their sweep, more than one update can check
+            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
+            released = true
+        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
+            lu.assertEquals(s.state, s.states.SELECTING_DUMP)
+            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
+        end
+        prevState = s.state
+        return false
+    end)
+    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
+    lu.assertTrue(released)
+    lu.assertFalse(stillHeld, 'the line waited for is held while nothing is chosen')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
 --- Once the wait ends, the line is this picker's: the other picker can not take it back before it chose its point.
 function TestRockPickerStrategy:testTheLineIsKeptAfterTheWait()
     newSim(120, 80, { capacity = 200 })
@@ -979,8 +1069,10 @@ function TestRockPickerStrategy:testWindrowsAreNoObstacle()
     addStones(30, 30, 50, 36)
     sim.groundFill = {}
     for y = 2, 78, 4 do
+        -- straw (a fruit windrow) and tedded alfalfa (named *_WINDROW, no fruit's windrow)
+        local ft = (y % 8 == 2) and FillType.STRAW or FillType.DRYALFALFA_WINDROW
         for x = 0, 120, 1 do
-            table.insert(sim.groundFill, { x = x, z = -y, litres = 50, fillType = FillType.STRAW })
+            table.insert(sim.groundFill, { x = x, z = -y, litres = 50, fillType = ft })
         end
     end
     run(80000)

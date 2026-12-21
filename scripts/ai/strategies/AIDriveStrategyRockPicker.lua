@@ -466,24 +466,24 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Collision sweep (C11 with E3, F15 c)
 ------------------------------------------------------------------------------------------------------------------------
---- The fill types whose heaps are obstacles of the sweep: every height type but the windrows (the windrow fill
---- type of each fruit type, FruitTypeDesc.lua:436-441, and the tedded DRYGRASS_WINDROW). STONE is one of them
---- (E2); manure, lime or beet heaps on the field too. Straw and grass windrows are driven over.
+--- The fill types whose heaps are obstacles of the sweep: every height type but the windrows. Windrows are the
+--- windrow fill type of each fruit type (FruitTypeDesc.lua:436-441, an object with .index as BaleWrapMission.lua:93
+--- reads it, straw for instance) and every fill type named *_WINDROW (grass, and what a tedder makes of it).
+--- STONE is an obstacle (E2); manure, lime or beet heaps on the field too.
 function AIDriveStrategyRockPicker:getHeapFillTypes()
     if not self.heapFillTypes then
         local windrows = {}
-        if FillType.DRYGRASS_WINDROW then
-            windrows[FillType.DRYGRASS_WINDROW] = true
-        end
         for _, fruitType in ipairs(g_fruitTypeManager and g_fruitTypeManager:getFruitTypes() or {}) do
-            if fruitType.windrowFillType then
-                windrows[fruitType.windrowFillType.index] = true
+            local windrow = fruitType.windrowFillType
+            if type(windrow) == 'table' and windrow.index then
+                windrows[windrow.index] = true
             end
         end
         self.heapFillTypes = { FillType.STONE }
         for _, heightType in ipairs(g_densityMapHeightManager:getDensityMapHeightTypes() or {}) do
             local ft = heightType.fillTypeIndex
-            if ft ~= FillType.STONE and not windrows[ft] then
+            local name = g_fillTypeManager:getFillTypeNameByIndex(ft) or ''
+            if ft ~= FillType.STONE and not windrows[ft] and not name:find('_WINDROW$') then
                 table.insert(self.heapFillTypes, ft)
             end
         end
@@ -1262,6 +1262,7 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             -- only lines another picker held are left: wait for them again (bounded by DUMP_SITE_MAX_WAITS)
             self.skipDumpLines = {}
             self.triedSharedState = false
+            self.lockTable:releaseDumpSite(self)
             return
         end
         if not candidate then
@@ -1286,6 +1287,8 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             return
         end
     end
+    -- no choice in this update: a line held from a wait is free for the others again
+    self.lockTable:releaseDumpSite(self)
 end
 
 function AIDriveStrategyRockPicker:getDumpSiteKey(candidate)
@@ -1313,10 +1316,12 @@ function AIDriveStrategyRockPicker:waitForDumpSite(dt)
     self.waitMs = self.waitMs + dt
     if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
         -- the other picker may have dumped on the point chosen before the wait: choose again from the session.
-        -- The line stays held meanwhile, so the other picker can not take it back (tryToGoToDumpSite).
+        -- The line stays held while choosing, in this same update, so the other picker can not take it back;
+        -- selectDumpSite and tryToGoToDumpSite let it go when the choice is another line or no choice yet.
         self.nextDumpCandidate = nil
         self.triedSharedState = false
         self.state = self.states.SELECTING_DUMP
+        self:selectDumpSite()
     elseif self.waitMs > C.DUMP_SITE_WAIT_MS then
         -- E5: the next candidate. The line is skipped for this dump only: the other picker leaves it again.
         self.numDumpSiteWaits = (self.numDumpSiteWaits or 0) + 1
