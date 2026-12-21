@@ -1486,18 +1486,19 @@ function AIDriveStrategyRockPicker:getPlanningField()
 end
 
 --- Ground next to the field the rig may drive on (C.ALLOW_OUTSIDE_FIELD): land the farm may use, no field (not
---- this one, not another one), no water, no steeper than OUTSIDE_MAX_SLOPE. Cached on OUTSIDE_GROUND_CELL squares.
+--- this one, not another one), no water, no steeper than OUTSIDE_MAX_SLOPE, no object within
+--- OUTSIDE_OBJECT_CLEARANCE. Cached on OUTSIDE_GROUND_CELL squares for OUTSIDE_GROUND_CACHE_MS.
 ---@param p table pure position outside the field boundary
 function AIDriveStrategyRockPicker:isOutsideGroundOk(p)
     local size = C.OUTSIDE_GROUND_CELL
     local key = math.floor(p.x / size) .. ':' .. math.floor(p.y / size)
     self.outsideGround = self.outsideGround or {}
-    local ok = self.outsideGround[key]
-    if ok == nil then
-        ok = self:checkOutsideGround(toWorld(p))
-        self.outsideGround[key] = ok
+    local e = self.outsideGround[key]
+    if e == nil or g_time - e.t > C.OUTSIDE_GROUND_CACHE_MS then
+        e = { ok = self:checkOutsideGround(toWorld(p)), t = g_time }
+        self.outsideGround[key] = e
     end
-    return ok
+    return e.ok
 end
 
 function AIDriveStrategyRockPicker:checkOutsideGround(x, z)
@@ -1526,8 +1527,35 @@ function AIDriveStrategyRockPicker:checkOutsideGround(x, z)
         if math.abs(yx - y) / b > C.OUTSIDE_MAX_SLOPE or math.abs(yz - y) / b > C.OUTSIDE_MAX_SLOPE then
             return false
         end
+        if self:hasObjectNear(x, y, z) then
+            return false
+        end
     end
     return true
+end
+
+--- Any object (tree, building, fence, static object, vehicle, placeable) within half a ground cell plus
+--- OUTSIDE_OBJECT_CLEARANCE of the point? The pathfinder's detector and flags, as isSweepClear: the rig itself is
+--- not a hit, terrain only with a fill type on it (PathfinderCollisionDetector:_overlapBoxCallback).
+function AIDriveStrategyRockPicker:hasObjectNear(x, y, z)
+    if not PathfinderCollisionDetector or not CpUtil.createNode then
+        return false
+    end
+    if not self.sweepNode then
+        self.sweepNode = CpUtil.createNode('rockPickerSweep', 0, 0, 0)
+    end
+    self.outsideDetector = self.outsideDetector or
+            PathfinderCollisionDetector(self.vehicle, nil, nil, false, CpUtil.getDefaultCollisionFlags())
+    setTranslation(self.sweepNode, x, y, z)
+    setRotation(self.sweepNode, 0, 0, 0)
+    local half = C.OUTSIDE_GROUND_CELL / 2 + C.OUTSIDE_OBJECT_CLEARANCE
+    local box = { width = half, length = half, xOffset = 0, zOffset = 0 }
+    local hits = self.outsideDetector:findCollidingShapes(self.sweepNode, self.vehicle, box)
+    if hits > 0 then
+        self:debug('Ground at %.1f/%.1f next to the field: an object within %.1f m (%s)', x, z, half,
+                tostring(self.outsideDetector.collidingShapesText))
+    end
+    return hits > 0
 end
 
 --- Is the cell under a known heap disc?

@@ -2944,7 +2944,34 @@ function TestRockPickerStrategy:testGroundNextToTheFieldIsChecked()
     CpFieldUtil.isOnFieldArea = nil
     sim.accessLand = function() return false end
     lu.assertFalse(s:checkOutsideGround(-3, -20), 'land the farm may not use')
+    sim.accessLand = nil
     getTerrainHeightAtWorldPos, CpFieldUtil.isOnFieldArea, g_currentMission.environmentAreaSystem = saved[1], saved[2], saved[3]
+end
+
+--- Objects on the ground next to the field (bench-5823dd0b-s1: the rig went 1.2 to 1.8 m outside the field over an
+--- object while the ground check said clear): an object within half a cell plus OUTSIDE_OBJECT_CLEARANCE of the
+--- point makes the ground not clear; the result is read again after OUTSIDE_GROUND_CACHE_MS. Fails on 8ea1641e.
+function TestRockPickerStrategy:testObjectsNextToTheFieldAreNotClearGround()
+    newSim(60, 40, { outsideClear = true })
+    startStrategy()
+    local s = sim.s
+    s.farmId = 1
+    -- world (-3, -20) is pure (-3, 20); the obstacles are circles in the pure frame
+    lu.assertTrue(s:checkOutsideGround(-3, -20), 'nothing there')
+    local tree = { x = -3, y = 20, r = 0.3 }
+    table.insert(sim.obstacles, tree)
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'a tree on the point')
+    tree.x = -3 - (C.OUTSIDE_GROUND_CELL / 2 + C.OUTSIDE_OBJECT_CLEARANCE)
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'a tree within the clearance')
+    tree.x = -3 - (C.OUTSIDE_GROUND_CELL / 2 + C.OUTSIDE_OBJECT_CLEARANCE) - 0.5
+    lu.assertTrue(s:checkOutsideGround(-3, -20), 'a tree farther away')
+    -- the cache: a vehicle parked there, then gone
+    tree.x = -3
+    lu.assertFalse(s:isOutsideGroundOk({ x = -6, y = 20 }) and s:isOutsideGroundOk({ x = -3, y = 20 }), 'blocked')
+    table.remove(sim.obstacles)
+    lu.assertFalse(s:isOutsideGroundOk({ x = -3, y = 20 }), 'kept within the cache time')
+    g_time = g_time + C.OUTSIDE_GROUND_CACHE_MS + 1
+    lu.assertTrue(s:isOutsideGroundOk({ x = -3, y = 20 }), 'read again after the cache time')
 end
 
 --- A vehicle parked on the ground next to the field (the other picker): a lane whose exit turn there would hit it

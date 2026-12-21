@@ -63,6 +63,15 @@ RockPickerConstants = {
     OUTSIDE_SLOPE_BASE = 2,
     --- m, the ground check is cached on squares of this size (terrain, land and fields do not change in a job)
     OUTSIDE_GROUND_CELL = 1,
+    --- m beyond the checked ground cell that must be free of objects (trees, buildings, fences, static objects,
+    --- vehicles, placeables: the pathfinder's own collision flags, CpUtil.getDefaultCollisionFlags). The rig box edges
+    --- are checked every OUTSIDE_SAMPLE_SPACING; half a cell plus this covers the box between two samples and up to
+    --- 1.5 m inside its edges (the tractor and the picker boxes are at most 3 m wide). bench-5823dd0b-s1: the test's
+    --- 0.3 m probe touched an object 1.2 to 1.8 m outside the field under the rig while the ground check said clear.
+    --- No source for the value.
+    OUTSIDE_OBJECT_CLEARANCE = 1,
+    --- ms a ground check result is kept: vehicles move, the ground is read again after this; no source
+    OUTSIDE_GROUND_CACHE_MS = 30000,
     --- Lead-in = this factor x the hitch to axle distance of the picker (E6).
     LEAD_IN_HITCH_FACTOR = 2.5,
     --- Lower the picker this far before the first stone cell, m (F18), on top of the distance the rig drives while
