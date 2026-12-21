@@ -91,6 +91,10 @@ function AIDriveStrategyRockPicker:releaseAll()
 end
 
 function AIDriveStrategyRockPicker:onFinished(hasFinished)
+    -- a stop in the middle of a dump must not leave the tip open (the controller does it again on delete)
+    if self.pickerController then
+        self.pickerController:stopDischarge()
+    end
     self:releaseAll()
     self:reportAreas()
     AIDriveStrategyCourse.onFinished(self, hasFinished)
@@ -911,16 +915,15 @@ function AIDriveStrategyRockPicker:updatePass()
     if not lane then
         return
     end
+    if not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
+        -- the tip was opened (by the player or another mod): close it, never drive or lower with it open (E8)
+        self.pickerController:stopDischarge()
+        self:setMaxSpeed(0)
+        return
+    end
     local s = self:getWorkCentreAlongLane(lane)
     if not self.isLowered then
         if onLane and s >= -C.LOWER_BEFORE_FIRST_CELL then
-            local obs = self.pickerController:getDischargeObservation()
-            if not RockPickerDischargeMonitor.isSafeToMove(obs) then
-                -- never lower while the tip is not closed (E8)
-                self.pickerController:stopDischarge()
-                self:setMaxSpeed(0)
-                return
-            end
             if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
                 self:endPassEarly('full')
                 return

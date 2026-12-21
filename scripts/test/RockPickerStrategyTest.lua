@@ -355,7 +355,8 @@ function AIDriveStrategyCourse:setMaxSpeed(speed)
     end
     self.maxSpeed = math.min(self.maxSpeed, speed)
 end
-function AIDriveStrategyCourse:checkProximitySensors()
+function AIDriveStrategyCourse:checkProximitySensors(moveForwards)
+    sim.proximityChecks = sim.proximityChecks + 1
 end
 function AIDriveStrategyCourse:startCourse(course, ix)
     self.course = course
@@ -618,7 +619,7 @@ local function newSim(w, h, options)
         fill = 0, capacity = options.capacity or 400, destroyedLitres = 0,
         dischargeState = 0, tipTime = 0, heapLimit = options.heapLimit or math.huge,
         lowered = false, numLowered = 0, loweredWithTipOpen = 0, movedWhileDischarging = 0,
-        sweepBoxes = 0, stopped = false, rig = rig(),
+        sweepBoxes = 0, stopped = false, rig = rig(), proximityChecks = 0, driveDataCalls = 0,
         mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
         accessible = options.accessible ~= false,
         accessLand = options.accessLand or function() return true end,
@@ -651,7 +652,9 @@ local function newSim(w, h, options)
         settings = { fieldSpeed = setting(20), fieldWorkSpeed = setting(8), turnSpeed = setting(6),
                      avoidFruit = setting(true) },
         getAIDirectionNode = function() return 'direction' end,
+        -- the AI job's farm differs from the owner's (a contract or a borrowed vehicle)
         getActiveFarm = function() return 3 end,
+        getOwnerFarmId = function() return 9 end,
         cpGetFieldPolygon = function() return sim.boundary end,
         cpGetIslandPolygons = function() return {} end,
         cpGetFieldPosition = function() return 20, -20 end,
@@ -674,7 +677,7 @@ local function startStrategy()
     sim.s:setAIVehicle(sim.vehicle, jobParameters)
 end
 
-local function run(maxTicks)
+local function run(maxTicks, stopAt)
     startStrategy()
     sim.ticks = 0
     for _ = 1, maxTicks do
@@ -683,6 +686,12 @@ local function run(maxTicks)
         g_time = g_time + 50
         sim.s:update(50)
         local _, _, _, speed = sim.s:getDriveData(50)
+        sim.driveDataCalls = sim.driveDataCalls + 1
+        if stopAt and stopAt(sim) then
+            -- the player stops the helper: CpAIJob.stop with a stop message
+            sim.stopped = true
+            sim.message = { name = 'STOPPED_BY_USER' }
+        end
         if sim.stopped then
             break
         end
@@ -754,6 +763,52 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
     lu.assertFalse(sim.detectorIgnoresHeaps, 'the sweep sees heaps')
     lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
     lu.assertEquals(#sim.notifications, 1, 'one end notification')
+    lu.assertEquals(sim.proximityChecks, sim.driveDataCalls, 'proximity sensors every update (E5)')
+end
+
+--- Someone opens the tip while the rig drives to a lane: the picker is not lowered before the tip is closed (E8).
+function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 36)
+    local opened = false
+    local updateDischargeOriginal = updateDischarge
+    updateDischarge = function()
+        if not opened and sim.s.state == sim.s.states.DRIVING_TO_LANE then
+            opened = true
+            sim.dischargeState, sim.tipTime = 2, 1
+        end
+        updateDischargeOriginal()
+    end
+    -- the simulated rig may move with the tip open here: the strategy alone must keep the picker raised
+    run(40000)
+    updateDischarge = updateDischargeOriginal
+    lu.assertTrue(opened)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(sim.loweredWithTipOpen, 0)
+end
+
+--- The player stops the helper in the middle of a lane: every lock of the session is released (E11).
+function TestRockPickerStrategy:testStopMidLaneReleasesLocks()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 36)
+    run(40000, function(sim)
+        return sim.s.state == sim.s.states.PICKING
+    end)
+    lu.assertEquals(sim.message.name, 'STOPPED_BY_USER')
+    lu.assertEquals(sim.s.lockTable:getNumberOfLockedCells(sim.s), 0)
+    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
+end
+
+--- The player stops the helper while it waits for a dump site that another picker uses.
+function TestRockPickerStrategy:testStopWhileDumpingReleasesTheDumpSite()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    run(40000, function(sim)
+        return sim.s.state == sim.s.states.DUMPING
+    end)
+    lu.assertEquals(sim.message.name, 'STOPPED_BY_USER')
+    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
+    lu.assertEquals(sim.dischargeState, 0, 'discharge switched off')
 end
 
 --- The heap grows up to the discharge: no progress, the next point is one spacing further up the line.
