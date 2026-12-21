@@ -381,7 +381,7 @@ end
 
 --- Smallest turn from heading a to heading b (unit vectors), radians, 0..pi.
 function G.getHeadingChange(a, b)
-    return math.abs(math.atan2(G.cross(a, b), G.dot(a, b)))
+    return abs(atan2(G.cross(a, b), G.dot(a, b)))
 end
 
 --- Cheap approach cost from a pose to a goal pose (findings F9): the straight distance plus the arcs of turning

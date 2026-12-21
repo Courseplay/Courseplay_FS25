@@ -256,7 +256,7 @@ PathfinderUtil = {
         end
         local dx, dy = goal.x - start.x, goal.y - start.y
         local d = math.sqrt(dx * dx + dy * dy)
-        local t = d > 1e-6 and math.atan2(dy, dx) or goal.t
+        local t = d > 1e-6 and (math.atan2 or math.atan)(dy, dx) or goal.t
         local path, n = {}, math.max(1, math.ceil(d))
         for i = 0, n do
             table.insert(path, { x = start.x + dx * i / n, y = start.y + dy * i / n, t = i == n and goal.t or t })
@@ -301,6 +301,10 @@ function PathfinderConstraints:init(context)
 end
 
 PathfinderContext = CpObject()
+function PathfinderContext:shiftTowedImplementBox(v)
+    self._shiftTowedImplementBox = v
+    return self
+end
 function PathfinderContext:maxIterations(v)
     self._maxIterations = v
     return self
@@ -338,7 +342,9 @@ function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIg
     sim.detectorIgnoresHeaps = sim.detectorIgnoresHeaps or ignoreFruitHeaps
     -- PathfinderCollisionDetector.lua:35: nil means the default flags, without TERRAIN_DELTA. With that bit the
     -- overlap box hits the terrain at any heap, and any fill type there counts (PathfinderCollisionDetector.lua:86-88)
-    self.seesHeaps = bit32.band(collisionMask or CpUtil.getDefaultCollisionFlags(), CollisionFlag.TERRAIN_DELTA) ~= 0
+    -- TERRAIN_DELTA is one bit: test it without bit32 (gone in Lua 5.3+)
+    local mask = collisionMask or CpUtil.getDefaultCollisionFlags()
+    self.seesHeaps = math.floor(mask / CollisionFlag.TERRAIN_DELTA) % 2 == 1
     sim.detectorSeesAllFillTypes = sim.detectorSeesAllFillTypes or self.seesHeaps
 end
 function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
@@ -1912,6 +1918,7 @@ function TestRockPickerStrategy:testPathfinderWhenTheDirectCourseIsBlocked()
     lu.assertEquals(sim.s.stats.pathfinderCalls, 1)
     lu.assertEquals(sim.numPaths, 1)
     lu.assertEquals(sim.lastContext._maxIterations, C.PATH_MAX_ITERATIONS, 'the search budget of the job')
+    lu.assertTrue(sim.lastContext._shiftTowedImplementBox, 'the picker box is moved, not narrowed')
 end
 
 --- An L shaped field, the rig in one arm, the stones in the other: the straight way crosses the missing corner,

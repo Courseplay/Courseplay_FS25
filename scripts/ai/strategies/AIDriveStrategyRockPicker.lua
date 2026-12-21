@@ -941,6 +941,7 @@ function AIDriveStrategyRockPicker:createContext(nodeValidator, maxIterations)
                                           :maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
                                           :nodeValidator(nodeValidator)
                                           :maxIterations(maxIterations or C.PATH_MAX_ITERATIONS)
+                                          :shiftTowedImplementBox(true)
 end
 
 --- Heaps this job and the other pickers dumped on this field in this session (centres, pure frame).

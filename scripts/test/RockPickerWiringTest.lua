@@ -444,11 +444,9 @@ local function quietLogger()
     return L
 end
 
---- PathfinderUtil.VehicleData: a towed implement whose hitch is 2.58 m to the left of its root (the Degelman
---- with the drawbar swung, in-game Rig: line) has its collision box 2.58 m to the right of the hitch line, as
---- wide as the implement. Before the fix the box was narrowed instead of moved (dRight + offset): it covered
---- -2.79..-0.93 m of the real -4.23..-0.93 m, so the pathfinder drove the picker side over heaps.
-function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBox()
+--- PathfinderUtil.VehicleData for a towed implement whose hitch is 2.58 m to the left of its root (the Degelman
+--- with the drawbar swung, in-game Rig: line).
+local function towedImplementBox(shift)
     local implement = {
         rootNode = 'pickerRoot',
         getActiveInputAttacherJoint = function() return { node = 'hitch' } end,
@@ -461,6 +459,7 @@ function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBox()
     -- a 3.3 m wide, 5.45 m long implement around its root
     function Scanner:scan() return 2.7, -2.75, 1.65, -1.65 end
     function Scanner:getLength() return 5.45 end
+    local towed, tractor, hitchOffset
     withGlobals({
         Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
         DubinsSolver = CpObject(), ReedsSheppSolver = CpObject(),
@@ -483,17 +482,34 @@ function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBox()
     }, function()
         vehicle.size = { length = 4.9, lengthOffset = 0, width = 2.5 }
         dofile('../pathfinder/PathfinderUtil.lua')
-        local data = PathfinderUtil.VehicleData(vehicle, false, 0)
-        local p = data:getTowedImplementOverlapBoxParams()
-        -- half width and centre: the implement width, moved 2.58 m to the right of the hitch line
-        lu.assertAlmostEquals(p.width, 1.65, 1e-9)
-        lu.assertAlmostEquals(p.xOffset, -2.58, 1e-9)
-        lu.assertAlmostEquals(data:getHitchOffset(), -1.5, 1e-9)
-        -- a box around its reference point is unchanged by the signed width (the tractor here)
-        local t = data:getVehicleOverlapBoxParams()
-        lu.assertAlmostEquals(t.width, 1.25, 1e-9)
-        lu.assertAlmostEquals(t.xOffset, 0, 1e-9)
+        local data = PathfinderUtil.VehicleData(vehicle, false, 0, shift)
+        towed, tractor, hitchOffset = data:getTowedImplementOverlapBoxParams(), data:getVehicleOverlapBoxParams(),
+                data:getHitchOffset()
     end)
+    return towed, tractor, hitchOffset
+end
+
+--- Without the rock picker's flag the box is upstream's (bf1b610a, "Might fix #1179", the bale wrapper case):
+--- dLeft - offset, dRight + offset, half width (|dRight| + |dLeft|) / 2. The branch had changed that for every job.
+function TestRockPickerPathfinder:testTowedImplementBoxIsUpstreamsWithoutTheFlag()
+    local p, t = towedImplementBox(nil)
+    -- dLeft = 1.65 - 2.58 = -0.93, dRight = -1.65 + 2.58 = 0.93
+    lu.assertAlmostEquals(p.width, 0.93, 1e-9)
+    lu.assertAlmostEquals(p.xOffset, -1.86, 1e-9)
+    lu.assertAlmostEquals(t.width, 1.25, 1e-9)
+    lu.assertAlmostEquals(t.xOffset, 0, 1e-9)
+end
+
+--- With the flag (only the rock picker sets it) the box moves 2.58 m to the right of the hitch line, as wide as the
+--- implement: narrowed, it covered -2.79..-0.93 m of the real -4.23..-0.93 m and the pathfinder drove the picker side
+--- over heaps (ab-1220-f).
+function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBoxWithTheFlag()
+    local p, t, hitchOffset = towedImplementBox(true)
+    lu.assertAlmostEquals(p.width, 1.65, 1e-9)
+    lu.assertAlmostEquals(p.xOffset, -2.58, 1e-9)
+    lu.assertAlmostEquals(hitchOffset, -1.5, 1e-9)
+    lu.assertAlmostEquals(t.width, 1.25, 1e-9)
+    lu.assertAlmostEquals(t.xOffset, 0, 1e-9)
 end
 
 --- PathfinderConstraints:isValidNode asks the context's node validator (the rock picker keeps its rig in the
@@ -513,7 +529,10 @@ function TestRockPickerPathfinder:testConstraintsAskTheNodeValidator()
         Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
         PathfinderConstraintInterface = CpObject(),
         AIUtil = { getTurningRadius = function() return 8 end, getTowBarLength = function() return 3.9 end },
-        PathfinderUtil = { VehicleData = function() return vehicleData end,
+        PathfinderUtil = { VehicleData = function(_, _, _, shift)
+            calls.shift = shift
+            return vehicleData
+        end,
                            setWorldPositionAndRotationOnTerrain = function() end },
         PathfinderCollisionDetector = Detector,
         PathfinderContext = { preferredPathAffinity = 10 },
@@ -529,6 +548,12 @@ function TestRockPickerPathfinder:testConstraintsAskTheNodeValidator()
         local node = { x = 1, y = 2, t = 0, d = 5 }
         -- no validator: valid
         lu.assertTrue(PathfinderConstraints(context(nil)):isValidNode(node))
+        -- the box flag reaches VehicleData only when the context sets it (the rock picker)
+        lu.assertNil(calls.shift)
+        local flagged = context(nil)
+        flagged._shiftTowedImplementBox = true
+        PathfinderConstraints(flagged)
+        lu.assertTrue(calls.shift)
         local constraints = PathfinderConstraints(context(function(n, ignoreTrailer)
             table.insert(calls, { n = n, ignoreTrailer = ignoreTrailer })
             return n.x < 10

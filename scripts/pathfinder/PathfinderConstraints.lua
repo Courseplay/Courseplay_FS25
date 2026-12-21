@@ -57,7 +57,7 @@ function PathfinderConstraints:init(context)
     self.logger = Logger('PathfinderConstraints', Logger.level.debug, CpDebug.DBG_PATHFINDER)
     self.vehicle = context._vehicle
     self.turnRadius = AIUtil.getTurningRadius(context._vehicle) or 10
-    self.vehicleData = PathfinderUtil.VehicleData(context._vehicle, true, 0.25)
+    self.vehicleData = PathfinderUtil.VehicleData(context._vehicle, true, 0.25, context._shiftTowedImplementBox)
     self.trailerHitchLength = AIUtil.getTowBarLength(context._vehicle) or 3
     self.collisionDetector = PathfinderCollisionDetector(context._vehicle, context._vehiclesToIgnore, context._objectsToIgnore, context._collisionMask)
     self.maxFruitPercent = context._maxFruitPercent

@@ -109,6 +109,9 @@ PathfinderContext.attributesToDefaultValue = {
     -- A function(node, ignoreTrailer) returning false for a node the vehicle must not use, checked after the
     -- collision check (for instance the rock picker keeps its whole rig in the field polygon). nil: no extra check.
     ["nodeValidator"] = CpObjectUtil.BUILDER_API_NIL,
+    -- If true, a towed implement whose hitch is to one side of it (the rock picker's swung drawbar) gets a
+    -- collision box moved sideways by that offset and as wide as the implement. Default: the box as before.
+    ["shiftTowedImplementBox"] = false,
 }
 
 function PathfinderContext:init(vehicle)
