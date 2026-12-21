@@ -354,4 +354,14 @@ RockPickerConstants = {
     PREPARED_POSE_TOLERANCE = 1.5,
     --- and within this heading difference, degrees.
     PREPARED_HEADING_TOLERANCE_DEG = 10,
+    --- Ground check results next to the field older than OUTSIDE_GROUND_CACHE_MS are removed from the cache at most
+    --- this often, ms (real time). No source; it bounds the cache to the cells checked in about this long.
+    OUTSIDE_GROUND_PRUNE_MS = 30000,
 }
+--- The most path checks (makeCheckedCourse: the node check on every point and the obstacle sweep) one update runs:
+--- lane selection makes one lane choice per update (MANEUVER_CHECKS_PER_CHOICE manoeuvre checks, plus the direct
+--- course of each candidate and its cluster sweeps), then the approach to the chosen lane (one direct course and
+--- MANEUVER_MAX_CHECKS manoeuvres). Derived from those values, no source of its own.
+RockPickerConstants.PATH_CHECKS_PER_UPDATE = RockPickerConstants.MANEUVER_CHECKS_PER_CHOICE +
+        RockPickerConstants.LANE_CANDIDATES * RockPickerConstants.CLUSTER_EXACT_SWEEPS +
+        RockPickerConstants.MANEUVER_MAX_CHECKS + 1

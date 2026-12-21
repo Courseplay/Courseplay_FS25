@@ -1116,8 +1116,9 @@ end
 function AIDriveStrategyRockPicker:selectLane(isRetry)
     -- the approach prepared while the last pass was driven, if it still holds (F10)
     local preparedLane = self:takePreparedLane()
-    -- a few lanes may be dropped or split in one go
-    for _ = 1, 10 do
+    -- one lane choice per update (each costs up to MANEUVER_CHECKS_PER_CHOICE path checks): a lane that is dropped,
+    -- split or blocked here is followed by the next choice in the next update, in SELECTING_LANE
+    repeat
         if #self.lanes == 0 then
             if #self.ledger:getPlannableCells() > 0 and not self.replannedWithoutProgress then
                 self.replannedWithoutProgress = true
@@ -1164,7 +1165,11 @@ function AIDriveStrategyRockPicker:selectLane(isRetry)
         elseif self:prepareLane(lane) then
             return
         end
-    end
+        if self.state == self.states.WAITING_FOR_LOCKED_LANES then
+            -- the lane was dropped or blocked: choose again in the next update, not in 60
+            self.state = self.states.SELECTING_LANE
+        end
+    until true
     self:discardPrepared()
 end
 
@@ -1520,6 +1525,15 @@ function AIDriveStrategyRockPicker:isOutsideGroundOk(p)
     local size = C.OUTSIDE_GROUND_CELL
     local key = math.floor(p.x / size) .. ':' .. math.floor(p.y / size)
     self.outsideGround = self.outsideGround or {}
+    if g_time - (self.outsideGroundPrunedAt or 0) > C.OUTSIDE_GROUND_PRUNE_MS then
+        -- expired results are dropped, so the cache holds only what was checked lately
+        self.outsideGroundPrunedAt = g_time
+        for k, old in pairs(self.outsideGround) do
+            if g_time - old.t > C.OUTSIDE_GROUND_CACHE_MS then
+                self.outsideGround[k] = nil
+            end
+        end
+    end
     local e = self.outsideGround[key]
     if e == nil or g_time - e.t > C.OUTSIDE_GROUND_CACHE_MS then
         e = { ok = self:checkOutsideGround(toWorld(p)), t = g_time }

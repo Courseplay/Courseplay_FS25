@@ -3047,6 +3047,66 @@ function TestRockPickerStrategy:testOwnChecksLeaveNoDebugBoxes()
     lu.assertTrue(most <= 1, most .. ' boxes at most')
 end
 
+--- Lane selection is spread over updates: 12 rows whose sweeps a tree line blocks (each lane fails in prepareLane)
+--- cost at most one lane choice per update and at most PATH_CHECKS_PER_UPDATE path checks (makeCheckedCourse) per
+--- update. Before, one update looped over up to 10 failing lanes with a fresh choice (MANEUVER_CHECKS_PER_CHOICE
+--- checks) each.
+function TestRockPickerStrategy:testLaneSelectionIsSpreadOverUpdates()
+    newSim(120, 80, { capacity = 4000 })
+    for i = 0, 11 do
+        local y = 12 + 5 * i
+        addStones(40, y, 46, y + 1)
+        -- trees just past both ends of each row: every sweep through a row hits one
+        table.insert(sim.obstacles, { x = 38, y = y + 0.5, r = 0.6 })
+        table.insert(sim.obstacles, { x = 48.5, y = y + 0.5, r = 0.6 })
+    end
+    local perUpdate = {}
+    local function count(name)
+        local f = AIDriveStrategyRockPicker[name]
+        AIDriveStrategyRockPicker[name] = function(...)
+            local c = perUpdate[g_updateLoopIndex] or {}
+            perUpdate[g_updateLoopIndex] = c
+            c[name] = (c[name] or 0) + 1
+            return f(...)
+        end
+        return f
+    end
+    local chooseLane, makeCheckedCourse = count('chooseLane'), count('makeCheckedCourse')
+    run(40000)
+    AIDriveStrategyRockPicker.chooseLane, AIDriveStrategyRockPicker.makeCheckedCourse = chooseLane, makeCheckedCourse
+    local most = { chooseLane = 0, makeCheckedCourse = 0 }
+    for _, c in pairs(perUpdate) do
+        for k, v in pairs(c) do
+            most[k] = math.max(most[k], v)
+        end
+    end
+    lu.assertNotNil(sim.message, 'the job ends')
+    lu.assertTrue(most.chooseLane <= 1, most.chooseLane .. ' lane choices in one update')
+    lu.assertTrue(most.makeCheckedCourse <= C.PATH_CHECKS_PER_UPDATE,
+            most.makeCheckedCourse .. ' path checks in one update')
+end
+
+--- The ground check cache next to the field is pruned: results older than OUTSIDE_GROUND_CACHE_MS are dropped (at
+--- most every OUTSIDE_GROUND_PRUNE_MS), so a long job does not keep every cell it ever checked.
+function TestRockPickerStrategy:testOutsideGroundCacheIsPruned()
+    newSim(60, 40, { outsideClear = true })
+    startStrategy()
+    local s = sim.s
+    s.farmId = 1
+    for i = 1, 50 do
+        s:isOutsideGroundOk({ x = -2 - i, y = 20 })
+    end
+    local function size()
+        local n = 0
+        for _ in pairs(s.outsideGround) do n = n + 1 end
+        return n
+    end
+    lu.assertEquals(size(), 50)
+    g_time = g_time + math.max(C.OUTSIDE_GROUND_CACHE_MS, C.OUTSIDE_GROUND_PRUNE_MS or 0) + 1
+    s:isOutsideGroundOk({ x = -3, y = 30 })
+    lu.assertEquals(size(), 1, 'only the cell checked now is kept')
+end
+
 --- A vehicle parked on the ground next to the field (the other picker): a lane whose exit turn there would hit it
 --- is not clear (the physics check covers the ground outside too).
 function TestRockPickerStrategy:testVehicleNextToTheFieldBlocksTheTurnThere()
