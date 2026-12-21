@@ -1146,6 +1146,44 @@ function TestControllerObservation:testPickerWithoutDischargeable()
     lu.assertTrue(RockPickerDischargeMonitor.isSafeToMove(obs))
 end
 
+--- The pick cycle waits for the engine's own conditions of a working stone picker work area (WorkArea.lua:309-320,
+--- Foldable.lua:926-938, StonePicker.lua:241-256), the motion left out: lowered, the fold animation at its end, the
+--- activation time after attach, ground contact, the fold limits of the work area.
+function TestControllerObservation:testWorkAreaReady()
+    loadController()
+    WorkAreaType = { STONEPICKER = 11 }
+    local ground = { isActive = false }
+    local playing, lowered = true, true
+    local implement = picker(0)
+    implement.getIsLowered = function() return lowered end
+    implement.getIsAnimationPlaying = function(_, name) return name == 'folding' and playing end
+    implement.getIsGroundReferenceNodeActive = function(_, node) return node.isActive end
+    implement.spec_foldable = { foldAnimTime = 0.1, foldingParts = { { animationName = 'folding' } } }
+    implement.spec_workArea = { workAreas = { { type = 11, requiresGroundContact = true, groundReferenceNode = ground,
+                                                foldMinLimit = 0, foldMaxLimit = 0.3125 } } }
+    local oldMission = g_currentMission
+    g_currentMission = { time = 1000 }
+    implement.spec_stonePicker.startActivationTime = 2000
+    local c = RockPickerController({}, implement)
+    local function why() local ok, w = c:isWorkAreaReady(); return ok and 'ready' or w end
+    lu.assertEquals(why(), 'still lowering')
+    playing = false
+    lu.assertEquals(why(), 'activation time after attach')
+    g_currentMission.time = 2500
+    lu.assertEquals(why(), 'no ground contact')
+    ground.isActive = true
+    lu.assertEquals(why(), 'ready')
+    implement.spec_foldable.foldAnimTime = 0.5
+    lu.assertEquals(why(), 'fold position')
+    implement.spec_foldable.foldAnimTime = 0
+    lowered = false
+    lu.assertEquals(why(), 'not lowered')
+    lu.assertTrue(c:isRaised())
+    playing = true
+    lu.assertFalse(c:isRaised(), 'still rising')
+    g_currentMission = oldMission
+end
+
 function TestControllerObservation:testTipOpen()
     loadController()
     local implement = picker(50)

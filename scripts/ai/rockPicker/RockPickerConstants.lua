@@ -253,9 +253,29 @@ RockPickerConstants = {
     KEEP_LOWERED_MAX_HOP = 15,
     --- m: a lane ends this far past the far edge of its last cell, and the picker is raised there. The engine stops
     --- picking at once when the raise starts (Foldable:getIsLowered is false while it moves up, Foldable.lua
-    --- 1105-1108), and the end waypoint counts as passed a little before the rig is on it. No source for the value
-    --- (the audit of 2026-12-21).
-    LANE_END_PAST_LAST_CELL = 0.5,
+    --- 1105-1108), so there is no raise lag to add for the picking; the margin is for the work strip (0.37 m deep,
+    --- rockPicker.i3d), the end waypoint counted as passed before the rig is on it, and the trailer model error.
+    --- 0.5 m before (the audit of 2026-12-21); the user, 2026-12-21: "raise once you're well clear of the work
+    --- area". No source for the value.
+    LANE_END_PAST_LAST_CELL = 1.5,
+    --- The pick cycle (the user, 2026-12-21: "Lower the machine while stationary, then move forward through the work
+    --- area to pick up rocks and then raise once you're well clear of the work area"; scatter-1221-g had 14 passes
+    --- whose work area was active 0.4 to 1.8 m after the first stone cell). The rig stops at the lead-in point,
+    --- lowers, and moves on only when RockPickerController:isWorkAreaReady holds.
+    --- m: the lowering starts when the tractor is this close before the lead-in point; no source.
+    LOWER_STOP_TOLERANCE = 0.5,
+    --- ms real time (g_time) to wait for the ready work area; then the picker is raised and lowered once more, and
+    --- after a second wait the lane is given up for now (a failed pass, BLACKLIST_PASSES). The Degelman lowers in
+    --- 1.0 s (rockPicker.xml fold animation); no source for 5 times that.
+    STATIONARY_LOWER_TIMEOUT_MS = 5000,
+    --- km/h at most while the picker rises after a pass, until it is up (RockPickerController:isRaised), so a lowered
+    --- picker is never swung through a turn; no source.
+    RAISE_CRAWL_SPEED = 2,
+    --- ms real time at most for that crawl; no source (the raise takes about 1 s on the Degelman).
+    RAISE_WAIT_MAX_MS = 4000,
+    --- degrees: a lowered approach (KEEP_LOWERED_MAX_HOP) only on the same line, every point within this of the
+    --- lane heading; no source.
+    KEEP_LOWERED_MAX_HEADING_CHANGE = 5,
     --- The job's "Rocks to pick" values (RockPickerJobParameterSetup.xml rockSize). The stone layer has three
     --- sizes: value minValue (2) small, 3 medium, 4 big (FieldStateDialog.lua:96 "Small", "Medium", "Big" for stone
     --- levels 1 to 3, level = value - maskValue, StoneSystem.lua:162-172). A roller presses only the small ones

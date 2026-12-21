@@ -549,6 +549,9 @@ function AIDriveStrategyCourse:lowerImplements()
     if not obs.isTipClosed then
         sim.loweredWithTipOpen = sim.loweredWithTipOpen + 1
     end
+    if not sim.lowered then
+        sim.loweredAtMs = g_time
+    end
     sim.lowered = true
     sim.numLowered = sim.numLowered + 1
     -- sim.loweringLag: metres driven after the command before the picker picks (the lowering animation)
@@ -562,6 +565,9 @@ function AIDriveStrategyCourse:raiseImplements()
     local lane = sim.s and sim.s.currentLane
     if sim.lowered and lane and sim.s.state == sim.s.states.PICKING then
         table.insert(sim.raises, { s = sim.s:getWorkCentreAlongLane(lane), lane = lane })
+    end
+    if sim.lowered then
+        sim.raisedAtMs = g_time
     end
     sim.lowered = false
 end
@@ -602,6 +608,20 @@ function FakeController:getFreeCapacity()
 end
 function FakeController:getWorkAreas()
     return { { width = 'workAreaWidth', height = 'workAreaHeight' } }
+end
+--- sim.readyAfterMs: the work area is ready this long after the lowering command (0 if nil); sim.neverReady: never
+local function isSimReady()
+    return sim.lowered and not sim.neverReady and g_time - (sim.loweredAtMs or 0) >= (sim.readyAfterMs or 0)
+end
+function FakeController:isWorkAreaReady()
+    if isSimReady() then
+        return true
+    end
+    return false, sim.lowered and 'still lowering' or 'not lowered'
+end
+--- sim.raiseMs: the picker is up this long after the raise command (0 if nil)
+function FakeController:isRaised()
+    return not sim.lowered and g_time - (sim.raisedAtMs or 0) >= (sim.raiseMs or 0)
 end
 function FakeController:measureRig()
     return sim.rig
@@ -777,6 +797,15 @@ local function move(speed)
     if not sim.course or speed <= 0 then
         return
     end
+    if sim.lowered and not isSimReady() then
+        -- forward motion with the picker lowered but not working yet (the pick cycle forbids it, except on a
+        -- lowered approach on the same line)
+        sim.movedBeforeReady = (sim.movedBeforeReady or 0) + 1
+    end
+    if not sim.lowered and not (g_time - (sim.raisedAtMs or 0) >= (sim.raiseMs or 0)) then
+        sim.movedWhileRising = (sim.movedWhileRising or 0) + 1
+        sim.topSpeedWhileRising = math.max(sim.topSpeedWhileRising or 0, speed)
+    end
     local budget = 1
     while budget > 0 do
         local course = sim.course
@@ -815,7 +844,7 @@ local function move(speed)
             sim.sinceLowered = (sim.sinceLowered or 0) + budget
             budget = 0
         end
-        if sim.lowered and (sim.sinceLowered or 0) >= (sim.loweringLag or 0) then
+        if sim.lowered and isSimReady() and (sim.sinceLowered or 0) >= (sim.loweringLag or 0) then
             pick()
         end
     end
@@ -1612,12 +1641,12 @@ function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     local opened = false
     local updateDischargeOriginal = updateDischarge
     updateDischarge = function()
-        -- just before the lowering point: on the next update the strategy would lower the picker
+        -- just before the lowering point (the lead-in point, where the pick cycle stops to lower): on one of the
+        -- next updates the strategy would lower the picker
         local s = sim.s
-        if not opened and s.state == s.states.DRIVING_TO_LANE and s.currentLane and
-                s.ppc:getCurrentWaypointIx() >= (s.laneStartIx or 1) and
-                s:getWorkCentreAlongLane(s.currentLane) >= -(s.getLoweringDistance and
-                s:getLoweringDistance(s:getPickingSpeed()) or C.LOWER_BEFORE_FIRST_CELL) - 1 then
+        local start = s.leadInStart
+        if not opened and s.state == s.states.DRIVING_TO_LANE and s.currentLane and start and
+                G.distance({ x = sim.x, y = -sim.z }, start) < 3 then
             opened = true
             sim.dischargeState, sim.tipTime = 2, 1
         end
@@ -2125,9 +2154,11 @@ end
 --- first is picked and used at its end, with no search at the lane end.
 function TestRockPickerStrategy:testPreparedApproachIsUsed()
     newSim(160, 80, { capacity = 4000 })
-    addStones(30, 30, 45, 31)
-    -- 55 m from the first row: a lane of its own
-    addStones(100, 30, 115, 31)
+    -- rows of whole 2 m cells (one lane each: a row that ends 1 m into a cell gave a second lane that the first pass
+    -- picked on its run past the last cell)
+    addStones(30, 30, 44, 31)
+    -- 56 m from the first row: a lane of its own
+    addStones(100, 30, 114, 31)
     -- a discard is right only when the lane's stones were picked on the way (by the pass before, which runs on
     -- LANE_END_PAST_LAST_CELL past its last cell)
     local reasons = {}
@@ -2136,6 +2167,7 @@ function TestRockPickerStrategy:testPreparedApproachIsUsed()
         table.insert(reasons, reason)
         return discarded(self, reason)
     end
+    sim.verbose = os.getenv('RP_V') ~= nil
     local ok, err = pcall(run, 40000)
     AIDriveStrategyRockPicker.onPreparedDiscarded = discarded
     lu.assertTrue(ok, err)
@@ -3472,8 +3504,9 @@ function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
     lu.assertTrue(#sim.raises >= 3)
+    -- "raise once you're well clear of the work area" (the user, 2026-12-21): more than the 0.5 m of b2224b92
     local past = C.LANE_END_PAST_LAST_CELL or 0.5
-    lu.assertEquals(past, 0.5)
+    lu.assertTrue(past > 0.5)
     for _, r in ipairs(sim.raises) do
         local lane = r.lane
         local edge = lane.s[#lane.cells] + RockPickerPlanner.getProjectedHalfExtent(lane.size, lane.h) - lane.sStart
@@ -3506,6 +3539,87 @@ function TestRockPickerStrategy:testFirstFillRiseIsReported()
         line = line or l:match('first fill rise on %d+ lanes: [^,]+, [^,]+, median %d+ ms after the lowering command')
     end
     lu.assertNotNil(line, 'the job report names the first fill rise')
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- The pick cycle (the user, 2026-12-21: "Lower the machine while stationary, then move forward through the work area
+--- to pick up rocks and then raise once you're well clear of the work area. Rinse and repeat."; scatter-1221-g: 14
+--- passes with the work area active 0.4 to 1.8 m after the first stone cell).
+------------------------------------------------------------------------------------------------------------------------
+--- The work area works 1.5 s after the lowering command: the rig stands at the lead-in point until then, never
+--- moves lowered and not working, picks every stone, and logs the time per pass. Fails on a8e6a5e6 (lowered while
+--- driving).
+function TestRockPickerStrategy:testPickCycleLowersStandingAndWaitsForTheWorkArea()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    sim.readyAfterMs = 1500
+    for _, y in ipairs({ 20, 30, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    local lowering, movedInLowering = 0, 0
+    run(80000, function()
+        local s = sim.s
+        if s.states.LOWERING_AT_LANE and s.state == s.states.LOWERING_AT_LANE then
+            lowering = lowering + 1
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.movedBeforeReady or 0, 0, 'moved with the picker lowered but not working')
+    -- 1.5 s at 50 ms per update: at least 30 updates standing per pass
+    lu.assertTrue(lowering >= 30 * sim.s.numPasses, string.format('%d updates standing for %d passes', lowering,
+            sim.s.numPasses))
+    local list = sim.s.stats.stationaryLowerings
+    lu.assertNotNil(list)
+    lu.assertEquals(#list, sim.s.numPasses)
+    for _, ms in ipairs(list) do
+        lu.assertTrue(ms >= 1500 and ms <= 1600, ms .. ' ms')
+    end
+    local perPass, report = 0, nil
+    for _, l in ipairs(sim.log) do
+        if l:match('^Lane %d+: picker lowered standing, working after %d+ ms') then
+            perPass = perPass + 1
+        end
+        report = report or l:match('lowered standing on %d+ passes %(median %d+ ms, longest %d+ ms%)')
+    end
+    lu.assertEquals(perPass, sim.s.numPasses, 'a line per pass')
+    lu.assertNotNil(report, 'the job report')
+end
+
+--- A work area that never reports working: raised and lowered once more after STATIONARY_LOWER_TIMEOUT_MS, then the
+--- lane is left as a failed pass; never moved lowered; the job still ends (bounded).
+function TestRockPickerStrategy:testPickerThatNeverWorksIsRetriedOnceThenLeft()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    sim.neverReady = true
+    addStones(40, 30, 46, 31)
+    run(80000)
+    lu.assertNotNil(sim.message, 'the job ended')
+    lu.assertEquals(sim.movedBeforeReady or 0, 0)
+    lu.assertTrue((sim.s.stats.loweringRetries or 0) >= 1, 'lowered once more')
+    lu.assertTrue((sim.s.stats.loweringFailures or 0) >= 1, 'then left')
+    lu.assertEquals(countStones(), 6, 'nothing picked')
+    local timeouts = 0
+    for _, l in ipairs(sim.log) do
+        if l:match('does not report working after two tries') then
+            timeouts = timeouts + 1
+        end
+    end
+    lu.assertTrue(timeouts >= 1)
+end
+
+--- A pass runs on until the work centre is LANE_END_PAST_LAST_CELL past the last cell; the raise after it is
+--- crawled through (RAISE_CRAWL_SPEED) until the picker is up, so a lowered picker is never swung into a turn.
+function TestRockPickerStrategy:testRaiseIsCrawledUntilThePickerIsUp()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    sim.raiseMs = 1000
+    for _, y in ipairs({ 20, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.movedWhileRising or 0) > 0, 'the case: the rig moves while the picker rises')
+    lu.assertTrue(sim.topSpeedWhileRising <= (C.RAISE_CRAWL_SPEED or 0) + 1e-9,
+            string.format('%.1f km/h while rising', sim.topSpeedWhileRising))
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -3566,12 +3680,14 @@ end
 --- scatter-1221-f made 73 passes of about 4 s each, every one with a raise and a lowering; the engine picks while
 --- lowered and moving forward, WorkArea:getIsWorkAreaActive).
 ------------------------------------------------------------------------------------------------------------------------
---- Two stone rows 8 m apart along x, the second 2 m to the side: two passes, one lowering, every stone picked, never
---- lowered in reverse, the lowered work centre always inside the field.
+--- Two stone rows on one line with a 14 m gap (more than the 9.8 m lead-in, so the next lead-in point lies ahead): two passes, one lowering, every stone picked, never lowered in
+--- reverse, the lowered work centre always inside the field. Since the pick cycle (2026-12-21) only on the same line:
+--- a target is entered lowered only straight on with the work area already working.
 function TestRockPickerStrategy:testPickerStaysLoweredBetweenNearbyStones()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    sim.verbose = os.getenv('RP_V') ~= nil
     addStones(40, 30, 43, 31)
-    addStones(51, 32, 54, 33)
+    addStones(57, 30, 60, 31)
     local outside = 0
     run(80000, function()
         local s = sim.s
@@ -3596,7 +3712,7 @@ end
 function TestRockPickerStrategy:testLoweredApproachIsRaisedWhenTheNextPassDoesNotStart()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
     addStones(40, 30, 43, 31)
-    addStones(51, 32, 54, 33)
+    addStones(57, 30, 60, 31)
     run(80000, function() return sim.s.loweredHop ~= nil end)
     local s = sim.s
     lu.assertNotNil(s.loweredHop, 'a lowered approach was started')
@@ -3609,7 +3725,7 @@ function TestRockPickerStrategy:testLoweredApproachIsRaisedWhenTheNextPassDoesNo
     -- a dump trip instead of the next lane
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
     addStones(40, 30, 43, 31)
-    addStones(51, 32, 54, 33)
+    addStones(57, 30, 60, 31)
     run(80000, function() return sim.s.loweredHop ~= nil end)
     sim.s.state = sim.s.states.DRIVING_TO_DUMP
     sim.s:updateLoweredHop()
@@ -3620,7 +3736,7 @@ end
 function TestRockPickerStrategy:testNoLoweredApproachThatReversesOrLeavesTheField()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
     addStones(40, 30, 43, 31)
-    addStones(51, 32, 54, 33)
+    addStones(57, 30, 60, 31)
     run(80000, function() return sim.s.isLowered and sim.s.currentLane ~= nil and sim.s.prepared ~= nil end)
     local s = sim.s
     local prepared = s.prepared

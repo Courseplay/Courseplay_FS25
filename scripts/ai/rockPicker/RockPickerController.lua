@@ -64,6 +64,61 @@ function RockPickerController:getWorkAreas()
     return areas
 end
 
+--- The work area can pick now, apart from the motion: the engine's own conditions of WorkArea:getIsWorkAreaActive
+--- (WorkArea.lua:309-320: ground contact of the work area's ground reference node, lowered), Foldable's fold limits
+--- (Foldable.lua:926-938), StonePicker:getIsWorkAreaActive (StonePicker.lua:241-256: activation time after attach,
+--- lowered) and the fold animation at its end (getIsLowered is true as soon as the lowering starts,
+--- Foldable.lua:1097-1122). Left out: disableBackwards, which needs forward motion (WorkArea.lua:313); the pick
+--- cycle stands still until this holds.
+---@return boolean ready
+---@return string|nil what is missing
+function RockPickerController:isWorkAreaReady()
+    local p = self.implement
+    if p.getIsLowered and not p:getIsLowered(false) then
+        return false, 'not lowered'
+    end
+    local fold = p.spec_foldable
+    if fold and p.getIsAnimationPlaying then
+        for _, part in ipairs(fold.foldingParts or {}) do
+            if part.animationName and p:getIsAnimationPlaying(part.animationName) then
+                return false, 'still lowering'
+            end
+        end
+    end
+    local sp = self.stonePickerSpec
+    if sp and sp.startActivationTime and g_currentMission and g_currentMission.time < sp.startActivationTime then
+        return false, 'activation time after attach'
+    end
+    for _, wa in ipairs(self:getWorkAreas()) do
+        if wa.requiresGroundContact and wa.groundReferenceNode and p.getIsGroundReferenceNodeActive and
+                not p:getIsGroundReferenceNodeActive(wa.groundReferenceNode) then
+            return false, 'no ground contact'
+        end
+        if fold and fold.foldAnimTime and wa.foldMaxLimit and not wa.foldLimitedOuterRange and
+                (fold.foldAnimTime > wa.foldMaxLimit or fold.foldAnimTime < (wa.foldMinLimit or 0)) then
+            return false, 'fold position'
+        end
+    end
+    return true
+end
+
+--- Raised: not lowered and the fold animation at its end.
+function RockPickerController:isRaised()
+    local p = self.implement
+    if p.getIsLowered and p:getIsLowered(false) then
+        return false
+    end
+    local fold = p.spec_foldable
+    if fold and p.getIsAnimationPlaying then
+        for _, part in ipairs(fold.foldingParts or {}) do
+            if part.animationName and p:getIsAnimationPlaying(part.animationName) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 --- Measurement (spec A3, C8, E6, E2): everything in the tractor direction node frame, x left, z forward,
 --- for the rig driving straight. Measured once on the field, after the picker was unfolded.

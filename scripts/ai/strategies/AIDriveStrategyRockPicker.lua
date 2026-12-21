@@ -40,6 +40,7 @@ AIDriveStrategyRockPicker.myStates = {
     WAITING_FOR_LOCKED_LANES = {},
     WAITING_FOR_PATHFINDER = {},
     DRIVING_TO_LANE = {},
+    LOWERING_AT_LANE = {},
     PICKING = {},
     RESCANNING = {},
     SELECTING_DUMP = {},
@@ -283,6 +284,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self.blockCooldownMs = self.blockCooldownMs - dt
     end
     self:updateLoweredHop()
+    self:updateRaiseCrawl()
     local state = self.state
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
@@ -365,6 +367,9 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self:setMaxSpeed(0)
     elseif state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
         self:updatePass()
+    elseif state == self.states.LOWERING_AT_LANE then
+        self:setMaxSpeed(0)
+        self:updateStationaryLowering()
     elseif state == self.states.SELECTING_DUMP then
         self:setMaxSpeed(0)
         self:selectDumpSite()
@@ -2014,6 +2019,8 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
         self.course, self.laneStartIx = self:appendStraight(course, target.goal or TL, TE)
         self.currentLane = lane
+        -- the pick cycle stops here to lower the picker (startStationaryLowering)
+        self.leadInStart = target.goal or TL
         local hop = self.loweredHop
         if hop and hop.lane == lane and (course == nil or course == hop.course) then
             -- the approach checked at the last lane end (canKeepLoweredTo): the picker stays lowered on it
@@ -2515,18 +2522,12 @@ function AIDriveStrategyRockPicker:updatePass()
         self.state = self.states.PICKING
     end
     if not self.isLowered then
-        if onLane and s >= -self:getLoweringDistance(math.max(self:getCurrentSpeed(), self:getPickingSpeed())) then
+        if onLane and self:isAtTheLeadInPoint(lane) then
             if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
                 self:endPassEarly('full')
                 return
             end
-            self:debug('Lowering the picker for lane %d', lane.id)
-            self:lowerImplements()
-            self.isLowered = true
-            self.state = self.states.PICKING
-            -- where the picker starts to pick after the command (audit item 9: the lowering time is from the
-            -- Degelman xml, not measured in game; this measures it)
-            self.fillWatch = { lane = lane, fill = self.pickerController:getFillLevel(), at = g_time, s = s }
+            self:startStationaryLowering(lane, s)
         end
     else
         self.lastWorkS = s
@@ -2801,6 +2802,7 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
         self:raiseImplements()
         self.isLowered = false
     end
+    self.pickerWorked = keep and self.pickerWorked or false
     if lane then
         self:debug('Lane %d done', lane.id)
         self:finishLaneBookKeeping(lane, #lane.cells)
@@ -2828,6 +2830,121 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
         return
     end
     self.state = self.states.SELECTING_LANE
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- The pick cycle (the user, 2026-12-21: "Lower the machine while stationary, then move forward through the work area
+--- to pick up rocks and then raise once you're well clear of the work area. Rinse and repeat.")
+------------------------------------------------------------------------------------------------------------------------
+--- The tractor has reached the lead-in point of the lane (the first waypoint of the lane straight), within
+--- LOWER_STOP_TOLERANCE.
+function AIDriveStrategyRockPicker:isAtTheLeadInPoint(lane)
+    local start = self.leadInStart
+    if not start then
+        return true
+    end
+    local p = self:getPose()
+    return G.dot(G.sub(p, start), lane.h) >= -C.LOWER_STOP_TOLERANCE
+end
+
+--- Stops and lowers the picker; updateStationaryLowering waits for the ready work area.
+function AIDriveStrategyRockPicker:startStationaryLowering(lane, s)
+    self:debug('Lane %d: stopping at the lead-in point to lower the picker', lane.id)
+    self:setMaxSpeed(0)
+    self:lowerImplements()
+    self.isLowered = true
+    self.state = self.states.LOWERING_AT_LANE
+    self.stationaryLowering = { lane = lane, since = g_time, first = g_time, attempt = 1 }
+    -- where the picker starts to pick after the command (audit item 9)
+    self.fillWatch = { lane = lane, fill = self.pickerController:getFillLevel(), at = g_time, s = s }
+end
+
+--- Every update while standing at the lead-in point: on to PICKING once the work area is ready; after
+--- STATIONARY_LOWER_TIMEOUT_MS raised and lowered once more; after a second timeout the pass ends as not lowered (a
+--- failed pass of the lane, BLACKLIST_PASSES).
+function AIDriveStrategyRockPicker:updateStationaryLowering()
+    local w = self.stationaryLowering
+    local lane = self.currentLane
+    if not w or not lane or w.lane ~= lane then
+        self.stationaryLowering = nil
+        self.state = lane and self.states.DRIVING_TO_LANE or self.states.SELECTING_LANE
+        return
+    end
+    if w.raising then
+        if self.pickerController:isRaised() or g_time - w.since > C.STATIONARY_LOWER_TIMEOUT_MS then
+            w.raising = false
+            w.since = g_time
+            self:lowerImplements()
+            self.isLowered = true
+        end
+        return
+    end
+    local ready, missing = self.pickerController:isWorkAreaReady()
+    if ready then
+        local ms = g_time - w.first
+        local list = self.stats.stationaryLowerings or {}
+        self.stats.stationaryLowerings = list
+        table.insert(list, ms)
+        self:info('Lane %d: picker lowered standing, working after %d ms (try %d)', lane.id, ms, w.attempt)
+        self.stationaryLowering = nil
+        self.pickerWorked = true
+        self.state = self.states.PICKING
+        return
+    end
+    if g_time - w.since <= C.STATIONARY_LOWER_TIMEOUT_MS then
+        return
+    end
+    if w.attempt < 2 then
+        self:info('Lane %d: the picker does not report working after %d ms (%s), raising and lowering once more',
+                lane.id, g_time - w.since, missing or '?')
+        self.stats.loweringRetries = (self.stats.loweringRetries or 0) + 1
+        w.attempt = 2
+        w.raising = true
+        w.since = g_time
+        self:raiseImplements()
+        self.isLowered = false
+        return
+    end
+    self:info('Lane %d: the picker does not report working after two tries (%s), lane left for now', lane.id,
+            missing or '?')
+    self.stats.loweringFailures = (self.stats.loweringFailures or 0) + 1
+    self.stationaryLowering = nil
+    self:endPassEarly('not lowered')
+end
+
+--- Every raise: the crawl below starts when the picker is not up yet.
+function AIDriveStrategyRockPicker:raiseImplements()
+    AIDriveStrategyCourse.raiseImplements(self)
+    if self.pickerController and not self.pickerController:isRaised() then
+        self.raiseCrawl = { since = g_time }
+    end
+end
+
+--- After a raise: at most RAISE_CRAWL_SPEED until the picker is up, at most RAISE_WAIT_MAX_MS.
+function AIDriveStrategyRockPicker:updateRaiseCrawl()
+    local crawl = self.raiseCrawl
+    if not crawl then
+        return
+    end
+    if self.isLowered or self.pickerController:isRaised() or g_time - crawl.since > C.RAISE_WAIT_MAX_MS then
+        self.raiseCrawl = nil
+        return
+    end
+    self:setMaxSpeed(C.RAISE_CRAWL_SPEED)
+end
+
+--- Job report text of the stationary lowerings: passes, median and longest time, retries and failures.
+function AIDriveStrategyRockPicker:getStationaryLoweringText()
+    local list = self.stats.stationaryLowerings or {}
+    local sorted = {}
+    for _, ms in ipairs(list) do
+        table.insert(sorted, ms)
+    end
+    table.sort(sorted)
+    local mid = sorted[math.floor((#sorted + 1) / 2)]
+    return string.format('lowered standing on %d passes (median %s ms, longest %s ms), %d lowered again, %d not working',
+            #sorted, mid and string.format('%d', mid) or '-', sorted[#sorted] and string.format('%d', sorted[#sorted]) or '-',
+            self.stats.loweringRetries or 0, self.stats.loweringFailures or 0)
 end
 
 --- The first fill rise after a lowering command on this lane: the work-area centre along the lane (0 is the near
@@ -2903,6 +3020,23 @@ function AIDriveStrategyRockPicker:canKeepLoweredTo(prepared)
             end
             table.insert(points, { x = p.x, y = p.y, t = G.toAngle(G.scale(G.sub(p, last), 1 / d)) })
         end
+    end
+    -- the same line only (the pick cycle, 2026-12-21: a target is entered with the picker lowered while standing,
+    -- or straight on with the work area already working): every point and the next lane on the lane heading and on
+    -- the lane line
+    local maxTurn = math.rad(C.KEEP_LOWERED_MAX_HEADING_CHANGE)
+    if G.getHeadingChange(prepared.lane.h, lane.h) > maxTurn then
+        return false, 'the next lane is not on the same line'
+    end
+    local left = G.left(lane.h)
+    for _, n in ipairs(points) do
+        if G.getHeadingChange(G.fromAngle(n.t), lane.h) > maxTurn or
+                math.abs(G.dot(G.sub(n, TE), left)) > C.PICKER_ALIGN_LATERAL then
+            return false, 'the approach leaves the lane line'
+        end
+    end
+    if not self.pickerWorked then
+        return false, 'the picker did not report working on this lane'
     end
     G.simulateTrailer(self.rig, points, G.toAngle(lane.h))
     local field = G.withoutOutside(self.planningField or self.field)
@@ -3396,11 +3530,11 @@ function AIDriveStrategyRockPicker:reportAreas()
     local st = self.stats
     self:info('Job: %d lanes planned, %d passes, %d pathfinder calls (%d failed, %d of them reverse paths rejected), ' ..
             '%d direct drives, prepared approaches %d used and %d discarded, %d approaches lowered, ' ..
-            'search max %d ms total %d ms, %.0f m driven, %s',
+            'search max %d ms total %d ms, %.0f m driven, %s, %s',
             st.lanesPlanned, self.numPasses, st.pathfinderCalls, st.pathfinderFailures, st.reversePathsRejected or 0,
             st.directDrives,
             st.preparedHits, st.preparedDiscards, st.loweredHops or 0, st.searchMsMax, st.searchMsTotal, st.distance,
-            self:getFirstFillRiseText())
+            self:getFirstFillRiseText(), self:getStationaryLoweringText())
     if g_currentMission.addIngameNotification then
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,
                 string.format('%s: %s', self.vehicle:getName(), text))
