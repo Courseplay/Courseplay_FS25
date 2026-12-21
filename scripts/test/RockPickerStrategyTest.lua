@@ -988,9 +988,10 @@ function TestRockPickerStrategy:testTheWaitedLineIsLeftWhenAnotherIsChosen()
     lu.assertEquals(sim.message.name, 'SUCCESS')
 end
 
---- After the wait no point passes its checks in that update: the line waited for is free for the others again
---- until this picker has chosen.
-function TestRockPickerStrategy:testNoChoiceYetFreesTheWaitedLine()
+--- After the wait no point passes its checks in that update: the line waited for stays this picker's while it
+--- goes on choosing on it, so the other picker can not take it back and make it wait again (bounded by the points
+--- of the line; other lines let it go, see testTheWaitedLineIsLeftWhenAnotherIsChosen).
+function TestRockPickerStrategy:testNoChoiceYetKeepsTheWaitedLine()
     newSim(120, 80, { capacity = 200 })
     addStones(30, 30, 50, 36)
     local other = { name = 'other picker' }
@@ -1026,7 +1027,48 @@ function TestRockPickerStrategy:testNoChoiceYetFreesTheWaitedLine()
     end)
     AIDriveStrategyRockPicker.isSweepClear = isSweepClear
     lu.assertTrue(released)
-    lu.assertFalse(stillHeld, 'the line waited for is held while nothing is chosen')
+    lu.assertTrue(stillHeld, 'the line waited for was let go while choosing on it')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
+--- After the wait the line waited for has no point left: the candidates move to another line and the waited line
+--- is let go at once, even before a point on the other line passes its checks.
+function TestRockPickerStrategy:testUsedUpWaitedLineIsLetGo()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
+    local failSweeps = 0
+    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
+    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
+        if failSweeps > 0 then
+            failSweeps = failSweeps - 1
+            return false
+        end
+        return isSweepClear(self, ...)
+    end
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
+            s.dumpSites:markLineFailed(s.dumpCandidate)
+            s.lockTable:releaseDumpSite(other)
+            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
+            released = true
+        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
+            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
+        end
+        prevState = s.state
+        return false
+    end)
+    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
+    lu.assertTrue(released)
+    lu.assertFalse(stillHeld, 'the used up line waited for is still held')
     lu.assertEquals(sim.message.name, 'SUCCESS')
 end
 
