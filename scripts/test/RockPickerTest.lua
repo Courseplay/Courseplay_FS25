@@ -1790,4 +1790,20 @@ function TestScatter:testPlannedLitresCountEachCellOnce()
     assertAlmost(P.getPlannedLitres(lanes), 100 * 10, 1e-6)
 end
 
+--- The HUD lines (the user, 2026-12-21: "a stones count like bales count"): stone clusters and area left, the share
+--- cleared since the first scan.
+function TestScatter:testRockPickerStatusTexts()
+    local texts = { CP_rockPicker_rocksLeftText = '%d stone clusters (%d m2)' }
+    local getText = function(key) return texts[key] end
+    local left, cleared = RockPickerLedger.getStatusTexts(12, 34, 75, getText)
+    lu.assertEquals(left, '12 stone clusters (34 m2)')
+    lu.assertEquals(cleared, '75 %')
+    lu.assertEquals({ RockPickerLedger.getStatusTexts(nil, nil, nil, getText) }, { '--', '--' })
+    lu.assertEquals(select(2, RockPickerLedger.getStatusTexts(3, 4, nil, getText)), '--')
+    lu.assertEquals(RockPickerLedger.getClearedPercent(200, 50), 75)
+    lu.assertEquals(RockPickerLedger.getClearedPercent(200, 0), 100)
+    lu.assertEquals(RockPickerLedger.getClearedPercent(200, 260), 0, 'more found by a rescan')
+    lu.assertNil(RockPickerLedger.getClearedPercent(0, 0))
+end
+
 os.exit(lu.LuaUnit.run())

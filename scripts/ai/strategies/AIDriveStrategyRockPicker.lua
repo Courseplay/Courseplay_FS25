@@ -449,8 +449,21 @@ end
 
 ---@param status CpStatus
 function AIDriveStrategyRockPicker:updateCpStatus(status)
-    -- rocks left on the field, m2 (E10)
-    status:setBaleData(self.ledger:getLeftOverArea())
+    -- rocks left on the field, m2 (E10), the stone clusters they form and the share cleared since the first scan
+    local area = self.ledger:getLeftOverArea()
+    if not self.areaAtScan then
+        status:setBaleData(area)
+        return
+    end
+    if not self.statusClustersAt or g_time - self.statusClustersAt >= C.STATUS_CLUSTER_COUNT_MS then
+        self.statusClustersAt = g_time
+        local cells = {}
+        for _, c in pairs(self.ledger.occupied) do
+            table.insert(cells, c)
+        end
+        self.statusClusters = #RockPickerPlanner.groupClusters(cells)
+    end
+    status:setRockPickerData(area, self.statusClusters, RockPickerLedger.getClearedPercent(self.areaAtScan, area))
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -509,6 +522,8 @@ function AIDriveStrategyRockPicker:startPlanning(cells)
 end
 
 function AIDriveStrategyRockPicker:onPlanFinished()
+    -- the stone area at the first scan, for the share cleared in the HUD
+    self.areaAtScan = self.areaAtScan or self.ledger:getAreas()
     self.lanes = self.planner:getLanes()
     local unreachable, underHeaps = {}, {}
     for _, c in ipairs(self.planner:getUnreachableCells()) do

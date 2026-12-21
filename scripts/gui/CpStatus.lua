@@ -28,6 +28,9 @@ function CpStatus:reset()
     self.fillLevelLeftOver = nil
     self.fillLevelLeftOverSinceStart = nil
     self.fillLevelPercentageLeftOver = nil
+    --- Rock picker (the area left is numBalesLeftOver)
+    self.rockClustersLeft = nil
+    self.rockClearedPercent = nil
 end
 
 function CpStatus:start()
@@ -88,6 +91,28 @@ function CpStatus:setLevelSiloStatus(compactionPercentage)
         self.compactionPercentage = roundedCompactionPercentage
         self:raiseDirtyFlag()
     end
+end
+
+--- Rock picker: the stone area left (m2, the bale counter slot), the stone clusters left and the share cleared.
+---@param areaLeft number m2, rounded
+---@param numClusters number
+---@param clearedPercent number|nil
+function CpStatus:setRockPickerData(areaLeft, numClusters, clearedPercent)
+    self:setBaleData(areaLeft)
+    if self.rockClustersLeft ~= numClusters or self.rockClearedPercent ~= clearedPercent then
+        self.rockClustersLeft = numClusters
+        self.rockClearedPercent = clearedPercent
+        self:raiseDirtyFlag()
+    end
+end
+
+---@return string rocks left, string cleared
+function CpStatus:getRockPickerTexts()
+    if not self.isActive then
+        return '--', '--'
+    end
+    return RockPickerLedger.getStatusTexts(self.rockClustersLeft, self.numBalesLeftOver,
+            self.rockClearedPercent, function(key) return g_i18n:getText(key) end)
 end
 
 ---@param fillLevelLeftOver number
@@ -182,6 +207,9 @@ function CpStatus:onWriteUpdateStream(streamId, connection, dirtyMask)
         streamWriteInt32(streamId, self.fillLevelLeftOver or 0)
         streamWriteInt32(streamId, self.fillLevelLeftOverSinceStart or 0)
         streamWriteInt32(streamId, self.fillLevelPercentageLeftOver or 0)
+        --- Rock picker (-1: none yet)
+        streamWriteInt32(streamId, self.rockClustersLeft or -1)
+        streamWriteInt32(streamId, self.rockClearedPercent or -1)
 	end
 end
 
@@ -200,6 +228,10 @@ function CpStatus:onReadUpdateStream(streamId, timestamp, connection)
         self.fillLevelLeftOver = streamReadInt32(streamId)
         self.fillLevelLeftOverSinceStart = streamReadInt32(streamId)
         self.fillLevelPercentageLeftOver = streamReadInt32(streamId)
+        --- Rock picker
+        local clusters, cleared = streamReadInt32(streamId), streamReadInt32(streamId)
+        self.rockClustersLeft = clusters >= 0 and clusters or nil
+        self.rockClearedPercent = cleared >= 0 and cleared or nil
         self:updateWaypointVisibility()
 	end
 end

@@ -142,6 +142,8 @@ RockPickerConstants = {
     --- Sub-squares per side of a scanned cell for the stone footprint (RockPickerScanner:getFootprint). With 2 a
     --- stone in one sub-square is 1 m across for a 1.97 m work width: a sweep at any heading covers it.
     FOOTPRINT_SUBCELLS = 2,
+    --- The stone clusters left for the HUD are counted again at most this often, ms (real time). No source.
+    STATUS_CLUSTER_COUNT_MS = 2000,
     --- A cluster sweep is planned only when the rig, driving straight, fits this many turning radii behind its
     --- lead-in start: it can arrive there from inside the field. scatter-1221-e on aee27c3a: every failed search on
     --- field 42 went to a goal at a field end facing back into the field (x -7.7 to -13.7 heading -180 by the east

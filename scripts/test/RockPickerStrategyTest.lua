@@ -3002,4 +3002,32 @@ function TestRockPickerStrategy:testBlockedClusterSweepTakesAnotherHeading()
     lu.assertTrue(G.dot(driven.h, first.h) < 0.99, 'another heading')
 end
 
+--- The HUD status of the rock picker: the stone clusters and the area left and the share cleared, from the ledger
+--- (sent to the clients with the CpStatus update stream, as the bale count).
+function TestRockPickerStrategy:testStatusCountsClustersAndTheShareCleared()
+    newSim(160, 80, { capacity = 4000 })
+    for _, x in ipairs({ 30, 60, 90, 120 }) do
+        addStones(x, 40, x + 1, 41)
+    end
+    local status = { setBaleData = function(self, a) self.area = a end,
+                     setRockPickerData = function(self, a, n, p) self.area, self.n, self.p = a, n, p end }
+    local atStart
+    run(40000, function(sim)
+        if sim.s.lanes and #sim.s.lanes > 0 and not atStart then
+            sim.s:updateCpStatus(status)
+            atStart = { n = status.n, p = status.p, area = status.area }
+        end
+        -- two passes done and booked (the ledger knows the cells are empty)
+        return atStart ~= nil and sim.s.ledger:getLeftOverArea() == 2
+    end)
+    lu.assertEquals(atStart.n, 4)
+    lu.assertEquals(atStart.p, 0)
+    lu.assertEquals(atStart.area, 4)
+    g_time = g_time + C.STATUS_CLUSTER_COUNT_MS
+    sim.s:updateCpStatus(status)
+    lu.assertEquals(status.n, 2)
+    lu.assertEquals(status.area, 2)
+    lu.assertEquals(status.p, 50)
+end
+
 os.exit(lu.LuaUnit.run())

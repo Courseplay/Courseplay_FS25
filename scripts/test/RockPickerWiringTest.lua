@@ -384,7 +384,7 @@ function TestRockPickerConfig:testTranslations()
             lu.assertStrContains(entry, '<Text language="en">')
         end
     end
-    lu.assertEquals(n, 10, 'rock picker keys')
+    lu.assertEquals(n, 12, 'rock picker keys')
 end
 
 --- The job parameters: drive-to start position and field position, nothing else.

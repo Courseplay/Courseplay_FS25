@@ -66,7 +66,9 @@
     <text name="CP_baleFinderJobParameters_baleWrapType_only_wrapped_bales" text="only wrapped"/>
     <text name="CP_baleFinderJobParameters_baleWrapType_only_not_wrapped_bales" text="only not wrapped"/>
     <text name="CP_baleFinder_balesLeftover" text="Bales left:"/>
-    <text name="CP_rockPicker_rocksLeft" text="Rocks left, m2:"/>
+    <text name="CP_rockPicker_rocksLeft" text="Rocks left:"/>
+    <text name="CP_rockPicker_rocksLeftText" text="%d stone clusters (%d m2)"/>
+    <text name="CP_rockPicker_cleared" text="Cleared:"/>
     <text name="CP_rockPickerJobParameters_subTitle_speed" text="Speed"/>
     <text name="CP_rockPickerJobParameters_pickingSpeed_title" text="Picking speed"/>
     <text name="CP_rockPickerJobParameters_pickingSpeed_tooltip" text="Speed on the passes over the stones, on the lead-in and on short turns between stones. Never above the picker's own speed limit."/>

@@ -167,6 +167,26 @@ function RockPickerLedger:getAreas()
     return total, byReason
 end
 
+--- The two rock picker lines of the HUD: "N stone clusters (X m2)" and "P %". Stones are an area layer, so the
+--- count is of clusters (RockPickerPlanner.groupClusters), not of stones.
+---@param getText function(key) the translated text (g_i18n:getText)
+---@return string rocks left, string cleared
+function RockPickerLedger.getStatusTexts(numClusters, area, clearedPercent, getText)
+    if numClusters == nil or area == nil then
+        return '--', '--'
+    end
+    return string.format(getText('CP_rockPicker_rocksLeftText'), numClusters, area),
+            clearedPercent and string.format('%d %%', clearedPercent) or '--'
+end
+
+--- Share of the stone area at the first scan that is gone from the field, percent, rounded, 0 to 100.
+function RockPickerLedger.getClearedPercent(areaAtScan, areaLeft)
+    if not areaAtScan or areaAtScan <= 0 then
+        return nil
+    end
+    return math.max(0, math.min(100, math.floor(100 * (1 - areaLeft / areaAtScan) + 0.5)))
+end
+
 --- Rocks left on the field in m2, rounded, for the CpStatus slot (E10).
 function RockPickerLedger:getLeftOverArea()
     local total = self:getAreas()

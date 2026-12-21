@@ -223,7 +223,13 @@
 			<Text language="en"><![CDATA[Bales left:]]></Text>
 		</Translation>
 		<Translation name="CP_rockPicker_rocksLeft">
-			<Text language="en"><![CDATA[Rocks left, m2:]]></Text>
+			<Text language="en"><![CDATA[Rocks left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_rocksLeftText">
+			<Text language="en"><![CDATA[%d stone clusters (%d m2)]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_cleared">
+			<Text language="en"><![CDATA[Cleared:]]></Text>
 		</Translation>
 		<Translation name="CP_rockPickerJobParameters_subTitle_speed">
 			<Text language="de"><![CDATA[Geschwindigkeit]]></Text>
