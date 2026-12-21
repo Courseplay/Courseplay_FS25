@@ -348,6 +348,22 @@ function RockPickerPlanner.getCoverByCell(lanes)
     return cover
 end
 
+--- A patch gets its own lane set when it is larger than SCATTER_PATCH_MAX_CELLS and its cells hold stones on at
+--- least DENSE_PATCH_MIN_SHARE of their area on average (a rock field). Natural scatter (scatter-1221-b, field 42:
+--- 726 cells with stone, 29 percent of the field's cells, 1.4 percent of its area) forms clusters of thin cells;
+--- each cluster with its own lanes gave 330 lanes for 726 cells. Those are scatter now, merged into passes.
+function RockPickerPlanner.isDensePatch(patch)
+    if #patch <= RockPickerConstants.SCATTER_PATCH_MAX_CELLS then
+        return false
+    end
+    local area, stone = 0, 0
+    for _, c in ipairs(patch) do
+        area = area + (c.size or 0) ^ 2
+        stone = stone + (c.stoneArea or 0)
+    end
+    return area > 0 and stone / area >= RockPickerConstants.DENSE_PATCH_MIN_SHARE
+end
+
 --- Corridors of scattered cells along u: each corridor is a strip of one work width across u (a greedy interval
 --- cover of the cells' extents across u, so no two corridors could be one), its cells sorted along u.
 ---@return table array of arrays of cells
@@ -635,7 +651,7 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
     -- dense patches get their own lane sets; small ones (scattered stones) are merged into passes (F8, F9)
     self.patches, self.scatterCells = {}, {}
     for _, patch in ipairs(RockPickerPlanner.groupPatches(cells)) do
-        if #patch > RockPickerConstants.SCATTER_PATCH_MAX_CELLS then
+        if RockPickerPlanner.isDensePatch(patch) then
             table.insert(self.patches, patch)
         else
             for _, c in ipairs(patch) do

@@ -63,6 +63,9 @@ function AIDriveStrategyRockPicker:init(task, job)
     self.skipLanes = {}
     --- lanes whose prepared search failed: skipped for the choice at the end of the current pass (F10)
     self.retryLanes = {}
+    --- cell set of a lane -> failed tries (countFailedTry)
+    self.laneTries = {}
+    self.failedSearchesInRow = 0
     self.recovery = RockPickerRecovery()
     self.dumpRecovery = RockPickerRecovery()
     self.monitor = RockPickerDischargeMonitor()
@@ -833,6 +836,13 @@ end
 
 --- A lane whose sweep hits an obstacle: other headings for a single-lane patch, clipping otherwise (E3).
 function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
+    -- a try for its cells (countFailedTry): other headings and the other end only on the first one
+    if self:countFailedTry(lane) > 1 then
+        if self:leaveOverTriedCells(lane) == 0 then
+            self.skipLanes[lane.id] = true
+        end
+        return
+    end
     if lane.isSingleLanePatch then
         for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self:getPlanningField(), self.rig, self.leadIn,
                 self.laneSpacing, C.RIG_BOX_BUFFER)) do
@@ -1197,6 +1207,7 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
     self.ignoredTrailerAtStart = false
     if target.kind == 'lane' then
         self.recovery:onPathFound()
+        self.failedSearchesInRow = 0
         local lane = target.lane
         local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
         self.course, self.laneStartIx = self:appendStraight(course, TL, TE)
@@ -1232,49 +1243,120 @@ function AIDriveStrategyRockPicker:recordSearch(ms, success)
     self:debug('Search %s after %d ms', success and 'found a path' or 'failed', ms)
 end
 
+--- Failed tries per lane (scatter-1221-b): a path that is not found, or a lane whose sweep is blocked, is a try
+--- of the lane's cell set. Counted on the set of cell keys, not on the lane object: the reversed lane is a new
+--- object with the same cells. With flags on the objects a lane near the parked tractor of run scatter-1221-b went
+--- back and forth between "no path, try the other end" and "sweep blocked, try the other end" for 27 minutes
+--- (4574 failed searches, the job never ended). Clipped or re-headed lanes have other cell sets, each with its own
+--- count; every such lane is smaller or one of a fixed few headings, so this ends.
+local function getCellSetKey(lane)
+    local keys = {}
+    for _, c in ipairs(lane.cells) do
+        table.insert(keys, c.key)
+    end
+    table.sort(keys)
+    return table.concat(keys, ',')
+end
+
+---@return number tries of the lane's cell set, this one included
+function AIDriveStrategyRockPicker:countFailedTry(lane)
+    local key = getCellSetKey(lane)
+    local n = (self.laneTries[key] or 0) + 1
+    self.laneTries[key] = n
+    return n
+end
+
+--- After the last try of a lane its cells are left over as blocked, except those another planned lane also covers
+--- (overlapping lanes of a patch): they stay for that lane.
+---@return number cells left over
+function AIDriveStrategyRockPicker:leaveOverTriedCells(lane)
+    if (self.laneTries[getCellSetKey(lane)] or 0) < C.MAX_TRIES_PER_CELL then
+        return 0
+    end
+    local inOther = {}
+    for _, l in ipairs(self.lanes) do
+        if l ~= lane then
+            for _, c in ipairs(l.cells) do
+                inOther[c.key] = true
+            end
+        end
+    end
+    local left = {}
+    for _, c in ipairs(lane.cells) do
+        if not inOther[c.key] and self.ledger:isPlannable(c) then
+            table.insert(left, c)
+        end
+    end
+    self:removeLane(lane)
+    if #left > 0 then
+        self.ledger:exclude(left, RockPickerLedger.BLOCKED)
+        local x, z = toWorld(left[1])
+        self:info('Lane %d: %d cells near %.0f/%.0f not reached in %d tries, left over', lane.id, #left, x, z,
+                C.MAX_TRIES_PER_CELL)
+    end
+    return 1
+end
+
 --- A lane the pathfinder can not reach from this end (its goal is invalid, or no path: the approach to the lead-in
---- is blocked, for instance by a heap between the patch and the field edge) is driven from the other end once. That
---- first failure does not count against the retry budget (E5): the lane has another chance. Two searches at most
---- per lane, so the budget still stops a rig that can reach nothing.
+--- is blocked, for instance by a heap between the patch and the field edge) is driven from the other end, on the
+--- first try of its cells only.
 ---@return boolean true if the reversed lane replaces it
 function AIDriveStrategyRockPicker:tryLaneFromTheOtherEnd(lane, goalNodeInvalid)
-    if lane.reversedAfterNoPath then
-        return false
-    end
     local fitted = self:fitReversed(lane)
     if not fitted then
         return false
     end
-    fitted.reversedAfterNoPath = true
     self:debug('No path to lane %d (goal %s), trying it from the other end as lane %d (%d of %d cells)', lane.id,
             goalNodeInvalid and 'invalid' or 'valid', fitted.id, #fitted.cells, #lane.cells)
     self:replaceLane(lane, { fitted })
     return true
 end
 
+--- Nothing was reached in MAX_FAILED_SEARCHES_IN_ROW searches: the rest is out of reach from here. The job
+--- finishes with the leftover report instead of stopping with an error or searching on for ever.
+function AIDriveStrategyRockPicker:giveUpTheRest()
+    local cells = {}
+    for _, l in ipairs(self.lanes) do
+        for _, c in ipairs(l.cells) do
+            if self.ledger:isPlannable(c) then
+                table.insert(cells, c)
+            end
+        end
+    end
+    self.ledger:exclude(cells, RockPickerLedger.UNREACHABLE)
+    self:info('No lane reached in %d searches in a row, %d cells left over as out of reach', self.failedSearchesInRow,
+            #cells)
+    self.lanes = {}
+    self.replannedWithoutProgress = true
+    self:startFinishing()
+end
+
 function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvalid)
     if target.kind == 'lane' then
+        local lane = target.lane
         self.lockTable:releaseCells(self)
-        if self:tryLaneFromTheOtherEnd(target.lane, goalNodeInvalid) then
+        self.failedSearchesInRow = self.failedSearchesInRow + 1
+        local tries = self:countFailedTry(lane)
+        if self.failedSearchesInRow >= C.MAX_FAILED_SEARCHES_IN_ROW then
+            self:giveUpTheRest()
+            return
+        end
+        if tries <= 1 and self:tryLaneFromTheOtherEnd(lane, goalNodeInvalid) then
             self.state = self.states.SELECTING_LANE
             return
         end
-        self.skipLanes[target.lane.id] = true
-        if target.lane.reversedAfterNoPath then
-            -- no path from either end: the cells are left over, the job goes on with the other lanes
-            self:info('Lane %d (%d cells) can not be reached from either end, cells left over', target.lane.id,
-                    #target.lane.cells)
-            self.ledger:exclude(target.lane.cells, RockPickerLedger.BLOCKED)
-            self:removeLane(target.lane)
-        end
+        -- the next stone is chosen; this one waits for the next round or is left over after its last try
+        self.skipLanes[lane.id] = true
+        self:leaveOverTriedCells(lane)
         local action = self.recovery:onPathfinderFailed()
-        self:debug('No path to lane %d: %s', target.lane.id, action)
-        if action == RockPickerRecovery.STOP then
-            self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
-        elseif action == RockPickerRecovery.RESCAN then
+        self:debug('No path to lane %d (%d tries, %d failed searches in a row): %s', lane.id, tries,
+                self.failedSearchesInRow, action)
+        if action == RockPickerRecovery.RESCAN then
             self.skipLanes = {}
             self:startRescan()
         else
+            -- never a stop for one stone (scatter-1221-b part B stopped after 17 failed searches with stones
+            -- left that were not tried): the bounds are the tries per cell and the searches in a row
             self.state = self.states.SELECTING_LANE
         end
     elseif target.kind == 'dump' then
@@ -1325,6 +1407,10 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         -- the drive to the finish position is optional, as on a failed path to it: the work is done
         self:info('Obstacle at start on the way to the finish position, finishing here')
         self:finish()
+    elseif self.pathTarget and self.pathTarget.kind == 'lane' then
+        -- a failed approach to this lane, not the end of the job (scatter-1221-a part B stopped here)
+        self:info('Obstacle at start and no room to move forward, trying another lane')
+        self:onPathfindingFailedFor(self.pathTarget, false)
     else
         self:info('Obstacle at start and no room to move forward')
         self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
@@ -1651,6 +1737,7 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
         self:finishLaneBookKeeping(lane, #lane.cells)
     end
     self.recovery:onLaneCompleted()
+    self.failedSearchesInRow = 0
     self.movedForward = false
     self.replannedWithoutProgress = false
     -- the lanes skipped so far get another chance, except those whose search failed during this pass: they wait

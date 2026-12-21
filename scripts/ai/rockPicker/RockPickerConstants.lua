@@ -123,14 +123,26 @@ RockPickerConstants = {
     --- Scattered stones (findings F8, F9). Patches of at most this many cells are planned as scatter: their cells
     --- are merged into passes along one heading instead of a lane set per patch.
     SCATTER_PATCH_MAX_CELLS = 4,
+    --- A patch of more cells is a rock field with its own lane set only when its cells hold stones on at least
+    --- this share of their area on average; thinner patches are scatter (scatter-1221-b: 330 lanes for 726 thin
+    --- cells when every cluster of more than 4 cells had its own lanes).
+    DENSE_PATCH_MIN_SHARE = 0.5,
     --- Scatter cells in one work width along the heading are one pass while the empty ground between two of them
-    --- is at most this long, m. Driving 24 m straight costs less than a new approach to a lead-in with a turn of
-    --- the 8 m turning radius (a half circle alone is 25 m). No source beyond that estimate.
-    SCATTER_LINK_GAP = 24,
+    --- is at most this long, m. A new pass costs an approach (a turn of the 8 m turning radius, a half circle is
+    --- 25 m, plus the lead-in, about 10 m) and, where the way is not clear, a search that may fail; 50 m of
+    --- straight driving at work speed is cheaper than that. Was 24 m: field 42 of scatter-1221-b got 330 lanes.
+    --- No source beyond that estimate.
+    SCATTER_LINK_GAP = 50,
     --- Lanes whose exact approach length (Dubins) is computed when the next lane is chosen; the others are
     --- ranked by the cheap cost only (straight distance + turning radius x heading change), so a choice costs
     --- O(lanes) cheap and this many Dubins solutions.
     LANE_CANDIDATES = 6,
+    --- Failed tries (no path, or the sweep blocked) of a lane's cells before they are left over (scatter-1221-b):
+    --- one from each end.
+    MAX_TRIES_PER_CELL = 2,
+    --- Failed lane searches in a row (no lane reached in between) after which the rest of the field counts as out
+    --- of reach and the job finishes with the leftover report. About 8 s of searches at 2000 iterations.
+    MAX_FAILED_SEARCHES_IN_ROW = 20,
     --- Iteration budget of one pathfinder search to a lane (findings F10). The FS25 pathfinder is time sliced:
     --- HybridAStarWithAStarInTheMiddle runs 100 iterations (or 20 ms) per update and the rig waits meanwhile
     --- (PathfinderUtil.lua:428-431, HybridAStar.lua:630-637, PathfinderController.lua:127-135). In ab-1220-g the

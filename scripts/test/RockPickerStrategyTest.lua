@@ -2071,4 +2071,78 @@ function TestRockPickerStrategy:testFailedPreparedSearchPutsTheLaneOnTheRetryLis
     lu.assertTrue(order[2].start.y > 50, 'C after A, not B again')
 end
 
+--- scatter-1221-b part A: next to the parked tractor one stone's lane had no path from one end and a blocked
+--- sweep from the other. "No path: try the other end" and "blocked: try the other end" made new lane objects
+--- without the other's flag, so neither counted: 4574 failed searches in 27 minutes, the job never ended. The
+--- tries are counted on the lane's cells now: after one try from each end the stone is left over.
+function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    sim.directBlocked = true
+    table.insert(sim.obstacles, { x = 58, y = 22, r = 1.5 })
+    sim.noPathTo = function(goal) return math.cos(goal.t) > 0.9 end
+    run(20000)
+    lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numPaths or 0) <= 4, tostring(sim.numPaths) .. ' searches')
+    local _, byReason = sim.s.ledger:getAreas()
+    lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'the stone is reported left over')
+end
+
+--- scatter-1221-b part B: the job stopped with "no path" after 17 failed searches while other stones were not
+--- tried. Stones behind an unreachable area are left over, the reachable ones are picked, the job finishes with
+--- the leftover report.
+function TestRockPickerStrategy:testUnreachableStonesDoNotStopTheJob()
+    newSim(160, 100, { capacity = 4000 })
+    scatterStones(15, 15, 145, 85, 0.014, 12)
+    sim.directBlocked = true
+    sim.noPathTo = function(goal) return goal.x > 60 end
+    local reachable = 0
+    for _, st in pairs(sim.stones) do
+        if st.x < 40 then
+            reachable = reachable + 1
+        end
+    end
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    for _, st in pairs(sim.stones) do
+        lu.assertTrue(st.x > 40, string.format('a reachable stone at %.1f/%.1f is left', st.x, st.y))
+    end
+    lu.assertTrue(reachable > 10)
+    lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0, 'the rest is reported')
+    lu.assertTrue((sim.numPaths or 0) < 200, tostring(sim.numPaths) .. ' searches')
+end
+
+--- Nothing can be reached: after MAX_FAILED_SEARCHES_IN_ROW searches the job finishes with every stone in the
+--- leftover report, not with an error and not searching on.
+function TestRockPickerStrategy:testNothingReachableFinishesWithTheLeftoverReport()
+    newSim(160, 100, { capacity = 4000 })
+    scatterStones(15, 15, 145, 85, 0.014, 12)
+    sim.directBlocked = true
+    sim.noPathTo = function(goal) return true end
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), sim.numStones)
+    -- 37 lanes, two tries each would be 74 searches; the cap in a row (20) ends it
+    lu.assertTrue((sim.numNoPath or 0) <= 21, tostring(sim.numNoPath) .. ' searches')
+    lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
+    lu.assertEquals(#sim.notifications, 1, 'the finish report')
+end
+
+--- An obstacle right at the start with no room to move forward is a failed approach to this lane, not the end of
+--- the job (scatter-1221-a part B stopped there).
+function TestRockPickerStrategy:testObstacleAtStartWithNoRoomTriesAnotherLane()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 40, 31)
+    addStones(30, 60, 40, 61)
+    sim.directBlocked = true
+    -- the searches from the start position find an obstacle right away; a tree just ahead, no forward move
+    table.insert(sim.obstacles, { x = 18, y = 10, r = 1 })
+    sim.obstacleAtStartFor = function(s)
+        return sim.x < 12
+    end
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numObstaclesAtStart or 0) >= 1)
+end
+
 os.exit(lu.LuaUnit.run())

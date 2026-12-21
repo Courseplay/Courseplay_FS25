@@ -1433,6 +1433,42 @@ function TestScatter:testAlignedStonesAreOnePass()
     lu.assertEquals(#lanes[1].cells, 6)
 end
 
+--- scatter-1221-b, field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area)
+--- gave 330 lanes, about one per cell: every cluster of more than 4 cells had its own lane set and passes broke at
+--- 24 m gaps. Thin clusters are scatter now and passes link over up to 50 m: a few passes per grid row.
+function TestScatter:testNaturalScatterNeedsFewPasses()
+    local poly = rectangle(0, 0, 240, 50)
+    local rnd = lcg(42)
+    local cells = {}
+    for j = 7, 17 do
+        for i = 12, 107 do
+            if rnd(100) < 29 then
+                table.insert(cells, P.createCell(i, j, 2, 0.05 + 0.05 * rnd(5), 1))
+            end
+        end
+    end
+    lu.assertTrue(#cells > 250, #cells .. ' cells')
+    local lanes, unreachable = planScatter(poly, cells)
+    if os.getenv('RP_DEBUG') then
+        print(#cells, #lanes, #unreachable)
+    end
+    assertAllCellsAccountedFor(cells, lanes, unreachable)
+    lu.assertEquals(#unreachable, 0)
+    -- 11 grid rows
+    lu.assertTrue(#lanes <= 2 * 11, string.format('%d lanes for %d cells', #lanes, #cells))
+end
+
+--- A rock field (cells full of stone) keeps its own lane set along its long axis.
+function TestScatter:testDensePatchKeepsItsLanes()
+    lu.assertTrue(P.isDensePatch(cellsInBox(0, 0, 9, 2, 2)))
+    lu.assertFalse(P.isDensePatch(cellsInBox(0, 0, 3, 0, 2)), 'four cells are scatter')
+    local thin = cellsInBox(0, 0, 9, 2, 2)
+    for _, c in ipairs(thin) do
+        c.stoneArea = 0.2
+    end
+    lu.assertFalse(P.isDensePatch(thin), 'a thin cluster is scatter')
+end
+
 --- Neighbouring scatter passes run in opposite directions: the exit of one faces back along the next, the rig
 --- turns once instead of driving back to the far end.
 function TestScatter:testNeighbouringScatterPassesAlternate()
