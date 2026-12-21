@@ -2516,9 +2516,13 @@ function AIDriveStrategyRockPicker:updatePass()
             self:lowerImplements()
             self.isLowered = true
             self.state = self.states.PICKING
+            -- where the picker starts to pick after the command (audit item 9: the lowering time is from the
+            -- Degelman xml, not measured in game; this measures it)
+            self.fillWatch = { lane = lane, fill = self.pickerController:getFillLevel(), at = g_time, s = s }
         end
     else
         self.lastWorkS = s
+        self:updateFillWatch(lane, s)
         -- D10: at 1 percent free the pass ends at once, the picker must not pick (and destroy) stones while full
         if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
             self:endPassEarly('full')
@@ -2816,6 +2820,43 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
         return
     end
     self.state = self.states.SELECTING_LANE
+end
+
+--- The first fill rise after a lowering command on this lane: the work-area centre along the lane (0 is the near
+--- edge of the first cell, where the stones start) and the real time since the command. A rise behind the first
+--- cell's edge means the lowering came too late for the stones there. Logged per lane, summed in the job report.
+function AIDriveStrategyRockPicker:updateFillWatch(lane, s)
+    local watch = self.fillWatch
+    if not watch or watch.lane ~= lane then
+        return
+    end
+    if self.pickerController:getFillLevel() > watch.fill + 1e-6 then
+        self.fillWatch = nil
+        local ms = g_time - watch.at
+        local rises = self.stats.firstFillRises or {}
+        self.stats.firstFillRises = rises
+        table.insert(rises, { s = s, ms = ms })
+        self:debug('Lane %d: first fill rise %.0f ms after the lowering command (at %.1f m), work centre %.1f m ' ..
+                'from the first cell edge', lane.id, ms, watch.s, s)
+    end
+end
+
+--- Job report text of the first fill rises: count, median and worst work-centre position, median time.
+function AIDriveStrategyRockPicker:getFirstFillRiseText()
+    local rises = self.stats.firstFillRises or {}
+    if #rises == 0 then
+        return 'first fill rise: none measured'
+    end
+    local ss, ms = {}, {}
+    for _, r in ipairs(rises) do
+        table.insert(ss, r.s)
+        table.insert(ms, r.ms)
+    end
+    table.sort(ss)
+    table.sort(ms)
+    local mid = math.floor((#rises + 1) / 2)
+    return string.format('first fill rise on %d lanes: work centre median %.1f m, latest %.1f m from the first ' ..
+            'cell edge, median %.0f ms after the lowering command', #rises, ss[mid], ss[#ss], ms[mid])
 end
 
 --- Whether the picker may stay lowered from this lane's end on the prepared approach to the next lane (audit item 7,
@@ -3346,10 +3387,11 @@ function AIDriveStrategyRockPicker:reportAreas()
     local st = self.stats
     self:info('Job: %d lanes planned, %d passes, %d pathfinder calls (%d failed, %d of them reverse paths rejected), ' ..
             '%d direct drives, prepared approaches %d used and %d discarded, %d approaches lowered, ' ..
-            'search max %d ms total %d ms, %.0f m driven',
+            'search max %d ms total %d ms, %.0f m driven, %s',
             st.lanesPlanned, self.numPasses, st.pathfinderCalls, st.pathfinderFailures, st.reversePathsRejected or 0,
             st.directDrives,
-            st.preparedHits, st.preparedDiscards, st.loweredHops or 0, st.searchMsMax, st.searchMsTotal, st.distance)
+            st.preparedHits, st.preparedDiscards, st.loweredHops or 0, st.searchMsMax, st.searchMsTotal, st.distance,
+            self:getFirstFillRiseText())
     if g_currentMission.addIngameNotification then
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,
                 string.format('%s: %s', self.vehicle:getName(), text))

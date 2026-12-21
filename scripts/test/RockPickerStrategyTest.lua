@@ -3472,6 +3472,33 @@ function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
     end
 end
 
+--- Audit item 9: the job report says where the picker first picked after each lowering command, so a game run
+--- measures the lowering time that cf78fa47 took from the Degelman xml. With a 2.2 m lag (1.0 s at 8 km/h) the
+--- first stone at the first cell edge is picked at the edge or soon after; with no lag the lowering distance
+--- before it is still there. Fails on b2224b92 (no such report).
+function TestRockPickerStrategy:testFirstFillRiseIsReported()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    sim.loweringLag = 8 / 3.6 * 1.0
+    for _, y in ipairs({ 20, 30, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local rises = sim.s.stats.firstFillRises
+    lu.assertNotNil(rises, 'no first fill rise recorded')
+    lu.assertEquals(#rises, sim.numLowered)
+    for _, r in ipairs(rises) do
+        -- the sim picks a stone within 0.6 m of the work centre, one update moves 1 m
+        lu.assertTrue(r.s >= -1.6 and r.s <= 1.6, string.format('first rise at %.2f m', r.s))
+        lu.assertTrue(r.ms > 0)
+    end
+    local line
+    for _, l in ipairs(sim.log) do
+        line = line or l:match('first fill rise on %d+ lanes: [^,]+, [^,]+, median %d+ ms after the lowering command')
+    end
+    lu.assertNotNil(line, 'the job report names the first fill rise')
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 --- The picker stays lowered on short forward approaches between nearby stones (audit item 7, 2026-12-21:
 --- scatter-1221-f made 73 passes of about 4 s each, every one with a raise and a lowering; the engine picks while
