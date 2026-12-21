@@ -849,8 +849,11 @@ end
 --- A rectangular field 0..w x 0..h in the pure frame (world z = -y). Around it is land the farm may not use
 --- (the rig keeps to the field as before C.ALLOW_OUTSIDE_FIELD) unless options.outsideClear: the farm's own clear
 --- ground next to the field.
+local KEEP_LOWERED_MAX_HOP = RockPickerConstants.KEEP_LOWERED_MAX_HOP
 local function newSim(w, h, options)
     options = options or {}
+    -- options.noLoweredHops: the picker is raised at every lane end (the rows that test one lowering per lane)
+    RockPickerConstants.KEEP_LOWERED_MAX_HOP = options.noLoweredHops and 0 or KEEP_LOWERED_MAX_HOP
     DubinsSolver = options.realDubins and RealDubinsSolver or nil
     -- AIVehicleUtil.getAIToolReverserDirectionNode: the tool's reverser node (options.reverserNode)
     AIVehicleUtil = { getAIToolReverserDirectionNode = function() return options.reverserNode end }
@@ -3347,7 +3350,7 @@ end
 
 --- Stones in the first and the last 1 m of short lanes, the picker works 1.0 s after the command at 8 km/h.
 function TestRockPickerStrategy:testStonesAtTheLaneStartArePickedWithTheLoweringTime()
-    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
     sim.loweringLag = 8 / 3.6 * 1.0
     -- four separate short rows, each one lane: the stones lie at both ends
     for _, y in ipairs({ 20, 30, 40, 50 }) do
@@ -3422,7 +3425,7 @@ end
 
 --- Guard (passes on the base): the picker is raised only after the work-area centre has passed the last cell.
 function TestRockPickerStrategy:testPickerIsRaisedAfterTheLastCell()
-    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
     for _, y in ipairs({ 20, 30, 40 }) do
         addStones(40, y, 46, y + 1)
     end
@@ -3433,6 +3436,104 @@ function TestRockPickerStrategy:testPickerIsRaisedAfterTheLastCell()
         lu.assertTrue(r.s >= r.lane.sEnd - r.lane.sStart - 1e-6, string.format('raised at %.2f of %.2f m', r.s,
                 r.lane.sEnd - r.lane.sStart))
     end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- The picker stays lowered on short forward approaches between nearby stones (audit item 7, 2026-12-21:
+--- scatter-1221-f made 73 passes of about 4 s each, every one with a raise and a lowering; the engine picks while
+--- lowered and moving forward, WorkArea:getIsWorkAreaActive).
+------------------------------------------------------------------------------------------------------------------------
+--- Two stone rows 8 m apart along x, the second 2 m to the side: two passes, one lowering, every stone picked, never
+--- lowered in reverse, the lowered work centre always inside the field.
+function TestRockPickerStrategy:testPickerStaysLoweredBetweenNearbyStones()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    addStones(40, 30, 43, 31)
+    addStones(51, 32, 54, 33)
+    local outside = 0
+    run(80000, function()
+        local s = sim.s
+        if sim.lowered and s.currentLane then
+            local c = G.getWorkCentre(s.rig, { x = sim.x, y = -sim.z }, { x = sim.dx, y = -sim.dz })
+            if not G.isPointInPolygon(s.field.boundary, c) then
+                outside = outside + 1
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.numPasses, 2)
+    lu.assertEquals(sim.numLowered, 1, 'lowered once for both passes')
+    lu.assertEquals(sim.movedLoweredInReverse or 0, 0)
+    lu.assertEquals(outside, 0)
+end
+
+--- The lowered approach holds only while the next lane is selected or driven to, and for at most
+--- KEEP_LOWERED_MAX_MS: else the picker is raised.
+function TestRockPickerStrategy:testLoweredApproachIsRaisedWhenTheNextPassDoesNotStart()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    addStones(40, 30, 43, 31)
+    addStones(51, 32, 54, 33)
+    run(80000, function() return sim.s.loweredHop ~= nil end)
+    local s = sim.s
+    lu.assertNotNil(s.loweredHop, 'a lowered approach was started')
+    lu.assertTrue(sim.lowered)
+    -- the next pass does not start in time (whatever holds the rig)
+    g_time = g_time + C.KEEP_LOWERED_MAX_MS + 1
+    s:updateLoweredHop()
+    lu.assertFalse(sim.lowered, 'raised after KEEP_LOWERED_MAX_MS')
+    lu.assertNil(s.loweredHop)
+    -- a dump trip instead of the next lane
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    addStones(40, 30, 43, 31)
+    addStones(51, 32, 54, 33)
+    run(80000, function() return sim.s.loweredHop ~= nil end)
+    sim.s.state = sim.s.states.DRIVING_TO_DUMP
+    sim.s:updateLoweredHop()
+    lu.assertFalse(sim.lowered, 'raised when the rig drives to dump')
+end
+
+--- No lowered approach that reverses, is longer than KEEP_LOWERED_MAX_HOP, or takes the work strip out of the field.
+function TestRockPickerStrategy:testNoLoweredApproachThatReversesOrLeavesTheField()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    addStones(40, 30, 43, 31)
+    addStones(51, 32, 54, 33)
+    run(80000, function() return sim.s.isLowered and sim.s.currentLane ~= nil and sim.s.prepared ~= nil end)
+    local s = sim.s
+    local prepared = s.prepared
+    lu.assertNotNil(prepared)
+    lu.assertTrue(s:canKeepLoweredTo(prepared), 'the case: this approach may be driven lowered')
+    local _, TE = RockPickerPlanner.getLanePoses(s.currentLane, s.rig, s.leadIn)
+    local function course(points)
+        local c = Course({})
+        for _, p in ipairs(points) do
+            table.insert(c.points, { x = p[1], z = -p[2], rev = p[3] })
+        end
+        return c
+    end
+    local h = s.currentLane.h
+    local function ahead(d, side)
+        local q = G.offset(TE, h, d, side or 0)
+        return { q.x, q.y }
+    end
+    local rev = ahead(-3)
+    rev[3] = true
+    lu.assertFalse(s:canKeepLoweredTo({ lane = prepared.lane, course = course({ ahead(0), rev }) }), 'reverses')
+    lu.assertFalse(s:canKeepLoweredTo({ lane = prepared.lane, course = course({ ahead(0), ahead(C.KEEP_LOWERED_MAX_HOP + 1) }) }),
+            'too long')
+    -- straight on 8 m: the work strip (2.6 m to the right of the tractor, rig()) in a field that holds it, then in
+    -- one that holds the tractor path only, then past a heap
+    local straight = { lane = prepared.lane, course = course({ ahead(0), ahead(4), ahead(8) }) }
+    local function strip(right)
+        return { boundary = G.preparePolygon(G.makeBox(TE, h, -12, 20, -right, 3)) }
+    end
+    s.planningField = strip(6)
+    lu.assertTrue(s:canKeepLoweredTo(straight), 'the work strip stays in the field')
+    s.planningField = strip(1.5)
+    lu.assertFalse(s:canKeepLoweredTo(straight), 'the work strip leaves the field')
+    local w = G.getWorkCentre(s.rig, G.offset(TE, h, 4, 0), h)
+    s.planningField = G.addHeapIslands(strip(6), { w }, 0.5)
+    lu.assertFalse(s:canKeepLoweredTo(straight), 'the work strip touches a heap')
 end
 
 os.exit(lu.LuaUnit.run())

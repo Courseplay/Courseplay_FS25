@@ -282,6 +282,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     if (self.blockCooldownMs or 0) > 0 then
         self.blockCooldownMs = self.blockCooldownMs - dt
     end
+    self:updateLoweredHop()
     local state = self.state
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
@@ -2011,7 +2012,16 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
         self.course, self.laneStartIx = self:appendStraight(course, target.goal or TL, TE)
         self.currentLane = lane
-        self.isLowered = false
+        local hop = self.loweredHop
+        if hop and hop.lane == lane and (course == nil or course == hop.course) then
+            -- the approach checked at the last lane end (canKeepLoweredTo): the picker stays lowered on it
+            self.isLowered = true
+        else
+            if hop then
+                self:endLoweredHop('the approach changed')
+            end
+            self.isLowered = false
+        end
         self:startCourse(self.course, 1)
         self.state = self.states.DRIVING_TO_LANE
     elseif target.kind == 'dump' then
@@ -2476,7 +2486,7 @@ end
 function AIDriveStrategyRockPicker:updatePass()
     local lane = self.currentLane
     local onLane = self.ppc:getCurrentWaypointIx() >= (self.laneStartIx or 1)
-    if onLane or self:isNearTheLeadIn() then
+    if onLane or self.isLowered or self:isNearTheLeadIn() then
         -- the pass, its lead-in and the short manoeuvres between stones
         self:setMaxSpeed(self:getPickingSpeed())
     else
@@ -2491,6 +2501,11 @@ function AIDriveStrategyRockPicker:updatePass()
         return
     end
     local s = self:getWorkCentreAlongLane(lane)
+    if self.loweredHop and onLane then
+        -- the lowered approach from the last lane (canKeepLoweredTo) has reached this lane
+        self.loweredHop = nil
+        self.state = self.states.PICKING
+    end
     if not self.isLowered then
         if onLane and s >= -self:getLoweringDistance(math.max(self:getCurrentSpeed(), self:getPickingSpeed())) then
             if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
@@ -2765,8 +2780,15 @@ end
 
 function AIDriveStrategyRockPicker:onLaneCompleted()
     local lane = self.currentLane
-    self:raiseImplements()
-    self.isLowered = false
+    local keep, how = self:canKeepLoweredTo(self.prepared)
+    if keep then
+        self.loweredHop = { lane = self.prepared.lane, course = self.prepared.course, since = g_time }
+        self.stats.loweredHops = (self.stats.loweredHops or 0) + 1
+        self:debug('The picker stays lowered on the %.1f m approach to lane %d', how, self.prepared.lane.id)
+    else
+        self:raiseImplements()
+        self.isLowered = false
+    end
     if lane then
         self:debug('Lane %d done', lane.id)
         self:finishLaneBookKeeping(lane, #lane.cells)
@@ -2794,6 +2816,84 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
         return
     end
     self.state = self.states.SELECTING_LANE
+end
+
+--- Whether the picker may stay lowered from this lane's end on the prepared approach to the next lane (audit item 7,
+--- 2026-12-21): forward only, at most KEEP_LOWERED_MAX_HOP long, the hopper not full, the tip closed, and the work
+--- strip of the picker (the trailer model from the lane end) KEEP_LOWERED_BUFFER inside the field itself (not the
+--- ground next to it) and away from every heap. Obstacles: the approach was checked when it was prepared.
+---@return boolean
+---@return number|string the approach length, or why not
+function AIDriveStrategyRockPicker:canKeepLoweredTo(prepared)
+    local lane = self.currentLane
+    if C.KEEP_LOWERED_MAX_HOP <= 0 or not self.isLowered or not lane or lane.reverseOut then
+        return false, 'not on a lane'
+    end
+    if not prepared or not prepared.course or not prepared.lane then
+        return false, 'no prepared approach'
+    end
+    local course = prepared.course
+    if course.isForwardOnly and not course:isForwardOnly() then
+        return false, 'the approach reverses'
+    end
+    local controller = self.pickerController
+    if RockPickerHopper.isFullDuringPass(controller:getFreeCapacity(), controller:getCapacity()) or
+            not RockPickerDischargeMonitor.isSafeToMove(controller:getDischargeObservation()) then
+        return false, 'full or tip open'
+    end
+    local _, TE = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+    local points, length = { { x = TE.x, y = TE.y, t = G.toAngle(lane.h) } }, 0
+    for ix = 1, course:getNumberOfWaypoints() do
+        local p = waypointToPure(course, ix)
+        local last = points[#points]
+        local d = G.distance(last, p)
+        if d > 1e-6 then
+            length = length + d
+            if length > C.KEEP_LOWERED_MAX_HOP then
+                return false, 'too long'
+            end
+            table.insert(points, { x = p.x, y = p.y, t = G.toAngle(G.scale(G.sub(p, last), 1 / d)) })
+        end
+    end
+    G.simulateTrailer(self.rig, points, G.toAngle(lane.h))
+    local field = G.withoutOutside(self.planningField or self.field)
+    local b, w = C.KEEP_LOWERED_BUFFER, self.rig.work.width / 2
+    for _, n in ipairs(points) do
+        local uTrailer = G.fromAngle(n.tTrailer)
+        local c = G.getWorkCentre(self.rig, n, G.fromAngle(n.t), uTrailer)
+        if not G.isOutlineInsideField(G.makeBox(c, uTrailer, -0.5 - b, 0.5 + b, -w - b, w + b), field) then
+            return false, 'the work strip would leave the field or touch a heap'
+        end
+    end
+    return true, length
+end
+
+--- Ends a lowered approach (canKeepLoweredTo) that did not reach its lane: the picker is raised.
+function AIDriveStrategyRockPicker:endLoweredHop(why)
+    self:debug('Lowered approach ended (%s), raising the picker', why)
+    self.loweredHop = nil
+    if self.isLowered then
+        self.isLowered = false
+        self:raiseImplements()
+    end
+end
+
+--- Every update: a lowered approach holds only while the next lane is selected or driven to, for at most
+--- KEEP_LOWERED_MAX_MS (real time, g_time).
+function AIDriveStrategyRockPicker:updateLoweredHop()
+    local hop = self.loweredHop
+    if not hop then
+        return
+    end
+    local state = self.state
+    if state == self.states.PICKING then
+        self.loweredHop = nil
+    elseif g_time - hop.since > C.KEEP_LOWERED_MAX_MS then
+        self:endLoweredHop('the next pass did not start in time')
+    elseif state ~= self.states.SELECTING_LANE and
+            not (state == self.states.DRIVING_TO_LANE and self.currentLane == hop.lane) then
+        self:endLoweredHop('the next lane is not driven to')
+    end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -3245,10 +3345,11 @@ function AIDriveStrategyRockPicker:reportAreas()
             self.numPasses, self.numDumps)
     local st = self.stats
     self:info('Job: %d lanes planned, %d passes, %d pathfinder calls (%d failed, %d of them reverse paths rejected), ' ..
-            '%d direct drives, prepared approaches %d used and %d discarded, search max %d ms total %d ms, %.0f m driven',
+            '%d direct drives, prepared approaches %d used and %d discarded, %d approaches lowered, ' ..
+            'search max %d ms total %d ms, %.0f m driven',
             st.lanesPlanned, self.numPasses, st.pathfinderCalls, st.pathfinderFailures, st.reversePathsRejected or 0,
             st.directDrives,
-            st.preparedHits, st.preparedDiscards, st.searchMsMax, st.searchMsTotal, st.distance)
+            st.preparedHits, st.preparedDiscards, st.loweredHops or 0, st.searchMsMax, st.searchMsTotal, st.distance)
     if g_currentMission.addIngameNotification then
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,
                 string.format('%s: %s', self.vehicle:getName(), text))

@@ -246,6 +246,17 @@ RockPickerConstants = {
     --- accepts at the first cell. A cluster that fits only without it is split; a single cell whose stones need
     --- the whole width keeps it.
     SWEEP_STEER_MARGIN = 0.3,
+    --- m: the longest forward-only approach from a lane end to the next lane on which the picker stays lowered (the
+    --- audit of 2026-12-21: scatter-1221-f made 73 passes of about 4 s each, every one with a raise and a lowering).
+    --- The engine picks while lowered and moving forward, in curves too (WorkArea:getIsWorkAreaActive). No source
+    --- for the value: about two such passes at the picking speed. 0 turns it off.
+    KEEP_LOWERED_MAX_HOP = 15,
+    --- m: the lowered work strip on such an approach stays this far inside the field and away from heaps (the
+    --- trailer model of the picker in the curve, its error); no source.
+    KEEP_LOWERED_BUFFER = 0.5,
+    --- ms: the picker is raised when the next pass has not started this long after the lane end (a bound on the
+    --- lowered approach, whatever holds it); no source, about three times a 15 m approach at the picking speed.
+    KEEP_LOWERED_MAX_MS = 20000,
     --- degrees
     PICKER_ALIGN_DEG = 4,
     --- Fallback search that may reverse, in transit only (picker raised, tip closed), when the forward search
