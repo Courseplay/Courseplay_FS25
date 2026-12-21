@@ -1259,6 +1259,93 @@ function TestEngineSampler:testBorderPixelsAreNotCountedTwice()
     lu.assertAlmostEquals(s.pickableArea, 4, 1e-9)
 end
 
+--- Rocks to pick, large only (the user, 2026-12-21): the stone layer has small (2), medium (3) and big (4) stones
+--- (FieldStateDialog.lua:96), and a roller lowers only the small ones (FSDensityMapUtil.lua:292-313). A cell of
+--- small stones is no target; in a mixed cell the areas are those of the large stones and the litres those of all,
+--- as the picker takes every value under its work area (FSDensityMapUtil.updateStonePickerArea).
+local function pixelSampler(pixels, largeOnly)
+    local function matches(f, px)
+        if f.kind == 'ground' then
+            return px.sowable
+        end
+        return px.value >= f.lo and px.value <= f.hi
+    end
+    local modifier = {
+        setParallelogramWorldCoords = function() end,
+        executeGet = function(_, f1, f2)
+            local density, n = 0, 0
+            for _, px in ipairs(pixels) do
+                if matches(f1, px) and (f2 == nil or matches(f2, px)) then
+                    density, n = density + px.value, n + 1
+                end
+            end
+            return density, n, #pixels
+        end,
+    }
+    DensityMapModifier = { new = function() return modifier end }
+    DensityMapFilter = { new = function(mapId)
+        local f = { kind = mapId == 2 and 'ground' or 'stone' }
+        f.setValueCompareParams = function(self, _, lo, hi) self.lo, self.hi = lo, hi end
+        return f
+    end }
+    DensityValueCompareType = { BETWEEN = 1 }
+    DensityCoordType = { POINT_POINT_POINT = 1 }
+    FieldDensityMap = { GROUND_TYPE = 1 }
+    WorkAreaType = { STONEPICKER = 11 }
+    g_terrainNode = 1
+    local oldMission = g_currentMission
+    g_currentMission = {
+        stoneSystem = {
+            getMapHasStones = function() return true end,
+            getDensityMapData = function() return 1, 0, 3 end,
+            getMinMaxValues = function() return 2, 4 end,
+            getLitersPerSqm = function() return 5 end,
+        },
+        fieldGroundSystem = {
+            getDensityMapData = function() return 2, 0, 4 end,
+            getSowableRange = function() return 1, 5 end,
+        },
+    }
+    local sampler = RockPickerScanner.createEngineSampler({ getIsAccessibleAtWorldPosition = function() return true end },
+            1, largeOnly)
+    local s = sampler(0, 0, 2)
+    g_currentMission = oldMission
+    return s
+end
+
+local function pixels(spec)
+    local out = {}
+    for value, n in pairs(spec) do
+        for _ = 1, n do
+            table.insert(out, { value = value, sowable = true })
+        end
+    end
+    -- the rest of the 25 pixels without stones (value 1, the mask)
+    for _ = #out + 1, 25 do
+        table.insert(out, { value = 1, sowable = true })
+    end
+    return out
+end
+
+function TestEngineSampler:testSmallStonesAreNoTargetForLargeOnly()
+    lu.assertNil(pixelSampler(pixels({ [2] = 10 }), true), 'small stones only: no target')
+    local all = pixelSampler(pixels({ [2] = 10 }), false)
+    lu.assertNotNil(all)
+    lu.assertAlmostEquals(all.stoneArea, 4 * 10 / 25, 1e-9)
+end
+
+function TestEngineSampler:testMixedCellCountsLargeAreaAndAllLitres()
+    local mixed = pixels({ [2] = 10, [3] = 5, [4] = 5 })
+    local large = pixelSampler(mixed, true)
+    lu.assertAlmostEquals(large.stoneArea, 4 * 10 / 25, 1e-9)
+    lu.assertAlmostEquals(large.pickableArea, 4 * 10 / 25, 1e-9)
+    -- all 20 stone pixels: 10 x 1 + 5 x 2 + 5 x 3 = 35 above min - 1, scaled to the cell: 4 m2 x 35 / 25 x 5 L
+    lu.assertAlmostEquals(large.litres, 4 * 35 / 25 * 5, 1e-9)
+    local all = pixelSampler(mixed, false)
+    lu.assertAlmostEquals(all.stoneArea, 4 * 20 / 25, 1e-9)
+    lu.assertAlmostEquals(all.litres, large.litres, 1e-9)
+end
+
 TestCellLitres = {}
 
 --- The in-game trial square: 10 x 10 m at value 3, read as one parallelogram: 21 x 21 pixels.

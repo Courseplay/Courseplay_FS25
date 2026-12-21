@@ -228,6 +228,33 @@
 		<Translation name="CP_rockPicker_rocksLeftText">
 			<Text language="en"><![CDATA[%d stone clusters (%d m2)]]></Text>
 		</Translation>
+		<Translation name="CP_rockPicker_largeRocksLeft">
+			<Text language="de"><![CDATA[Große Steine übrig:]]></Text>
+			<Text language="en"><![CDATA[Large rocks left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_finishReportLarge">
+			<Text language="en"><![CDATA[Large rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_subTitle_rockSize">
+			<Text language="de"><![CDATA[Zu sammelnde Steine]]></Text>
+			<Text language="en"><![CDATA[Rocks to pick]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_title">
+			<Text language="de"><![CDATA[Steine]]></Text>
+			<Text language="en"><![CDATA[Rocks]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_tooltip">
+			<Text language="de"><![CDATA[Alle Steine, oder nur die mittleren und großen: die kleinen drückt eine Walze in den Boden. Der Steinsammler nimmt trotzdem jeden Stein unter seiner Arbeitsbreite mit.]]></Text>
+			<Text language="en"><![CDATA[All rocks, or the medium and big ones only: a roller presses the small ones into the ground. The picker still takes every rock under its work width.]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_all_rocks">
+			<Text language="de"><![CDATA[Alle]]></Text>
+			<Text language="en"><![CDATA[All]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_large_rocks_only">
+			<Text language="de"><![CDATA[Nur große]]></Text>
+			<Text language="en"><![CDATA[Large only]]></Text>
+		</Translation>
 		<Translation name="CP_rockPicker_cleared">
 			<Text language="en"><![CDATA[Cleared:]]></Text>
 		</Translation>

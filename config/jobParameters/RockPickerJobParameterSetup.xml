@@ -13,6 +13,21 @@
 	<SettingSubTitle title="CP_fieldWorkJobParameters_fieldPosition_title" prefix="false">
 		<Setting classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"/>
 	</SettingSubTitle>
+	<SettingSubTitle title="rockSize">
+		<!-- The stone layer has small, medium and big stones (values 2, 3, 4; FieldStateDialog.lua:96). A roller
+		     presses only the small ones into the ground (FSDensityMapUtil.lua:292-313): LARGE_ROCKS_ONLY targets
+		     the medium and big ones. The picker still picks every stone under its work area. -->
+		<Setting classType="AIParameterSettingList" name="rockSize" default="1">
+			<Values>
+				<Value name="ALL_ROCKS">1</Value>
+				<Value name="LARGE_ROCKS_ONLY">2</Value>
+			</Values>
+			<Texts>
+				<Text>all_rocks</Text>
+				<Text>large_rocks_only</Text>
+			</Texts>
+		</Setting>
+	</SettingSubTitle>
 	<SettingSubTitle title="speed">
 		<!-- km/h on the passes, the lead-ins and the short manoeuvres between stones. Default 8: no source, the same
 		     as Courseplay's turn speed default (VehicleSettingsSetup.xml:173). Never above the picker's speed limit. -->

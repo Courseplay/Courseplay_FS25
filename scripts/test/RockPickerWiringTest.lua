@@ -384,7 +384,9 @@ function TestRockPickerConfig:testTranslations()
             lu.assertStrContains(entry, '<Text language="en">')
         end
     end
-    lu.assertEquals(n, 12, 'rock picker keys')
+    -- 13 with the large rocks report (CP_rockPicker_finishReportLarge; the HUD label is checked in
+    -- testJobParameterSetup, CpStatus is not a new file)
+    lu.assertEquals(n, 13, 'rock picker keys')
 end
 
 --- The job parameters: drive-to start position and field position, nothing else.
@@ -400,6 +402,26 @@ function TestRockPickerConfig:testJobParameterSetup()
     lu.assertStrContains(xml, 'name="fieldTransitSpeed" min="4" max="30" default="12"')
     local en = readFile('translations/translation_en.xml')
     local master = readFile('config/MasterTranslations.xml')
+    -- rocks to pick (the user, 2026-12-21: "just get large rocks or all rocks"), values as RockPickerConstants
+    lu.assertStrContains(xml, 'name="rockSize" default="1"')
+    lu.assertStrContains(xml, '<Value name="ALL_ROCKS">1</Value>')
+    lu.assertStrContains(xml, '<Value name="LARGE_ROCKS_ONLY">2</Value>')
+    local constants = readFile('scripts/ai/rockPicker/RockPickerConstants.lua')
+    lu.assertStrContains(constants, 'ROCK_SIZE_ALL = 1,')
+    lu.assertStrContains(constants, 'ROCK_SIZE_LARGE = 2,')
+    for _, key in ipairs({ 'subTitle_rockSize', 'rockSize_title', 'rockSize_tooltip', 'rockSize_all_rocks',
+                           'rockSize_large_rocks_only' }) do
+        lu.assertStrContains(en, 'name="CP_rockPickerJobParameters_' .. key .. '"')
+        lu.assertStrContains(master, '<Translation name="CP_rockPickerJobParameters_' .. key .. '">')
+    end
+    for _, key in ipairs({ 'CP_rockPicker_largeRocksLeft', 'CP_rockPicker_finishReportLarge' }) do
+        lu.assertStrContains(en, 'name="' .. key .. '"')
+        lu.assertStrContains(master, '<Translation name="' .. key .. '">')
+    end
+    -- the HUD label goes to the clients: written and read in the same place of the status stream
+    local status = readFile('scripts/gui/CpStatus.lua')
+    lu.assertStrContains(status, 'streamWriteInt32(streamId, self.rockClearedPercent or -1)\n        streamWriteBool(streamId, self.rockLargeOnly == true)')
+    lu.assertStrContains(status, 'self.rockClearedPercent = cleared >= 0 and cleared or nil\n        self.rockLargeOnly = streamReadBool(streamId)')
     for _, key in ipairs({ 'subTitle_speed', 'pickingSpeed_title', 'pickingSpeed_tooltip', 'fieldTransitSpeed_title',
                            'fieldTransitSpeed_tooltip' }) do
         lu.assertStrContains(en, 'name="CP_rockPickerJobParameters_' .. key .. '"')

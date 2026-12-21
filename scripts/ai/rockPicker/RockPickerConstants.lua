@@ -256,6 +256,13 @@ RockPickerConstants = {
     --- 1105-1108), and the end waypoint counts as passed a little before the rig is on it. No source for the value
     --- (the audit of 2026-12-21).
     LANE_END_PAST_LAST_CELL = 0.5,
+    --- The job's "Rocks to pick" values (RockPickerJobParameterSetup.xml rockSize). The stone layer has three
+    --- sizes: value minValue (2) small, 3 medium, 4 big (FieldStateDialog.lua:96 "Small", "Medium", "Big" for stone
+    --- levels 1 to 3, level = value - maskValue, StoneSystem.lua:162-172). A roller presses only the small ones
+    --- into the ground: it subtracts 1 where the value equals minValue (FSDensityMapUtil.lua:292-313 and :383-448),
+    --- the others stay. LARGE: the stones a roller leaves, values above minValue.
+    ROCK_SIZE_ALL = 1,
+    ROCK_SIZE_LARGE = 2,
     --- m: the lowered work strip on such an approach stays this far inside the field and away from heaps (the
     --- trailer model of the picker in the curve, its error); no source.
     KEEP_LOWERED_BUFFER = 0.5,

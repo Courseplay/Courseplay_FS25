@@ -31,6 +31,7 @@ function CpStatus:reset()
     --- Rock picker (the area left is numBalesLeftOver)
     self.rockClustersLeft = nil
     self.rockClearedPercent = nil
+    self.rockLargeOnly = false
 end
 
 function CpStatus:start()
@@ -97,13 +98,22 @@ end
 ---@param areaLeft number m2, rounded
 ---@param numClusters number
 ---@param clearedPercent number|nil
-function CpStatus:setRockPickerData(areaLeft, numClusters, clearedPercent)
+---@param largeOnly boolean|nil the job picks the large rocks only: the HUD says "Large rocks left"
+function CpStatus:setRockPickerData(areaLeft, numClusters, clearedPercent, largeOnly)
     self:setBaleData(areaLeft)
-    if self.rockClustersLeft ~= numClusters or self.rockClearedPercent ~= clearedPercent then
+    largeOnly = largeOnly == true
+    if self.rockClustersLeft ~= numClusters or self.rockClearedPercent ~= clearedPercent or
+            self.rockLargeOnly ~= largeOnly then
         self.rockClustersLeft = numClusters
         self.rockClearedPercent = clearedPercent
+        self.rockLargeOnly = largeOnly
         self:raiseDirtyFlag()
     end
+end
+
+--- The HUD label of the rocks left: "Large rocks left:" when the job picks the large ones only.
+function CpStatus:getRockPickerLabelKey()
+    return self.rockLargeOnly and 'CP_rockPicker_largeRocksLeft' or 'CP_rockPicker_rocksLeft'
 end
 
 ---@return string rocks left, string cleared
@@ -210,6 +220,7 @@ function CpStatus:onWriteUpdateStream(streamId, connection, dirtyMask)
         --- Rock picker (-1: none yet)
         streamWriteInt32(streamId, self.rockClustersLeft or -1)
         streamWriteInt32(streamId, self.rockClearedPercent or -1)
+        streamWriteBool(streamId, self.rockLargeOnly == true)
 	end
 end
 
@@ -232,6 +243,7 @@ function CpStatus:onReadUpdateStream(streamId, timestamp, connection)
         local clusters, cleared = streamReadInt32(streamId), streamReadInt32(streamId)
         self.rockClustersLeft = clusters >= 0 and clusters or nil
         self.rockClearedPercent = cleared >= 0 and cleared or nil
+        self.rockLargeOnly = streamReadBool(streamId)
         self:updateWaypointVisibility()
 	end
 end

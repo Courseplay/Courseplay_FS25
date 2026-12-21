@@ -76,6 +76,8 @@ g_i18n = {
     getText = function(_, key)
         if key == 'CP_rockPicker_finishReport' then
             return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f'
+        elseif key == 'CP_rockPicker_finishReportLarge' then
+            return 'Large rocks left: %.0f m2, unpickable %.0f, unreachable %.0f, under heaps %.0f'
         end
         return key
     end
@@ -628,11 +630,12 @@ local function stoneKey(ix, iy)
     return ix .. ':' .. iy
 end
 
-local function addStones(x0, y0, x1, y1)
+--- value: the stone density value, 2 small, 3 medium (the default), 4 big (StoneSystem min 2, max 4)
+local function addStones(x0, y0, x1, y1, value)
     for ix = x0, x1 - 1 do
         for iy = y0, y1 - 1 do
             if not sim.stones[stoneKey(ix, iy)] then
-                sim.stones[stoneKey(ix, iy)] = { x = ix + 0.5, y = iy + 0.5 }
+                sim.stones[stoneKey(ix, iy)] = { x = ix + 0.5, y = iy + 0.5, value = value }
                 sim.numStones = sim.numStones + 1
             end
         end
@@ -661,13 +664,18 @@ local function countUnreportedStones()
     return n
 end
 
+--- As RockPickerScanner.createEngineSampler: with sim.samplerLargeOnly the areas are those of the stones above the
+--- small value 2, the litres those of all stones of the cell.
 local function sampler(x0, y0, size)
-    local area = 0
+    local area, all = 0, 0
     for ix = math.floor(x0), math.ceil(x0 + size) - 1 do
         for iy = math.floor(y0), math.ceil(y0 + size) - 1 do
             local s = sim.stones[stoneKey(ix, iy)]
             if s and s.x >= x0 and s.x < x0 + size and s.y >= y0 and s.y < y0 + size then
-                area = area + 1
+                all = all + 1
+                if not sim.samplerLargeOnly or (s.value or 3) > 2 then
+                    area = area + 1
+                end
             end
         end
     end
@@ -676,12 +684,13 @@ local function sampler(x0, y0, size)
     end
     -- sim.predictFactor < 1: the scan predicts fewer litres than the work area picks (thin stones next to a lane)
     return { stoneArea = area, pickableArea = sim.sowable and area or 0,
-             litres = area * LITRES_PER_SQM * (sim.predictFactor or 1),
+             litres = all * LITRES_PER_SQM * (sim.predictFactor or 1),
              accessible = sim.accessible }
 end
 
-RockPickerScanner.createEngineSampler = function(picker, farmId)
+RockPickerScanner.createEngineSampler = function(picker, farmId, largeOnly)
     sim.samplerFarmId = farmId
+    sim.samplerLargeOnly = largeOnly
     if not sim.mapHasStones then
         return nil
     end
@@ -985,7 +994,7 @@ local function startStrategy()
     local p = sim.startPosition or {}
     local jobParameters = { startPosition = { getPosition = function() return p[1], p[2] end,
                                               getAngle = function() return p[3] end } }
-    -- sim.jobSpeeds = {pickingSpeed = , fieldTransitSpeed = }: the job's speed parameters (nil: none set)
+    -- sim.jobSpeeds = {pickingSpeed = , fieldTransitSpeed = , rockSize = }: the job's parameters (nil: none set)
     for name, v in pairs(sim.jobSpeeds or {}) do
         jobParameters[name] = setting(v)
     end
@@ -3497,6 +3506,59 @@ function TestRockPickerStrategy:testFirstFillRiseIsReported()
         line = line or l:match('first fill rise on %d+ lanes: [^,]+, [^,]+, median %d+ ms after the lowering command')
     end
     lu.assertNotNil(line, 'the job report names the first fill rise')
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Rocks to pick: all, or large only (the user, 2026-12-21: "The smaller rocks get pushed down with rollers while
+--- the large ones don't"). Small is the stone value 2 (minValue), the only one a roller lowers
+--- (FSDensityMapUtil.lua:292-313); large are 3 and 4.
+------------------------------------------------------------------------------------------------------------------------
+--- Two rows of small stones and two of medium and big ones, 10 m apart: large only picks every large stone and
+--- leaves the small rows; all picks everything.
+local function rockSizeField(rockSize)
+    newSim(120, 80, { capacity = 4000 })
+    sim.jobSpeeds = { rockSize = rockSize }
+    addStones(40, 20, 46, 21, 2)
+    addStones(40, 30, 46, 31, 3)
+    addStones(40, 40, 46, 41, 2)
+    addStones(40, 50, 46, 51, 4)
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local small, large = 0, 0
+    for _, st in pairs(sim.stones) do
+        if st.value == 2 then
+            small = small + 1
+        else
+            large = large + 1
+        end
+    end
+    return small, large
+end
+
+function TestRockPickerStrategy:testLargeRocksOnlyLeavesTheSmallOnes()
+    local small, large = rockSizeField(C.ROCK_SIZE_LARGE or 2)
+    lu.assertEquals(large, 0, 'every large stone picked')
+    lu.assertEquals(small, 12, 'the small stones are left to the roller')
+    lu.assertTrue(sim.s.largeOnly)
+    -- the HUD and the report say large rocks
+    local status = { setBaleData = function() end,
+                     setRockPickerData = function(self, area, n, p, largeOnly) self.largeOnly = largeOnly end }
+    sim.s:updateCpStatus(status)
+    lu.assertTrue(status.largeOnly)
+    local report
+    for _, l in ipairs(sim.log) do
+        report = report or l:match('^Large rocks left: %d+ m2')
+    end
+    lu.assertNotNil(report, 'the finish report says large rocks')
+end
+
+function TestRockPickerStrategy:testAllRocksPicksBothSizes()
+    local small, large = rockSizeField(C.ROCK_SIZE_ALL or 1)
+    lu.assertEquals(small + large, 0)
+    lu.assertFalse(sim.s.largeOnly)
+    -- no parameter: all rocks
+    local s2 = rockSizeField(nil)
+    lu.assertEquals(s2, 0)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

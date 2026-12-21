@@ -33,6 +33,8 @@ end
 function CpRockPickerHudPageElement:updateContent(vehicle, status)
     -- stone clusters and area left (the area in the bale counter slot of CpStatus), and the share cleared
     local rocksLeft, cleared = status:getRockPickerTexts()
+    -- "Large rocks left:" when the job picks the large rocks only
+    self.rocksLeftLabel:setTextDetails(g_i18n:getText(status:getRockPickerLabelKey()))
     self.rocksLeftText:setTextDetails(rocksLeft)
     self.clearedText:setTextDetails(cleared)
 end

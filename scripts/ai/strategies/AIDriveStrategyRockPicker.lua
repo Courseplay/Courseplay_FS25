@@ -471,7 +471,8 @@ function AIDriveStrategyRockPicker:updateCpStatus(status)
         end
         self.statusClusters = #RockPickerPlanner.groupClusters(cells)
     end
-    status:setRockPickerData(area, self.statusClusters, RockPickerLedger.getClearedPercent(self.areaAtScan, area))
+    status:setRockPickerData(area, self.statusClusters, RockPickerLedger.getClearedPercent(self.areaAtScan, area),
+            self.largeOnly)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -495,7 +496,8 @@ function AIDriveStrategyRockPicker:measure()
     self.leadIn = G.getLeadInLength(rig.hitchToAxle, rig.loweringDistance)
     self:debug('Lowering time %.2f s, lowering distance %.1f m, lead-in %.1f m', self.loweringTime,
             rig.loweringDistance, self.leadIn)
-    local sampler = RockPickerScanner.createEngineSampler(self.picker, self.farmId)
+    self.largeOnly = self:isLargeRocksOnly()
+    local sampler = RockPickerScanner.createEngineSampler(self.picker, self.farmId, self.largeOnly)
     if not sampler then
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
         return
@@ -2424,6 +2426,12 @@ local function getJobParameterValue(jobParameters, name, default)
     return type(v) == 'number' and v or default
 end
 
+--- The job's "Rocks to pick": large only leaves the small stones, those a roller presses into the ground
+--- (RockPickerConstants.ROCK_SIZE_LARGE).
+function AIDriveStrategyRockPicker:isLargeRocksOnly()
+    return getJobParameterValue(self.jobParameters, 'rockSize', C.ROCK_SIZE_ALL) == C.ROCK_SIZE_LARGE
+end
+
 --- km/h on the passes, the lead-ins and the short manoeuvres between stones: the job's picking speed, never above
 --- the picker's speed limit.
 function AIDriveStrategyRockPicker:getPickingSpeed()
@@ -3378,7 +3386,8 @@ function AIDriveStrategyRockPicker:reportAreas()
     end
     self.reported = true
     local total, byReason = self.ledger:getAreas()
-    local text = string.format(g_i18n:getText('CP_rockPicker_finishReport'), total,
+    local text = string.format(g_i18n:getText(self.largeOnly and 'CP_rockPicker_finishReportLarge' or
+            'CP_rockPicker_finishReport'), total,
             self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
             byReason[RockPickerLedger.UNDER_PILE] or 0, self.areas.sparse or 0)
     self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,

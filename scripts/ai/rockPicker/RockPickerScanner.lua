@@ -242,8 +242,12 @@ end
 --- stoneSystem.stoneModifier is never touched (spec B5).
 ---@param picker table the stone picker implement (for getIsAccessibleAtWorldPosition)
 ---@param farmId number the job's farm (vehicle:getActiveFarm(), never the local player's farm, E1)
+---@param largeOnly boolean|nil only cells with stones above minValue are targets (the job's "large rocks only"):
+--- the small stones (value minValue) are what a roller presses into the ground (RockPickerConstants.ROCK_SIZE_LARGE).
+--- The areas are of the large stones; the litres stay those of all stones of the cell, as the engine picks every
+--- value under the work area (FSDensityMapUtil.updateStonePickerArea, the filter is minValue to maxValue).
 ---@return function|nil sampler, nil if the map has no stones
-function RockPickerScanner.createEngineSampler(picker, farmId)
+function RockPickerScanner.createEngineSampler(picker, farmId, largeOnly)
     local stoneSystem = g_currentMission.stoneSystem
     if stoneSystem == nil or not stoneSystem:getMapHasStones() then
         return nil
@@ -257,23 +261,33 @@ function RockPickerScanner.createEngineSampler(picker, farmId)
     local modifier = DensityMapModifier.new(mapId, firstChannel, numChannels, g_terrainNode)
     local stoneFilter = DensityMapFilter.new(mapId, firstChannel, numChannels)
     stoneFilter:setValueCompareParams(DensityValueCompareType.BETWEEN, minValue, maxValue)
+    local targetFilter = stoneFilter
+    if largeOnly then
+        targetFilter = DensityMapFilter.new(mapId, firstChannel, numChannels)
+        targetFilter:setValueCompareParams(DensityValueCompareType.BETWEEN, minValue + 1, maxValue)
+    end
     local sowableFilter = DensityMapFilter.new(groundMapId, groundFirstChannel, groundNumChannels)
     sowableFilter:setValueCompareParams(DensityValueCompareType.BETWEEN, firstSowable, lastSowable)
     return function(x0, y0, size)
         -- pure frame y is -world z
         local sx, sz = x0, -y0
         modifier:setParallelogramWorldCoords(sx, sz, sx + size, sz, sx, sz - size, DensityCoordType.POINT_POINT_POINT)
-        local _, area, totalArea = modifier:executeGet(stoneFilter)
+        local _, area, totalArea = modifier:executeGet(targetFilter)
         if area == nil or area <= 0 or totalArea == nil or totalArea <= 0 then
             return nil
         end
         local cellArea = size * size
         local density, pickablePixels = modifier:executeGet(stoneFilter, sowableFilter)
+        local targetPixels = pickablePixels
+        if targetFilter ~= stoneFilter then
+            local _, n = modifier:executeGet(targetFilter, sowableFilter)
+            targetPixels = n
+        end
         local cx, cz = sx + size / 2, sz - size / 2
         local accessible = picker:getIsAccessibleAtWorldPosition(farmId, cx, cz, WorkAreaType.STONEPICKER)
         return {
             stoneArea = cellArea * area / totalArea,
-            pickableArea = cellArea * (pickablePixels or 0) / totalArea,
+            pickableArea = cellArea * (targetPixels or 0) / totalArea,
             -- the litres the engine adds for this cell (density - area * (min - 1), FSDensityMapUtil.lua:587),
             -- scaled to the cell area: the read counts the border pixels of the cell too (getCellLitres)
             litres = RockPickerScanner.getCellLitres(density, pickablePixels, totalArea, cellArea, minValue, litersPerSqm),
