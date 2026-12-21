@@ -1542,7 +1542,10 @@ end
 function TestScatter:testScatterPassKeepsItsGapsWhenFiltered()
     local cells = {}
     for _, i in ipairs({ 20, 22, 24, 26 }) do
-        table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
+        local c = P.createCell(i, 25, 2, 0.25, 2)
+        -- the stones in the lower sub-squares of their cells: one sweep holds them with SWEEP_STEER_MARGIN
+        c.fp = { minX = i * 2, maxX = i * 2 + 1, minY = 50, maxY = 51 }
+        table.insert(cells, c)
     end
     local lanes = planScatter(rectangle(0, 0, 200, 100), cells)
     lu.assertEquals(#lanes, 1)
@@ -1587,7 +1590,9 @@ function TestScatter:testNaturalScatterIsPickedClusterByCluster()
     end
     assertAllCellsAccountedFor(cells, lanes, unreachable)
     lu.assertEquals(#unreachable, 0)
-    lu.assertTrue(#lanes < 0.7 * #cells, string.format('%d lanes for %d cells', #lanes, #cells))
+    -- 0.7 before SWEEP_STEER_MARGIN (the stones of a sweep 0.3 m from each side of the work width): 251 lanes for
+    -- 357 cells with it
+    lu.assertTrue(#lanes < 0.8 * #cells, string.format('%d lanes for %d cells', #lanes, #cells))
     for _, l in ipairs(lanes) do
         lu.assertTrue(l.isCluster, 'every target a cluster')
         lu.assertTrue(l.length <= 2 * RockPickerConstants.CLUSTER_RADIUS + 2 + 1e-6, 'sweep of ' .. l.length .. ' m')
@@ -1611,8 +1616,9 @@ function TestScatter:testClusterOnADiagonalIsOneSweep()
     local cells = {}
     for k = 0, 2 do
         local c = P.createCell(20 + k, 25 + k, 2, 0.25, 2)
-        -- the stone in the middle of the cell, 1 m across
-        c.fp = { minX = c.x - 0.5, maxX = c.x + 0.5, minY = c.y - 0.5, maxY = c.y + 0.5 }
+        -- the stone in the middle of the cell, 0.8 m across: 1.13 m across the diagonal, within the work width less
+        -- SWEEP_STEER_MARGIN to each side
+        c.fp = { minX = c.x - 0.4, maxX = c.x + 0.4, minY = c.y - 0.4, maxY = c.y + 0.4 }
         table.insert(cells, c)
     end
     local lanes, unreachable = planScatter(rectangle(0, 0, 200, 100), cells)
@@ -1659,7 +1665,10 @@ function TestScatter:testAlignedStonesOnATurnedFieldAreOnePass()
         -- a cluster: 4 m apart, 12 m in all
         local cells = {}
         for k = 0, 3 do
-            table.insert(cells, P.createCell(math.floor(centre.x / 2) - 3 + 2 * k, math.floor(centre.y / 2), 2, 0.25, 2))
+            local c = P.createCell(math.floor(centre.x / 2) - 3 + 2 * k, math.floor(centre.y / 2), 2, 0.25, 2)
+            -- each stone in the lower left sub-square of its cell
+            c.fp = { minX = c.i * 2, maxX = c.i * 2 + 1, minY = c.j * 2, maxY = c.j * 2 + 1 }
+            table.insert(cells, c)
         end
         local lanes, unreachable = planScatter(poly, cells)
         lu.assertEquals(#unreachable, 0, deg .. ' degrees')
@@ -1833,6 +1842,36 @@ function TestOutsideField:testOutlinesOnClearGroundNextToTheField()
     lu.assertTrue(RockPickerPlanner.isPassInsideField(lane, f))
     local outsideCells = { RockPickerPlanner.createCell(-2, 5, 2, 0, 0), RockPickerPlanner.createCell(1, 5, 2, 0, 0) }
     lu.assertFalse(RockPickerPlanner.isPassInsideField(RockPickerPlanner.createLane(outsideCells, v(1, 0), v(0, 11), 2), f))
+end
+
+--- Every cluster sweep keeps SWEEP_STEER_MARGIN free on each side of its stones (the audit of 2026-12-21: a sweep used
+--- the whole 1.97 m, no room for the steering error); a single cell whose stones need the whole width keeps it.
+function TestScatter:testClusterSweepsKeepASteeringMargin()
+    local f = field(rectangle(0, 0, 200, 100))
+    local rig = degelmanRig()
+    local leadIn = G.getLeadInLength(rig.hitchToAxle)
+    local function check(cells)
+        local sweeps = P.getClusterSweeps(cells, f, rig, leadIn, C.RIG_BOX_BUFFER, 2, rig.work.width)
+        for _, s in ipairs(sweeps) do
+            local n = G.left(s.h)
+            local line = G.dot(s.start, n)
+            for _, c in ipairs(cells) do
+                local o, e = P.getStoneExtent(c, n)
+                lu.assertTrue(math.abs(o - line) + e <= rig.work.width / 2 - C.SWEEP_STEER_MARGIN + 1e-6,
+                        string.format('heading %.0f: a stone %.2f m from the line', math.deg(G.toAngle(s.h)), math.abs(o - line) + e))
+            end
+        end
+        return #sweeps
+    end
+    -- two stones 1.8 m apart across the grid rows: one sweep held them with 0.08 m to spare
+    local a, b = P.createCell(30, 20, 2, 0.25, 2), P.createCell(30, 21, 2, 0.25, 2)
+    a.fp = { minX = 60, maxX = 61, minY = 40.6, maxY = 41.1 }
+    b.fp = { minX = 60, maxX = 61, minY = 41.9, maxY = 42.4 }
+    check({ a, b })
+    lu.assertTrue(check({ a }) > 0)
+    -- a single cell full of stones: the whole width, no sweep left out
+    local full = P.createCell(50, 20, 2, 1, 4)
+    lu.assertTrue(#P.getClusterSweeps({ full }, f, rig, leadIn, C.RIG_BOX_BUFFER, 2, rig.work.width) > 0)
 end
 
 os.exit(lu.LuaUnit.run())

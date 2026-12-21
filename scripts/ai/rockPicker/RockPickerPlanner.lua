@@ -544,20 +544,30 @@ function RockPickerPlanner.getClusterSweeps(cells, field, rig, leadIn, buffer, s
             table.insert(headings, { x = math.cos(a), y = math.sin(a) })
         end
     end
-    for _, u in ipairs(headings) do
-        local lane = RockPickerPlanner.makeClusterSweep(cells, u, size, workWidth, attributes)
-        if lane then
-            checks = checks + 1
-            if RockPickerPlanner.hasApproachRoom(lane, field, rig, leadIn, buffer) then
-                local fits, turnLeft = RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
-                if fits then
-                    lane.exitTurnLeft = turnLeft
-                    table.insert(sweeps, lane)
-                elseif rig.canReverseOut and RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer) then
-                    lane.reverseOut = true
-                    table.insert(sweeps, lane)
+    -- the stones with SWEEP_STEER_MARGIN to each side; a single cell that has no such sweep, with the whole width
+    local widths = { workWidth - 2 * RockPickerConstants.SWEEP_STEER_MARGIN }
+    if #cells == 1 then
+        table.insert(widths, workWidth)
+    end
+    for _, width in ipairs(widths) do
+        for _, u in ipairs(headings) do
+            local lane = RockPickerPlanner.makeClusterSweep(cells, u, size, width, attributes)
+            if lane then
+                checks = checks + 1
+                if RockPickerPlanner.hasApproachRoom(lane, field, rig, leadIn, buffer) then
+                    local fits, turnLeft = RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
+                    if fits then
+                        lane.exitTurnLeft = turnLeft
+                        table.insert(sweeps, lane)
+                    elseif rig.canReverseOut and RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer) then
+                        lane.reverseOut = true
+                        table.insert(sweeps, lane)
+                    end
                 end
             end
+        end
+        if #sweeps > 0 then
+            break
         end
     end
     for _, s in ipairs(sweeps) do

@@ -241,6 +241,11 @@ RockPickerConstants = {
     LEAD_IN_SHARES = { 1, 0.5, 0.25 },
     --- m; a cell is 2 m wide and the work area 1.97 m (Rig: log line), so 0.3 m leaves most of the cell covered.
     PICKER_ALIGN_LATERAL = 0.3,
+    --- m kept free on each side of the stones of a cluster sweep for the steering error (the audit of 2026-12-21:
+    --- a sweep used the whole 1.97 m): the same as PICKER_ALIGN_LATERAL, the lateral error the short lead-in
+    --- accepts at the first cell. A cluster that fits only without it is split; a single cell whose stones need
+    --- the whole width keeps it.
+    SWEEP_STEER_MARGIN = 0.3,
     --- degrees
     PICKER_ALIGN_DEG = 4,
     --- Fallback search that may reverse, in transit only (picker raised, tip closed), when the forward search
