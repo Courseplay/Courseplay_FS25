@@ -466,9 +466,35 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Collision sweep (C11 with E3, F15 c)
 ------------------------------------------------------------------------------------------------------------------------
---- No STONE heap in any outline (E2: STONE heaps are obstacles), from the height map itself
---- (DensityMapHeightUtil.getFillLevelAtArea, a parallelogram given by three corners).
-function AIDriveStrategyRockPicker:isFreeOfStoneHeaps(outlines)
+--- The fill types whose heaps are obstacles of the sweep: every height type but the windrows (the windrow fill
+--- type of each fruit type, FruitTypeDesc.lua:436-441, and the tedded DRYGRASS_WINDROW). STONE is one of them
+--- (E2); manure, lime or beet heaps on the field too. Straw and grass windrows are driven over.
+function AIDriveStrategyRockPicker:getHeapFillTypes()
+    if not self.heapFillTypes then
+        local windrows = {}
+        if FillType.DRYGRASS_WINDROW then
+            windrows[FillType.DRYGRASS_WINDROW] = true
+        end
+        for _, fruitType in ipairs(g_fruitTypeManager and g_fruitTypeManager:getFruitTypes() or {}) do
+            if fruitType.windrowFillType then
+                windrows[fruitType.windrowFillType.index] = true
+            end
+        end
+        self.heapFillTypes = { FillType.STONE }
+        for _, heightType in ipairs(g_densityMapHeightManager:getDensityMapHeightTypes() or {}) do
+            local ft = heightType.fillTypeIndex
+            if ft ~= FillType.STONE and not windrows[ft] then
+                table.insert(self.heapFillTypes, ft)
+            end
+        end
+    end
+    return self.heapFillTypes
+end
+
+--- No heap in any outline (E2: STONE heaps are obstacles; see getHeapFillTypes), from the height map itself
+--- (DensityMapHeightUtil, a parallelogram given by three corners). Any heap material counts, as in the in-game
+--- check of E2 (the rig box never overlaps a STONE heap).
+function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         -- makeBox order: back right, front right, front left, back left
@@ -482,10 +508,15 @@ function AIDriveStrategyRockPicker:isFreeOfStoneHeaps(outlines)
             local x0, z0 = toWorld(a)
             local x1, z1 = toWorld(b)
             local x2, z2 = toWorld(c)
-            local fillLevel = DensityMapHeightUtil.getFillLevelAtArea(FillType.STONE, x0, z0, x1, z1, x2, z2)
-            if fillLevel and fillLevel > 0 then
-                self:debug('Sweep blocked by a STONE heap (%.0f l) at %.1f/%.1f', fillLevel, x0, z0)
-                return false
+            -- one query for "anything on the ground here", the fill types only then
+            if DensityMapHeightUtil.getFillTypeAtArea(x0, z0, x1, z1, x2, z2) ~= FillType.UNKNOWN then
+                for _, ft in ipairs(self:getHeapFillTypes()) do
+                    local fillLevel = DensityMapHeightUtil.getFillLevelAtArea(ft, x0, z0, x1, z1, x2, z2)
+                    if fillLevel and fillLevel > 0 then
+                        self:debug('Sweep blocked by a heap (fill type %d, %.0f l) at %.1f/%.1f', ft, fillLevel, x0, z0)
+                        return false
+                    end
+                end
             end
         end
     end
@@ -493,9 +524,9 @@ function AIDriveStrategyRockPicker:isFreeOfStoneHeaps(outlines)
 end
 
 --- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and heaps?
----@param stoneOutlines table|nil outlines checked for STONE heaps, default the same outlines
-function AIDriveStrategyRockPicker:isSweepClear(outlines, stoneOutlines)
-    if not self:isFreeOfStoneHeaps(stoneOutlines or outlines) then
+---@param heapOutlines table|nil outlines checked for heaps, default the same outlines
+function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
+    if not self:isFreeOfHeaps(heapOutlines or outlines) then
         return false
     end
     if not self.sweepNode then
@@ -503,7 +534,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, stoneOutlines)
     end
     -- Objects, trees and vehicles. The default flags have no TERRAIN_DELTA bit ("Tip anything",
     -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
-    -- (PathfinderCollisionDetector.lua:86-88). STONE heaps are checked above instead (E2).
+    -- (PathfinderCollisionDetector.lua:86-88). Heaps are checked above instead (E2).
     local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false, CpUtil.getDefaultCollisionFlags())
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
@@ -1263,7 +1294,12 @@ end
 
 function AIDriveStrategyRockPicker:tryToGoToDumpSite()
     local candidate = self.dumpCandidate
-    if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(candidate)) then
+    local key = self:getDumpSiteKey(candidate)
+    if self.lockTable:getDumpSiteOwner(key) ~= self then
+        -- a line held from a wait, but another one was chosen: leave it
+        self.lockTable:releaseDumpSite(self)
+    end
+    if self.lockTable:tryOccupyDumpSite(self, key) then
         -- (d)
         self:debug('Driving to dump point %s', candidate.key)
         self:startPathfinding(candidate.approachStart, candidate.h, { kind = 'dump', candidate = candidate })
@@ -1276,8 +1312,8 @@ end
 function AIDriveStrategyRockPicker:waitForDumpSite(dt)
     self.waitMs = self.waitMs + dt
     if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
-        -- the other picker may have dumped on the point chosen before the wait: choose again from the session
-        self.lockTable:releaseDumpSite(self)
+        -- the other picker may have dumped on the point chosen before the wait: choose again from the session.
+        -- The line stays held meanwhile, so the other picker can not take it back (tryToGoToDumpSite).
         self.nextDumpCandidate = nil
         self.triedSharedState = false
         self.state = self.states.SELECTING_DUMP

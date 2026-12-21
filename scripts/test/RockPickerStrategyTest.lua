@@ -27,7 +27,7 @@ local sim
 
 g_updateLoopIndex = 0
 g_time = 0
-FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20 }
+FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20, MANURE = 30, DRYGRASS_WINDROW = 21 }
 WorkAreaType = { STONEPICKER = 11 }
 FSBaseMission = { INGAME_NOTIFICATION_INFO = 3 }
 CpDebug = { DBG_FIELDWORK = 1, isChannelActive = function() return false end }
@@ -147,6 +147,22 @@ DensityMapHeightUtil = {
     getFillLevelAtArea = function(fillType, x0, z0, x1, z1, x2, z2)
         return heapsInArea(sim.heaps, fillType, x0, z0, x1, z1, x2, z2) +
                 heapsInArea(sim.groundFill or {}, fillType, x0, z0, x1, z1, x2, z2)
+    end,
+    -- some fill type on the ground in the area, else UNKNOWN (DensityMapHeightUtil.lua:49-84)
+    getFillTypeAtArea = function(x0, z0, x1, z1, x2, z2)
+        for _, ft in ipairs({ FillType.STONE, FillType.STRAW, FillType.MANURE }) do
+            if heapsInArea(sim.heaps, ft, x0, z0, x1, z1, x2, z2) + heapsInArea(sim.groundFill or {}, ft, x0, z0, x1, z1, x2, z2) > 0 then
+                return ft
+            end
+        end
+        return FillType.UNKNOWN
+    end,
+}
+
+-- the wheat windrow is straw (FruitTypeDesc.windrowFillType)
+g_fruitTypeManager = {
+    getFruitTypes = function()
+        return { { name = 'WHEAT', windrowFillType = { index = FillType.STRAW } }, { name = 'POTATO' } }
     end
 }
 
@@ -154,7 +170,11 @@ g_densityMapHeightManager = {
     getDensityMapHeightTypeByFillTypeIndex = function()
         -- test input, not a measured game value
         return { maxSurfaceAngle = math.rad(26) }
-    end
+    end,
+    getDensityMapHeightTypes = function()
+        return { { index = 1, fillTypeIndex = FillType.STRAW }, { index = 2, fillTypeIndex = FillType.STONE },
+                 { index = 3, fillTypeIndex = FillType.MANURE }, { index = 4, fillTypeIndex = FillType.DRYGRASS_WINDROW } }
+    end,
 }
 
 CpUtil = {
@@ -920,6 +940,38 @@ function TestRockPickerStrategy:testAfterTheWaitTheDumpPointIsChosenAgain()
     lu.assertNotEquals(dumps[1], waitedFor, 'dumped on the point the other picker used')
 end
 
+--- Once the wait ends, the line is this picker's: the other picker can not take it back before it chose its point.
+function TestRockPickerStrategy:testTheLineIsKeptAfterTheWait()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, released, grabbed, prevState = false, false, nil, nil
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            s.lockTable:releaseDumpSite(other)
+            released = true
+        elseif released and grabbed == nil and prevState == s.states.WAITING_FOR_DUMP_SITE and
+                s.state ~= s.states.WAITING_FOR_DUMP_SITE then
+            -- the other picker tries to take the line back right away
+            grabbed = s.lockTable:tryOccupyDumpSite(other, s:getDumpSiteKey(s.dumpCandidate))
+            if grabbed then
+                s.lockTable:releaseDumpSite(other)
+            end
+        end
+        prevState = s.state
+        return false
+    end)
+    lu.assertTrue(released)
+    lu.assertFalse(grabbed, 'the other picker took the line back')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
 --- Straw windrows every 4 m across the field: only STONE heaps are obstacles of the sweep (E2), so the lanes
 --- and the dumps still find their way.
 function TestRockPickerStrategy:testWindrowsAreNoObstacle()
@@ -1042,6 +1094,26 @@ function TestRockPickerStrategy:testOldHeapInThePatchIsNotDrivenOver()
     end)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(overruns, 0, 'drove over the old heap')
+end
+
+--- A manure heap in the patch is an obstacle like a STONE heap (only windrows are driven over).
+function TestRockPickerStrategy:testManureHeapInThePatchIsNotDrivenOver()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 60, 36)
+    sim.groundFill = { { x = 45, z = -33, litres = 5000, fillType = FillType.MANURE } }
+    local overruns = 0
+    run(40000, function(sim)
+        local p = tractorPose()
+        local w = workCentre()
+        for _, q in ipairs({ p, w }) do
+            if math.sqrt((q.x - 45) ^ 2 + (q.y - 33) ^ 2) < 1.5 then
+                overruns = overruns + 1
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(overruns, 0, 'drove over the manure heap')
 end
 
 --- Right after a dump the pathfinder finds an obstacle at the start (the picker next to its heap): the forward
