@@ -242,17 +242,69 @@ end
 PathfinderUtil = {
     dubinsSolver = {
         solve = function(_, start, goal, r)
+            sim.numDubins = (sim.numDubins or 0) + 1
             local d = math.sqrt((goal.x - start.x) ^ 2 + (goal.y - start.y) ^ 2)
             return { getLength = function() return d end }
         end
     },
+    --- the analytic (direct) path: a straight line, 1 m steps; none where the sim blocks direct courses
+    --- (sim.directBlocked) or the approach (options.noPathTo)
+    findAnalyticPathFromStartToGoal = function(solver, start, goal, r)
+        sim.numAnalytic = (sim.numAnalytic or 0) + 1
+        if sim.directBlocked or (sim.noPathTo and sim.noPathTo(goal)) then
+            return nil, math.huge
+        end
+        local dx, dy = goal.x - start.x, goal.y - start.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        local t = d > 1e-6 and math.atan2(dy, dx) or goal.t
+        local path, n = {}, math.max(1, math.ceil(d))
+        for i = 0, n do
+            table.insert(path, { x = start.x + dx * i / n, y = start.y + dy * i / n, t = i == n and goal.t or t })
+        end
+        return path, d
+    end,
+    --- a search from any start pose (the prepared approach), done after two resumes; the same goal and
+    --- approach rules as findPathToGoal
+    startPathfinding = function(vehicle, start, goal, constraints, allowReverse, mustBeAccurate, maxIterations)
+        sim.numBackgroundSearches = (sim.numBackgroundSearches or 0) + 1
+        sim.lastMaxIterations = maxIterations
+        local validator = constraints.context._nodeValidator
+        local resumes = 0
+        local pathfinder = {}
+        function pathfinder:resume()
+            resumes = resumes + 1
+            sim.numResumes = (sim.numResumes or 0) + 1
+            if resumes < 2 then
+                return { done = false }
+            end
+            if (validator and not validator({ x = goal.x, y = goal.y, t = goal.t, tTrailer = goal.t, d = 0 }, true)) or
+                    (sim.noPathTo and sim.noPathTo(goal)) then
+                return { done = true }
+            end
+            local path = {}
+            for i = 0, 4 do
+                table.insert(path, { x = start.x + (goal.x - start.x) * i / 4, y = start.y + (goal.y - start.y) * i / 4 })
+            end
+            return { done = true, path = path }
+        end
+        return pathfinder, { done = false }
+    end,
     getVehiclePositionAsState3D = function(vehicle)
         local p, u = tractorPose()
         return State3D(p.x, p.y, G.toAngle(u))
     end,
 }
 
+PathfinderConstraints = CpObject()
+function PathfinderConstraints:init(context)
+    self.context = context
+end
+
 PathfinderContext = CpObject()
+function PathfinderContext:maxIterations(v)
+    self._maxIterations = v
+    return self
+end
 function PathfinderContext:init(vehicle)
     self.vehicle = vehicle
 end
@@ -316,8 +368,9 @@ end
 
 --- A straight course through world points, every step m.
 Course = CpObject()
-function Course:init(points)
-    self.points = points
+function Course:init(vehicleOrPoints, waypoints)
+    -- Course(points) here, Course(vehicle, waypoints, temporary) in the strategy
+    self.points = waypoints or vehicleOrPoints
 end
 function Course.createFromTwoWorldPositions(vehicle, sx, sz, ex, ez, xOffset, zStartOffset, zEndOffset, step)
     local d = math.sqrt((ex - sx) ^ 2 + (ez - sz) ^ 2)
@@ -684,7 +737,7 @@ local function newSim(w, h, options)
         mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
         accessible = options.accessible ~= false,
         accessLand = options.accessLand or function() return true end,
-        notifications = {}, contexts = {},
+        notifications = {}, contexts = {}, noPathTo = options.noPathTo,
     }
     sim.boundary = { { x = 0, y = 0, z = 0 }, { x = w, y = 0, z = 0 }, { x = w, y = 0, z = -h }, { x = 0, y = 0, z = -h } }
     g_currentMission = {
@@ -711,6 +764,19 @@ local function newSim(w, h, options)
                 -- PathfinderController: obstacle at start, not only the trailer (maxDistance, trailerCollisionsOnly)
                 sim.numObstaclesAtStart = (sim.numObstaclesAtStart or 0) + 1
                 ctrl.obstacleAtStart(ctrl.object, ctrl, context, 0, false)
+                return
+            end
+            -- HybridAStar:initRun checks the goal first, the trailer ignored: an invalid goal fails at once
+            local validator = context._nodeValidator
+            if validator and not validator({ x = goal.x, y = goal.y, t = goal.t, tTrailer = goal.tTrailer or goal.t, d = 0 }, true) then
+                sim.numGoalInvalid = (sim.numGoalInvalid or 0) + 1
+                ctrl.success(ctrl.object, ctrl, false, nil, true)
+                return
+            end
+            -- options.noPathTo(goal): the search finds no path there (a blocked approach), goal valid
+            if sim.noPathTo and sim.noPathTo(goal) then
+                sim.numNoPath = (sim.numNoPath or 0) + 1
+                ctrl.success(ctrl.object, ctrl, false, nil, false)
                 return
             end
             -- synchronous like the FS25 pathfinder (no coroutines): the callback runs inside this call
@@ -861,7 +927,11 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
     end
     lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s), 'locks released')
     lu.assertEquals(sim.samplerFarmId, 3, 'scans for the job farm')
-    lu.assertEquals(sim.lastContext._allowReverse, false)
+    -- forward only: the searches forbid reversing, the direct courses are forward Dubins paths
+    if sim.lastContext then
+        lu.assertEquals(sim.lastContext._allowReverse, false)
+    end
+    lu.assertTrue(sim.s.stats.directDrives > 0, 'direct courses where the way is clear')
     lu.assertFalse(sim.detectorIgnoresHeaps, 'the sweep sees heaps')
     lu.assertFalse(sim.detectorSeesAllFillTypes, 'the sweep collision mask has no TERRAIN_DELTA (windrows)')
     lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
@@ -1231,6 +1301,8 @@ end
 --- success, as it does when no path to the finish position is found.
 function TestRockPickerStrategy:testObstacleAtStartOnTheWayToTheFinish()
     newSim(120, 80, { capacity = 4000 })
+    -- the pathfinder rows: no direct course (the obstacle at start comes from a search)
+    sim.directBlocked = true
     addStones(30, 30, 50, 36)
     sim.startPosition = { 20, -60, 0 }
     sim.obstacleAtStartFor = function(s)
@@ -1329,6 +1401,8 @@ end
 --- move is allowed, the heap under the back of the rig is not in its way.
 function TestRockPickerStrategy:testForwardMoveAfterADump()
     newSim(120, 80, { capacity = 200 })
+    -- the pathfinder rows: no direct course (the obstacle at start comes from a search)
+    sim.directBlocked = true
     addStones(30, 30, 50, 36)
     local fired = 0
     sim.obstacleAtStartFor = function(s)
@@ -1478,8 +1552,10 @@ function TestRockPickerStrategy:testNothingPickable()
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
 end
 
---- Only thin stones (no cell above the 20 % cover of E6): no stones to pick, not the sown ground or land message.
-function TestRockPickerStrategy:testOnlyThinStones()
+--- Thin stones (each 11 % of a cell, under the old 20 % cover of E6): they are targets now (F8) and picked. The
+--- five stones lie in one row within one work width, 3 m apart: one pass, not five. Before: no cell was a
+--- target and the job stopped with "no stones" (the C9 probe: 1.4 % stone cover, 0 lanes).
+function TestRockPickerStrategy:testThinScatteredStonesArePicked()
     newSim(60, 60)
     -- a 3 m work width gives 3 m cells: one 1 m2 stone square is 11 % of a cell
     sim.rig.work.width = 3
@@ -1487,9 +1563,10 @@ function TestRockPickerStrategy:testOnlyThinStones()
         sim.stones[stoneKey(ix, 20)] = { x = ix + 0.5, y = 20.5 }
         sim.numStones = sim.numStones + 1
     end
-    run(1000)
-    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoStones.name)
-    lu.assertEquals(#sim.notifications, 1, 'the finish report gives the thin area')
+    run(20000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.numPasses, 1, 'one pass for the row')
 end
 
 --- The scan predicts half the real litres: the hopper fills during a pass, the pass ends at 1 % free (D10) and
@@ -1577,6 +1654,8 @@ end
 --- now carries a node check that keeps the whole rig, picker 2.6 m to the right, in this field.
 function TestRockPickerStrategy:testEveryPathKeepsTheRigInTheField()
     newSim(120, 80, { capacity = 400 })
+    -- the pathfinder rows: no direct course (every path here is a search)
+    sim.directBlocked = true
     addStones(30, 30, 40, 36)
     addStones(85, 50, 95, 56)
     run(40000)
@@ -1601,6 +1680,8 @@ end
 --- of the picker at the start of the path, which the rig drives away from.
 function TestRockPickerStrategy:testPathsAfterADumpKeepOffTheHeaps()
     newSim(120, 80, { capacity = 200 })
+    -- the pathfinder rows: no direct course (every path here is a search)
+    sim.directBlocked = true
     addStones(30, 30, 50, 36)
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
@@ -1664,6 +1745,330 @@ function TestRockPickerStrategy:testSlowFieldBoundaryIsWaitedFor()
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Fix rows of the second in-game run (ab-1220-g, 2026-12-20): a field used again after dumps
+------------------------------------------------------------------------------------------------------------------------
+
+--- A heap an earlier job dumped on this field (known to the session, on the ground).
+local function addKnownHeap(x, y, litres)
+    local session = RockPickerSession.get(g_currentMission)
+    session.heaps = session.heaps or {}
+    session.heaps.field7 = session.heaps.field7 or {}
+    table.insert(session.heaps.field7, { x = x, y = y })
+    table.insert(sim.heaps, { x = x, z = -y, litres = litres or 1100 })
+end
+
+--- The scene of ab-1220-g: the first job dumped its first heap on the west dump line, 9 m before the stone patch
+--- and inside its rows. The second job planned every lane to start at the west end, next to the heap: the
+--- pathfinder goal was invalid (the rig at the lead-in start touches the heap disc) or there was no path, the
+--- retry budget ran out and the job stopped with "no path" (413 m2 left, 0 passes). Now the lanes are planned
+--- with the known heaps as islands: no lead-in, lane or exit zone on a heap, every goal valid, the job ends.
+function TestRockPickerStrategy:testSecondJobWithAHeapBeforeThePatch()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(17, 30, 57, 40)
+    addKnownHeap(8, 32.6)
+    local overruns = 0
+    run(60000, function()
+        local p, w = tractorPose(), workCentre()
+        for _, q in ipairs({ p, w }) do
+            if math.sqrt((q.x - 8) ^ 2 + (q.y - 32.6) ^ 2) < 2 then
+                overruns = overruns + 1
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(sim.numGoalInvalid or 0, 0, 'lane goals on the heap')
+    lu.assertEquals(overruns, 0, 'drove over the heap')
+    -- the patch is picked except next to the heap (cells within the heap disc or its lead-in shadow)
+    lu.assertTrue(countStones() <= 0.15 * sim.numStones, string.format('%d of %d stones left', countStones(), sim.numStones))
+end
+
+--- A lane whose approach is blocked from one end (the pathfinder finds no path, goal valid) is driven from the
+--- other end, and that first failure does not use up the retry budget. Before, every such lane counted, the job
+--- stopped with "no path" after 3 + rescan + 3 failures.
+function TestRockPickerStrategy:testLaneWithNoPathIsDrivenFromTheOtherEnd()
+    -- every goal heading east (picker lanes driven west to east) has no path
+    newSim(120, 80, { capacity = 4000, noPathTo = function(goal) return math.cos(goal.t) > 0.9 end })
+    addStones(40, 30, 70, 42)
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numNoPath or 0) > 0, 'some lanes were planned west to east')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- Both ends blocked: the lane is left over after two searches, the job goes on and ends (no endless retries).
+function TestRockPickerStrategy:testLaneWithNoPathFromEitherEndIsLeftOver()
+    newSim(120, 80, { capacity = 4000, noPathTo = function(goal) return math.abs(math.sin(goal.t)) < 0.5 end })
+    addStones(40, 30, 70, 32)
+    run(60000)
+    lu.assertTrue(sim.stopped)
+    lu.assertTrue((sim.numNoPath or 0) <= 12, string.format('%d searches', sim.numNoPath or 0))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Scattered stones, next lane, direct courses and prepared approaches (F8, F9, F10)
+------------------------------------------------------------------------------------------------------------------------
+local function lcg(seed)
+    local state = seed
+    return function(n)
+        state = (state * 1103515245 + 12345) % 2147483648
+        return state % n
+    end
+end
+
+--- Single 1 m stones and short rows of 2 or 3, about share of the box area, at least margin inside it.
+local function scatterStones(x0, y0, x1, y1, share, seed, isInside)
+    local rnd = lcg(seed)
+    local n = math.floor((x1 - x0) * (y1 - y0) * share)
+    local guard = 0
+    while sim.numStones < n and guard < 100000 do
+        guard = guard + 1
+        local x, y = x0 + rnd(x1 - x0), y0 + rnd(y1 - y0)
+        local size = 1 + (rnd(4) == 0 and rnd(3) or 0)
+        for k = 0, size - 1 do
+            if not isInside or isInside(x + k, y) then
+                addStones(x + k, y, x + k + 1, y + 1)
+            end
+        end
+    end
+end
+
+--- C9 probe numbers: 1.4 percent stone cover in single stones and small clusters (138 m2 on 9960 m2), 3 m cells
+--- (a 1 m2 stone is 11 percent of one, below the old 20 percent of E6, which left 0 lanes). Rectangle and L shaped
+--- field: every stone is picked, with fewer passes than stone cells.
+function TestRockPickerStrategy:testScatteredStonesAllPicked()
+    for k = 1, 2 do
+        newSim(160, 100, { capacity = 4000 })
+        sim.rig.work.width = 3
+        local isInside
+        if k == 2 then
+            -- L shape: the north east quarter is not field
+            sim.boundary = { { x = 0, y = 0, z = 0 }, { x = 160, y = 0, z = 0 }, { x = 160, y = 0, z = -50 },
+                             { x = 80, y = 0, z = -50 }, { x = 80, y = 0, z = -100 }, { x = 0, y = 0, z = -100 } }
+            isInside = function(x, y)
+                return x < 65 or y < 35
+            end
+        end
+        scatterStones(15, 15, 145, 85, 0.014, 11 + k, isInside)
+        local numStones = sim.numStones
+        lu.assertTrue(numStones > 60, numStones .. ' stones')
+        run(400000)
+        lu.assertEquals(sim.message.name, 'SUCCESS', 'shape ' .. k)
+        lu.assertEquals(countStones(), 0, 'shape ' .. k .. ': stones left')
+        lu.assertEquals(sim.s.areas.sparse, 0, 'nothing is too thin for a pass')
+        lu.assertTrue(sim.s.numPasses < numStones, string.format('%d passes for %d stones', sim.s.numPasses, numStones))
+    end
+end
+
+--- Hundreds of lanes: one choice of the next lane computes at most LANE_CANDIDATES Dubins lengths (before: one
+--- for every lane, on every choice), so an update does a bounded amount of work however many stones there are.
+function TestRockPickerStrategy:testNextLaneChoiceIsBounded()
+    newSim(240, 160, { capacity = 4000 })
+    scatterStones(15, 15, 225, 145, 0.004, 5)
+    local maxPerUpdate, last, maxExact = 0, 0, 0
+    run(400000, function(sim)
+        local n = sim.numDubins or 0
+        maxPerUpdate = math.max(maxPerUpdate, n - last)
+        last = n
+        maxExact = math.max(maxExact, sim.s.lastNumExactCosts or 0)
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(sim.s.stats.lanesPlanned > 4 * C.LANE_CANDIDATES, sim.s.stats.lanesPlanned .. ' lanes')
+    if os.getenv('RP_DEBUG') then
+        print('max Dubins per update', maxPerUpdate, 'lanes', sim.s.stats.lanesPlanned)
+    end
+    lu.assertTrue(maxExact <= C.LANE_CANDIDATES, maxExact .. ' exact costs in one choice')
+    -- one choice per update as a rule; a lane dropped in selectLane (its cells picked meanwhile) means another
+    -- choice in the same update. Before: a Dubins solution for every lane, 54 here, on every choice.
+    lu.assertTrue(maxPerUpdate <= 2 * C.LANE_CANDIDATES, maxPerUpdate .. ' Dubins solutions in one update')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- The way to the first lane is clear: a direct course, no pathfinder search.
+function TestRockPickerStrategy:testDirectCourseWhenTheWayIsClear()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 40, 31)
+    run(20000, function(sim)
+        return sim.s.state == sim.s.states.PICKING
+    end)
+    lu.assertEquals(sim.s.stats.directDrives, 1)
+    lu.assertEquals(sim.s.stats.pathfinderCalls, 0)
+    lu.assertEquals(sim.numPaths or 0, 0)
+end
+
+--- A tree between the rig and the first lane: the direct course is not taken, the pathfinder finds the way.
+function TestRockPickerStrategy:testPathfinderWhenTheDirectCourseIsBlocked()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 40, 31)
+    table.insert(sim.obstacles, { x = 18, y = 19, r = 1.5 })
+    run(20000, function(sim)
+        return sim.s.state == sim.s.states.PICKING
+    end)
+    lu.assertEquals(sim.s.stats.directDrives, 0)
+    lu.assertEquals(sim.s.stats.pathfinderCalls, 1)
+    lu.assertEquals(sim.numPaths, 1)
+    lu.assertEquals(sim.lastContext._maxIterations, C.PATH_MAX_ITERATIONS, 'the search budget of the job')
+end
+
+--- An L shaped field, the rig in one arm, the stones in the other: the straight way crosses the missing corner,
+--- the node check rejects the direct course (the rig would leave the field) and the pathfinder is used.
+function TestRockPickerStrategy:testNoDirectCourseOutOfTheField()
+    newSim(160, 100, { capacity = 4000 })
+    sim.boundary = { { x = 0, y = 0, z = 0 }, { x = 160, y = 0, z = 0 }, { x = 160, y = 0, z = -50 },
+                     { x = 80, y = 0, z = -50 }, { x = 80, y = 0, z = -100 }, { x = 0, y = 0, z = -100 } }
+    sim.x, sim.z = 60, -88
+    addStones(140, 25, 150, 26)
+    run(40000, function(sim)
+        return sim.s.state == sim.s.states.PICKING
+    end)
+    lu.assertEquals(sim.s.state, sim.s.states.PICKING)
+    lu.assertEquals(sim.s.stats.directDrives, 0)
+    lu.assertEquals(sim.s.stats.pathfinderCalls, 1)
+end
+
+--- Two rows of stones, the second straight ahead of the first: the approach to the second is prepared while the
+--- first is picked and used at its end, with no search at the lane end.
+function TestRockPickerStrategy:testPreparedApproachIsUsed()
+    newSim(160, 80, { capacity = 4000 })
+    addStones(30, 30, 45, 31)
+    addStones(75, 30, 90, 31)
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(sim.s.stats.preparedHits >= 1, 'prepared approaches used')
+    lu.assertEquals(sim.s.stats.preparedDiscards, 0)
+    lu.assertEquals(sim.numPaths or 0, 0)
+end
+
+--- ab-1220-g: the plan predicted 5075 l for a square that held 4658 l in one read: neighbouring lanes overlap
+--- (spacing = work width - 0.2 m) and the overlap was counted in both. The plan counts each cell once now.
+function TestRockPickerStrategy:testPlanPredictsEachCellOnce()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 40)
+    run(20000, function(sim)
+        return sim.s.state == sim.s.states.PICKING
+    end)
+    local predicted
+    for _, l in ipairs(sim.log) do
+        predicted = predicted or tonumber(l:match('^Plan: %d+ lanes, (%d+) l predicted'))
+    end
+    local real = sim.numStones * LITRES_PER_SQM
+    lu.assertTrue(predicted <= real * 1.01, string.format('%d l predicted for %d l', predicted, real))
+    lu.assertTrue(predicted >= real * 0.9, string.format('%d l predicted for %d l', predicted, real))
+end
+
+--- A pass collects the stones of other cells its work width passes over: after the pass those cells are scanned
+--- again and dropped when empty, not driven again by their own lane (F9).
+function TestRockPickerStrategy:testPassRescansTheCellsItsWorkWidthCovered()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 45, 31)
+    local key, checked = nil, false
+    run(20000, function(sim)
+        local lane = sim.s.currentLane
+        if lane and not key and sim.s.state == sim.s.states.PICKING then
+            -- a cell of another lane, half in this lane's work width: its stones are picked by this pass
+            local c = lane.cells[3]
+            local n = G.left(lane.h)
+            local other = RockPickerPlanner.createCell(9999, 9999, c.size, 1, 10)
+            local p = G.add(c, G.scale(n, sim.rig.work.width / 2 + c.size / 2 - 0.3))
+            other.x, other.y, other.i, other.j = p.x, p.y, math.floor(p.x / c.size), math.floor(p.y / c.size)
+            other.key = RockPickerPlanner.getCellKey(other.i, other.j)
+            key = other.key
+            sim.s.ledger.occupied[key] = other
+        elseif key and not lane and not checked then
+            checked = true
+            lu.assertNil(sim.s.ledger.occupied[key], 'the covered cell is still planned')
+        end
+        return checked
+    end)
+    lu.assertTrue(checked)
+end
+
+--- The approach is prepared, then a cell of the next lane turns out empty (the rescan after the pass): the
+--- prepared course is discarded and the lane planned again at the lane end.
+function TestRockPickerStrategy:testPreparedApproachDiscardedWhenCellsArePicked()
+    newSim(160, 80, { capacity = 4000 })
+    addStones(30, 30, 45, 31)
+    addStones(75, 30, 90, 31)
+    local done = false
+    run(40000, function(sim)
+        local prepared = sim.s.prepared
+        if prepared and not done then
+            done = true
+            -- the first cell of the prepared lane is empty now (another picker, or the swath of this pass)
+            local c = prepared.lane.cells[1]
+            for key, st in pairs(sim.stones) do
+                if math.abs(st.x - c.x) < c.size / 2 and math.abs(st.y - c.y) < c.size / 2 then
+                    sim.stones[key] = nil
+                end
+            end
+            local scanned, occupied = sim.s.scanner:rescanCells({ c })
+            sim.s.ledger:updateOccupancy(scanned, occupied)
+        end
+        return false
+    end)
+    lu.assertTrue(done, 'an approach was prepared')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.stats.preparedHits, 0)
+    lu.assertTrue(sim.s.stats.preparedDiscards >= 1)
+end
+
+--- A heap is added after the approach was prepared (another picker dumped): discarded, planned again.
+function TestRockPickerStrategy:testPreparedApproachDiscardedWhenAHeapIsAdded()
+    newSim(160, 80, { capacity = 4000 })
+    addStones(30, 30, 45, 31)
+    addStones(75, 30, 90, 31)
+    local done = false
+    run(40000, function(sim)
+        if sim.s.prepared and not done then
+            done = true
+            addKnownHeap(150, 70)
+        end
+        return false
+    end)
+    lu.assertTrue(done, 'an approach was prepared')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.s.stats.preparedHits, 0)
+    lu.assertTrue(sim.s.stats.preparedDiscards >= 1)
+end
+
+--- The search for the approach to the next lane (B, straight ahead) finds nothing: B goes on the retry list, the
+--- next lane chosen at the end of this one is another (C), B is tried again after C, never at once again.
+function TestRockPickerStrategy:testFailedPreparedSearchPutsTheLaneOnTheRetryList()
+    newSim(160, 100, { capacity = 4000 })
+    sim.directBlocked = true
+    addStones(30, 30, 45, 31) -- A
+    addStones(60, 30, 75, 31) -- B, straight ahead of A
+    addStones(30, 70, 45, 71) -- C
+    sim.blockB = true
+    sim.verbose = os.getenv('RP_DEBUG') ~= nil
+    sim.noPathTo = function(goal)
+        return sim.blockB and goal.x > 42 and goal.y < 50
+    end
+    local order = {}
+    run(60000, function(sim)
+        local lane = sim.s.currentLane
+        if lane and order[#order] ~= lane then
+            table.insert(order, lane)
+            if lane.start.y > 50 then
+                -- C is driven: B can be reached again
+                sim.blockB = false
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(sim.s.stats.pathfinderFailures >= 1)
+    lu.assertTrue(#order >= 3)
+    lu.assertTrue(order[1].start.x < 50 and order[1].start.y < 50, 'A first')
+    lu.assertTrue(order[2].start.y > 50, 'C after A, not B again')
 end
 
 os.exit(lu.LuaUnit.run())

@@ -26,7 +26,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --- A cell is a target only when
 ---  * its centre is in the field and not in an island,
 ---  * the picker may work there (WorkArea:getIsAccessibleAtWorldPosition, E1),
----  * more than OCCUPIED_SHARE of its area holds stones in [min, max] on sowable ground (E6).
+---  * more than OCCUPIED_SHARE of its area holds stones in [min, max] on sowable ground (E6; 0 since findings F8:
+---    any pickable stone pixel makes its cell a target).
 --- Stones on other ground or on land the farm may not work are summed as "unpickable".
 ---@class RockPickerScanner
 RockPickerScanner = CpObject()

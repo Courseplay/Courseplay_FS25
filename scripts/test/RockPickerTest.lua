@@ -977,20 +977,20 @@ local function fakeSampler(map, calls)
     end
 end
 
-function TestScanner:testOccupiedOnlyAboveTwentyPercent()
+--- Any pickable stone makes its cell a target (F8: the 20 % cover of E6 is gone; the C9 probe field had 1.4 %
+--- stone cover in single pixels and small clusters, and the old rule left no target at all).
+function TestScanner:testAnyPickableStoneIsATarget()
     local f = field(rectangle(0, 0, 20, 20))
-    -- cell area 4 m2: 0.8 m2 is exactly 20 percent (not occupied), 0.9 m2 is above
-    local map = { ['2:2'] = { 0.8, 0.8 }, ['3:2'] = { 0.9, 0.9 }, ['4:4'] = { 4, 4 } }
+    -- cell area 4 m2: one 0.25 m2 pixel, 0.8 m2 (the old limit), 0.9 m2 and a full cell
+    local map = { ['1:1'] = { 0.25, 0.25 }, ['2:2'] = { 0.8, 0.8 }, ['3:2'] = { 0.9, 0.9 }, ['4:4'] = { 4, 4 } }
     local scanner = RockPickerScanner(f, 2, fakeSampler(map))
     scanner:scanAll()
     local cells = scanner:getOccupiedCells()
-    lu.assertEquals(#cells, 2)
-    lu.assertEquals(cells[1].key, P.getCellKey(3, 2))
-    lu.assertEquals(cells[2].key, P.getCellKey(4, 4))
+    lu.assertEquals(#cells, 4)
     local a = scanner:getAreas()
-    lu.assertAlmostEquals(a.stone, 5.7, 1e-9)
-    lu.assertAlmostEquals(a.sparse, 0.8, 1e-9)
-    lu.assertAlmostEquals(a.pickable, 4.9, 1e-9)
+    lu.assertAlmostEquals(a.stone, 5.95, 1e-9)
+    lu.assertAlmostEquals(a.sparse, 0, 1e-9)
+    lu.assertAlmostEquals(a.pickable, 5.95, 1e-9)
 end
 
 --- E1: no access, or stones on sown ground, are unpickable and never become lane cells.
@@ -1359,6 +1359,239 @@ function TestRigNodeValidator:testOutlineIntersectsCircle()
     lu.assertTrue(G.outlineIntersectsCircle(box, v(5, 1), 1.01))
     lu.assertFalse(G.outlineIntersectsCircle(box, v(5, 1), 0.99))
     lu.assertFalse(G.outlineIntersectsCircle(box, v(6, 4), 2))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Scattered stones (F8, F9), heaps in the planning field and planned litres (ab-1220-g)
+------------------------------------------------------------------------------------------------------------------------
+TestScatter = {}
+
+--- Deterministic pseudo random numbers (a linear congruential generator), the same on every Lua.
+local function lcg(seed)
+    local state = seed
+    return function(n)
+        state = (state * 1103515245 + 12345) % 2147483648
+        return state % n
+    end
+end
+
+--- Scattered cells inside a polygon, about share of the cells of the box, as single cells and clusters of 2 or 3,
+--- at least margin from the boundary. {i, j} of a 2 m grid.
+local function scatterCells(poly, i0, j0, i1, j1, share, seed, margin)
+    local rnd = lcg(seed)
+    local byKey, cells = {}, {}
+    local n = math.floor((i1 - i0 + 1) * (j1 - j0 + 1) * share)
+    local prepared = G.preparePolygon(poly)
+    local guard = 0
+    while #cells < n and guard < 100000 do
+        guard = guard + 1
+        local i, j = i0 + rnd(i1 - i0 + 1), j0 + rnd(j1 - j0 + 1)
+        local size = 1 + (rnd(4) == 0 and rnd(3) or 0)
+        for k = 0, size - 1 do
+            local c = P.createCell(i + k, j, 2, 0.25 + 0.25 * rnd(3), 2)
+            if not byKey[c.key] and G.isPointInPolygon(prepared, c) and G.distanceToBoundary(prepared, c) >= margin then
+                byKey[c.key] = c
+                table.insert(cells, c)
+            end
+        end
+    end
+    return cells
+end
+
+local function planScatter(poly, cells)
+    local planner = RockPickerPlanner(cells, field(poly), degelmanRig(), 1.8, 2)
+    return planner:planAll()
+end
+
+--- C9 probe: 1.4 percent of a field in single pixels and small clusters. Every cell is covered by a lane (none
+--- is dropped as too thin), in a rectangle and in an L shaped field, and the passes are fewer than the cells.
+function TestScatter:testScatterFieldEveryCellInALane()
+    local shapes = {
+        rectangle(0, 0, 200, 100),
+        { v(0, 0), v(200, 0), v(200, 50), v(100, 50), v(100, 100), v(0, 100) },
+    }
+    for k, poly in ipairs(shapes) do
+        local cells = scatterCells(poly, 0, 0, 99, 49, 0.014, 7 + k, 15)
+        lu.assertTrue(#cells >= 40, #cells .. ' cells')
+        local lanes, unreachable = planScatter(poly, cells)
+        assertAllCellsAccountedFor(cells, lanes, unreachable)
+        lu.assertEquals(#unreachable, 0, 'shape ' .. k)
+        lu.assertTrue(#lanes < #cells, string.format('shape %d: %d lanes for %d cells', k, #lanes, #cells))
+    end
+end
+
+--- Stones in one work width along a heading, 6 to 16 m apart: one pass, not a lane per stone (before: each was
+--- its own patch, a lane each, with a lead-in and an approach each).
+function TestScatter:testAlignedStonesAreOnePass()
+    local cells = {}
+    for _, i in ipairs({ 20, 24, 30, 36, 44, 50 }) do
+        table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
+    end
+    local lanes, unreachable = planScatter(rectangle(0, 0, 200, 100), cells)
+    lu.assertEquals(#unreachable, 0)
+    lu.assertEquals(#lanes, 1)
+    lu.assertEquals(#lanes[1].cells, 6)
+end
+
+--- Neighbouring scatter passes run in opposite directions: the exit of one faces back along the next, the rig
+--- turns once instead of driving back to the far end.
+function TestScatter:testNeighbouringScatterPassesAlternate()
+    local cells = {}
+    for _, i in ipairs({ 20, 26, 32, 38 }) do
+        table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
+        table.insert(cells, P.createCell(i + 1, 29, 2, 0.25, 2))
+    end
+    local lanes = planScatter(rectangle(0, 0, 200, 100), cells)
+    lu.assertEquals(#lanes, 2)
+    lu.assertTrue(G.dot(lanes[1].h, lanes[2].h) < -0.99, 'both passes in the same direction')
+end
+
+--- The scan grid is world aligned: on a turned field, stones in a row of the grid are still one pass (along the
+--- field's edge each cell is wider than the work width and got two lanes: 12 lanes for 6 stones at 10 to 45
+--- degrees).
+function TestScatter:testAlignedStonesOnATurnedFieldAreOnePass()
+    local function rot(p, a)
+        return v(p.x * math.cos(a) - p.y * math.sin(a), p.x * math.sin(a) + p.y * math.cos(a))
+    end
+    for _, deg in ipairs({ 10, 30, 45 }) do
+        local a = math.rad(deg)
+        local poly = {}
+        for _, p in ipairs(rectangle(0, 0, 200, 100)) do
+            table.insert(poly, G.add(rot(p, a), v(100, 100)))
+        end
+        -- a row of the grid through the middle of the field
+        local centre = G.add(rot(v(100, 50), a), v(100, 100))
+        local cells = {}
+        for k = 0, 5 do
+            table.insert(cells, P.createCell(math.floor(centre.x / 2) - 10 + 4 * k, math.floor(centre.y / 2), 2, 0.25, 2))
+        end
+        local lanes, unreachable = planScatter(poly, cells)
+        lu.assertEquals(#unreachable, 0, deg .. ' degrees')
+        lu.assertEquals(#lanes, 1, deg .. ' degrees')
+    end
+end
+
+--- A scatter pass is split where the line between two stones leaves the field (the notch of a U shaped field).
+function TestScatter:testScatterPassSplitAtTheFieldEdge()
+    local poly = { v(0, 0), v(200, 0), v(200, 100), v(105, 100), v(105, 40), v(95, 40), v(95, 100), v(0, 100) }
+    local cells = { P.createCell(30, 35, 2, 0.25, 2), P.createCell(37, 35, 2, 0.25, 2), P.createCell(45, 35, 2, 0.25, 2),
+                    P.createCell(57, 35, 2, 0.25, 2), P.createCell(64, 35, 2, 0.25, 2) }
+    local lanes, unreachable = planScatter(poly, cells)
+    assertAllCellsAccountedFor(cells, lanes, unreachable)
+    local f = field(poly)
+    for _, l in ipairs(lanes) do
+        lu.assertTrue(G.isPointInPolygon(f.boundary, G.scale(G.add(l.start, l.finish), 0.5)), 'lane over the notch')
+    end
+    lu.assertTrue(#lanes >= 2)
+end
+
+--- Planning hundreds of scattered cells is time sliced: no planner step fits more lanes than PLAN_LANES_PER_UPDATE.
+function TestScatter:testPlanStepIsBounded()
+    local poly = rectangle(0, 0, 400, 200)
+    local cells = scatterCells(poly, 0, 0, 199, 99, 0.014, 3, 10)
+    lu.assertTrue(#cells > 250, #cells .. ' cells')
+    local planner = RockPickerPlanner(cells, field(poly), degelmanRig(), 1.8, 2)
+    local fit, n, maxPerStep, steps = P.fitLane, 0, 0, 0
+    P.fitLane = function(...)
+        n = n + 1
+        return fit(...)
+    end
+    local done = false
+    while not done and steps < 10000 do
+        n = 0
+        done = planner:planStep(C.PLAN_LANES_PER_UPDATE)
+        maxPerStep = math.max(maxPerStep, n)
+        steps = steps + 1
+    end
+    P.fitLane = fit
+    lu.assertTrue(done)
+    lu.assertTrue(maxPerStep <= C.PLAN_LANES_PER_UPDATE, maxPerStep .. ' lanes fitted in one step')
+    lu.assertTrue(steps > 1)
+end
+
+--- The next lane: the cheap cost ranks all lanes, the exact cost is computed for LANE_CANDIDATES lanes only and
+--- decides among them.
+function TestScatter:testSelectNextLaneExactForTheCheapestOnly()
+    local lanes = {}
+    for i = 1, 100 do
+        -- cheap cost i, exact cost: lane 3 is the shortest of the cheapest few, lane 50 is shorter but not ranked
+        table.insert(lanes, { id = i, cheap = i, exact = (i == 3 and 1) or (i == 50 and 0) or 10 + i })
+    end
+    local numExact = 0
+    local lane, _, n = P.selectNextLane(lanes, function(l) return l.cheap end, nil, nil,
+            function(l)
+                numExact = numExact + 1
+                return l.exact
+            end, C.LANE_CANDIDATES)
+    lu.assertEquals(lane.id, 3)
+    lu.assertEquals(numExact, C.LANE_CANDIDATES)
+    lu.assertEquals(n, C.LANE_CANDIDATES)
+end
+
+--- The cheap cost is heading aware: a lead-in start behind the rig costs more than one at the same distance
+--- ahead, and a goal heading against the rig more than one along it.
+function TestScatter:testApproachCostIsHeadingAware()
+    local p, u = v(0, 0), v(1, 0)
+    local ahead = G.getApproachCost(p, u, v(20, 0), v(1, 0), 8)
+    local behind = G.getApproachCost(p, u, v(-20, 0), v(1, 0), 8)
+    local reversed = G.getApproachCost(p, u, v(20, 0), v(-1, 0), 8)
+    assertAlmost(ahead, 20)
+    lu.assertTrue(behind > ahead + 8 * math.pi - 1e-6)
+    lu.assertTrue(reversed > ahead + 8 * math.pi - 1e-6)
+end
+
+--- The picker heading along a direct course follows the pathfinder's recursion: unchanged on a straight line,
+--- closing up on the tractor heading after a turn.
+function TestScatter:testTrailerHeadingsAlongAPath()
+    local points = {}
+    for i = 0, 10 do
+        table.insert(points, { x = i, y = 0, t = 0 })
+    end
+    G.setTrailerHeadings(points, 3.9, 0)
+    for _, n in ipairs(points) do
+        assertAlmost(n.tTrailer, 0)
+    end
+    points = {}
+    for i = 0, 30 do
+        table.insert(points, { x = 0, y = i, t = math.pi / 2 })
+    end
+    G.setTrailerHeadings(points, 3.9, 0)
+    lu.assertTrue(points[2].tTrailer > 0 and points[2].tTrailer < math.pi / 2)
+    lu.assertTrue(math.abs(points[#points].tTrailer - math.pi / 2) < math.rad(5))
+end
+
+--- ab-1220-g: the second job planned every lane to start next to the heap the first job had dumped 9 m before
+--- the patch (goal invalid or no path for all). With the known heaps as islands of the planning field no lane,
+--- lead-in or exit zone touches a heap disc, and the cells under the heap are reported, not planned.
+function TestScatter:testLanesKeepOffKnownHeaps()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 120, 80))
+    local cells = cellsInBox(9, 15, 28, 19, 2)
+    local heap, r = v(10, 33), 1.9 + C.PATH_HEAP_CLEARANCE
+    local planningField = G.addHeapIslands(f, { heap }, r)
+    lu.assertEquals(#planningField.islands, 1)
+    local planner = RockPickerPlanner(cells, planningField, rig, 1.8, 2)
+    local lanes = planner:planAll()
+    lu.assertTrue(#lanes > 0)
+    local leadIn = planner:getLeadInLength()
+    for _, l in ipairs(lanes) do
+        for _, o in ipairs(P.getLaneOutlines(l, rig, leadIn, l.exitTurnLeft, 0)) do
+            lu.assertFalse(G.outlineIntersectsCircle(o, heap, r), 'lane ' .. l.id .. ' touches the heap')
+        end
+    end
+end
+
+--- The plan predicts the litres of each cell once: lanes overlap (spacing = work width - 0.2 m), a cell in two
+--- lanes was counted twice (ab-1220-g: plan 5075 l against 4658 l in one read of the square).
+function TestScatter:testPlannedLitresCountEachCellOnce()
+    local cells = cellsInBox(0, 0, 9, 9, 2, 10)
+    local lanes = RockPickerPlanner(cells, field(rectangle(-50, -50, 100, 100)), degelmanRig(), 1.8, 2):planAll()
+    local sum = 0
+    for _, l in ipairs(lanes) do
+        sum = sum + l.litres
+    end
+    lu.assertTrue(sum > 100 * 10 + 1, 'the lanes overlap')
+    assertAlmost(P.getPlannedLitres(lanes), 100 * 10, 1e-6)
 end
 
 os.exit(lu.LuaUnit.run())

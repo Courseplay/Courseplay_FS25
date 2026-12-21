@@ -363,6 +363,68 @@ function G.getRigOutlinesWithTrailer(rig, T, u, uTrailer, buffer)
     return outlines
 end
 
+--- Sets tTrailer on the points of a path (x, y, t, pure frame) for a towed body hitchLength behind: the same
+--- recursion as State3D:getNextTrailerHeading (State3D.lua:180-186) that the pathfinder uses for its paths.
+---@param tTrailer number picker heading at the first point
+function G.setTrailerHeadings(points, hitchLength, tTrailer)
+    if #points == 0 then
+        return points
+    end
+    points[1].tTrailer = tTrailer or points[1].t
+    for i = 1, #points - 1 do
+        local a, b = points[i], points[i + 1]
+        local d = math.sqrt((b.x - a.x) ^ 2 + (b.y - a.y) ^ 2)
+        b.tTrailer = hitchLength and hitchLength > 0 and (a.tTrailer + d / hitchLength * math.sin(a.t - a.tTrailer)) or b.t
+    end
+    return points
+end
+
+--- Smallest turn from heading a to heading b (unit vectors), radians, 0..pi.
+function G.getHeadingChange(a, b)
+    return math.abs(math.atan2(G.cross(a, b), G.dot(a, b)))
+end
+
+--- Cheap approach cost from a pose to a goal pose (findings F9): the straight distance plus the arcs of turning
+--- first towards the goal and then into the goal heading, each at the turning radius. O(1), no Dubins solution;
+--- used to rank every lane, the exact (Dubins) length only for the few cheapest.
+function G.getApproachCost(p, u, goal, h, turningRadius)
+    local d = G.sub(goal, p)
+    local dist = G.length(d)
+    if dist < 1e-6 then
+        return turningRadius * G.getHeadingChange(u, h)
+    end
+    local toGoal = G.scale(d, 1 / dist)
+    return dist + turningRadius * (G.getHeadingChange(u, toGoal) + G.getHeadingChange(toGoal, h))
+end
+
+--- A prepared polygon (12 corners) that contains the disc of radius r around c: a known heap as an island of
+--- the field the lanes are planned in, so that no lead-in, lane or exit zone touches it.
+function G.makeHeapPolygon(c, r)
+    local n = 12
+    local R = r / math.cos(math.pi / n)
+    local points = {}
+    for i = 0, n - 1 do
+        local a = 2 * math.pi * i / n
+        table.insert(points, { x = c.x + R * math.cos(a), y = c.y + R * math.sin(a) })
+    end
+    return G.preparePolygon(points)
+end
+
+--- The field with every heap disc as one more island (the field itself is not changed).
+---@param field table {boundary, islands}
+---@param heaps table array of heap centres
+---@param r number disc radius
+function G.addHeapIslands(field, heaps, r)
+    local islands = {}
+    for _, island in ipairs(field.islands or {}) do
+        table.insert(islands, island)
+    end
+    for _, h in ipairs(heaps or {}) do
+        table.insert(islands, G.makeHeapPolygon(h, r))
+    end
+    return { boundary = field.boundary, islands = islands }
+end
+
 --- Does the convex outline (array of points) touch the disc of radius r around c?
 function G.outlineIntersectsCircle(outline, c, r)
     if G.isPointInPolygon(outline, c) then

@@ -249,8 +249,9 @@ end
 ---@param islands table|nil prepared island polygons
 ---@param attributes table|nil copied into the lanes
 ---@param workWidth number|nil work width, default spacing + LANE_SPACING_REDUCTION
+---@param maxGap number|nil longest empty stretch inside a lane, m, default MAX_EMPTY_CELLS_IN_LANE cells
 ---@return table array of lanes, driven along u
-function RockPickerPlanner.makeLanes(cells, u, spacing, size, islands, attributes, workWidth)
+function RockPickerPlanner.makeLanes(cells, u, spacing, size, islands, attributes, workWidth, maxGap)
     workWidth = workWidth or (spacing + RockPickerConstants.LANE_SPACING_REDUCTION)
     local n = G.left(u)
     local e = RockPickerPlanner.getProjectedHalfExtent(size, n)
@@ -284,7 +285,7 @@ function RockPickerPlanner.makeLanes(cells, u, spacing, size, islands, attribute
         end
     end
     local lanes = {}
-    local maxGap = RockPickerConstants.MAX_EMPTY_CELLS_IN_LANE * size
+    maxGap = maxGap or RockPickerConstants.MAX_EMPTY_CELLS_IN_LANE * size
     for k = 0, numLanes - 1 do
         local entries = byLane[k]
         if entries then
@@ -304,9 +305,12 @@ function RockPickerPlanner.makeLanes(cells, u, spacing, size, islands, attribute
                     elseif islands and #islands > 0 then
                         local a = G.add(origin, G.scale(u, G.dot(prev, u)))
                         local b = G.add(origin, G.scale(u, G.dot(c, u)))
+                        local minX, maxX = math.min(a.x, b.x), math.max(a.x, b.x)
+                        local minY, maxY = math.min(a.y, b.y), math.max(a.y, b.y)
                         for _, island in ipairs(islands) do
                             for _, edge in ipairs(island.edges) do
-                                if G.segmentsIntersect(a, b, edge.a, edge.b) then
+                                if edge.maxX >= minX and edge.minX <= maxX and edge.maxY >= minY and edge.minY <= maxY and
+                                        G.segmentsIntersect(a, b, edge.a, edge.b) then
                                     split = true
                                     break
                                 end
@@ -342,6 +346,72 @@ function RockPickerPlanner.getCoverByCell(lanes)
         end
     end
     return cover
+end
+
+--- Corridors of scattered cells along u: each corridor is a strip of one work width across u (a greedy interval
+--- cover of the cells' extents across u, so no two corridors could be one), its cells sorted along u.
+---@return table array of arrays of cells
+function RockPickerPlanner.getScatterCorridors(cells, u, size, workWidth)
+    local n = G.left(u)
+    local e = RockPickerPlanner.getProjectedHalfExtent(size, n)
+    local sorted = {}
+    for _, c in ipairs(cells) do
+        table.insert(sorted, { c = c, o = G.dot(c, n) })
+    end
+    table.sort(sorted, function(a, b)
+        if a.o == b.o then
+            return a.c.key < b.c.key
+        end
+        return a.o < b.o
+    end)
+    local corridors, current, startO = {}, nil, nil
+    for _, entry in ipairs(sorted) do
+        if not current or entry.o + e > startO + workWidth + 1e-6 then
+            current, startO = {}, entry.o - e
+            table.insert(corridors, current)
+        end
+        table.insert(current, entry.c)
+    end
+    for _, corridor in ipairs(corridors) do
+        table.sort(corridor, function(a, b)
+            return G.dot(a, u) < G.dot(b, u)
+        end)
+    end
+    return corridors
+end
+
+--- Passes the corridors need when gaps longer than maxGap split them (a cheap estimate, no field check).
+function RockPickerPlanner.countScatterPasses(corridors, u, size, maxGap)
+    local eu = RockPickerPlanner.getProjectedHalfExtent(size, u)
+    local n = 0
+    for _, corridor in ipairs(corridors) do
+        n = n + 1
+        for i = 2, #corridor do
+            if G.dot(corridor[i], u) - G.dot(corridor[i - 1], u) - 2 * eu > maxGap then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+--- The litres the lanes will collect: each cell once, as far as the lanes cover it. Neighbouring lanes overlap by
+--- LANE_SPACING_REDUCTION, so the sum of the lane litres counts the overlap strip twice (about 10 percent with a
+--- 2 m work width; in game ab-1220-g "Plan: 8 lanes, 5075 l" for 4658 l). The lane litres themselves stay as they
+--- are: the first of two lanes picks the whole overlap, so the hopper budget of a lane must count it.
+function RockPickerPlanner.getPlannedLitres(lanes)
+    local cover = RockPickerPlanner.getCoverByCell(lanes)
+    local cells = {}
+    for _, l in ipairs(lanes) do
+        for _, c in ipairs(l.cells) do
+            cells[c.key] = c
+        end
+    end
+    local litres = 0
+    for key, c in pairs(cells) do
+        litres = litres + (c.litres or 0) * math.min(1, cover[key] or 0)
+    end
+    return litres
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -562,7 +632,19 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
     self.clipped = {}
     self.edgePool = {}
     self.isDone = false
-    self.patches = RockPickerPlanner.groupPatches(cells)
+    -- dense patches get their own lane sets; small ones (scattered stones) are merged into passes (F8, F9)
+    self.patches, self.scatterCells = {}, {}
+    for _, patch in ipairs(RockPickerPlanner.groupPatches(cells)) do
+        if #patch > RockPickerConstants.SCATTER_PATCH_MAX_CELLS then
+            table.insert(self.patches, patch)
+        else
+            for _, c in ipairs(patch) do
+                table.insert(self.scatterCells, c)
+            end
+        end
+    end
+    self.scatterCorridors = nil
+    self.scatterIx = 1
     self.patchIx = 1
     self.pendingLanes = {}
     self.edgeLanesBuilt = false
@@ -575,6 +657,11 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
         end
     end
     self.longestEdgeDirection = longest and longest.u or { x = 1, y = 0 }
+    -- a scatter pass may cross long empty ground: it is split where it would leave the field or cross an island
+    self.splitPolygons = { field.boundary }
+    for _, island in ipairs(field.islands or {}) do
+        table.insert(self.splitPolygons, island)
+    end
 end
 
 --- Outward normal of a boundary section.
@@ -620,6 +707,38 @@ function RockPickerPlanner:planStep(maxWork)
                 table.insert(self.pendingLanes, l)
             end
             self.patchIx = self.patchIx + 1
+        elseif #self.scatterCells > 0 and not self.scatterCorridors then
+            -- one work unit: the corridors along the rows and along the columns of the scan grid, the heading with
+            -- fewer passes. The cells are world aligned squares of the work width: along a row a pass covers a
+            -- whole cell, along any other heading a cell is wider than the work width and needs two lanes (on a
+            -- field turned 10 to 45 degrees six stones in a row along its edge gave 12 lanes).
+            local u1 = { x = 1, y = 0 }
+            local u2 = { x = 0, y = 1 }
+            local gap = RockPickerConstants.SCATTER_LINK_GAP
+            local c1 = RockPickerPlanner.getScatterCorridors(self.scatterCells, u1, self.size, self.workWidth)
+            local c2 = RockPickerPlanner.getScatterCorridors(self.scatterCells, u2, self.size, self.workWidth)
+            if RockPickerPlanner.countScatterPasses(c2, u2, self.size, gap) <
+                    RockPickerPlanner.countScatterPasses(c1, u1, self.size, gap) then
+                self.scatterCorridors, self.scatterHeading = c2, u2
+            else
+                self.scatterCorridors, self.scatterHeading = c1, u1
+            end
+            work = work + 1
+        elseif self.scatterCorridors and self.scatterIx <= #self.scatterCorridors then
+            -- one corridor per work unit; neighbouring corridors are driven in opposite directions, so the exit
+            -- of one pass faces the start of the next (fitLane keeps the direction unless the other keeps more)
+            local u = self.scatterHeading
+            if self.scatterIx % 2 == 0 then
+                u = G.scale(u, -1)
+            end
+            local lanes = RockPickerPlanner.makeLanes(self.scatterCorridors[self.scatterIx], u, self.spacing, self.size,
+                    self.splitPolygons, { patchId = 'scatter' .. self.scatterIx, isScatter = true }, self.workWidth,
+                    RockPickerConstants.SCATTER_LINK_GAP)
+            for _, l in ipairs(lanes) do
+                table.insert(self.pendingLanes, l)
+            end
+            self.scatterIx = self.scatterIx + 1
+            work = work + 1
         elseif not self.edgeLanesBuilt then
             -- a clipped cell that the other lanes of its patch cover anyway does not need an edge lane
             local cover = RockPickerPlanner.getCoverByCell(self.lanes)
@@ -701,26 +820,54 @@ end
 --- Lane selection and the litre budget
 ------------------------------------------------------------------------------------------------------------------------
 
---- Picks the next lane: lanes with priority first (E9, lanes near the dump line before the first dump), then
---- the shortest distance from the current pose. Locked lanes are skipped.
----@param lanes table
----@param distanceFunc function(lane) distance to the lead-in start, for instance the Dubins length
----@param isAvailableFunc function|nil (lane) false if the lane can't be used now (locked by another picker)
----@param isPriorityFunc function|nil (lane) true if the lane must be picked first
+--- The next lane (F9): the available lanes are ranked by the cheap cost (priority lanes first), and the exact
+--- cost is computed for the numExact cheapest only. So one choice costs one cheap cost per lane and at most
+--- numExact exact ones, however many lanes the plan has.
+---@param cheapFunc function(lane) cheap cost (G.getApproachCost)
+---@param isAvailableFunc function(lane) boolean|nil
+---@param isPriorityFunc function(lane) boolean|nil
+---@param exactFunc function(lane)|nil exact cost (Dubins length), nil: the cheap cost decides
+---@param numExact number|nil lanes whose exact cost is computed, default LANE_CANDIDATES
 ---@return table|nil lane
 ---@return number|nil index in lanes
-function RockPickerPlanner.selectNextLane(lanes, distanceFunc, isAvailableFunc, isPriorityFunc)
-    local best, bestIx, bestPriority, bestD
+---@return number number of exact costs computed
+function RockPickerPlanner.selectNextLane(lanes, cheapFunc, isAvailableFunc, isPriorityFunc, exactFunc, numExact)
+    local ranked = {}
     for ix, lane in ipairs(lanes) do
         if not isAvailableFunc or isAvailableFunc(lane) then
-            local priority = isPriorityFunc and isPriorityFunc(lane) and 1 or 0
-            local d = distanceFunc(lane)
-            if not best or priority > bestPriority or (priority == bestPriority and d < bestD) then
-                best, bestIx, bestPriority, bestD = lane, ix, priority, d
-            end
+            table.insert(ranked, { lane = lane, ix = ix, priority = isPriorityFunc and isPriorityFunc(lane) and 1 or 0,
+                                   cost = cheapFunc(lane) })
         end
     end
-    return best, bestIx
+    if #ranked == 0 then
+        return nil, nil, 0
+    end
+    table.sort(ranked, function(a, b)
+        if a.priority ~= b.priority then
+            return a.priority > b.priority
+        end
+        if a.cost ~= b.cost then
+            return a.cost < b.cost
+        end
+        return a.ix < b.ix
+    end)
+    if not exactFunc then
+        return ranked[1].lane, ranked[1].ix, 0
+    end
+    numExact = numExact or RockPickerConstants.LANE_CANDIDATES
+    local best, bestCost, n = nil, nil, 0
+    for i = 1, math.min(numExact, #ranked) do
+        local r = ranked[i]
+        if r.priority ~= ranked[1].priority then
+            break
+        end
+        local cost = exactFunc(r.lane)
+        n = n + 1
+        if not best or cost < bestCost then
+            best, bestCost = r, cost
+        end
+    end
+    return best.lane, best.ix, n
 end
 
 --- Number of cells (from the start) whose litres fit in the given volume.

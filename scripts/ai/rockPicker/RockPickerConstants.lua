@@ -54,8 +54,10 @@ RockPickerConstants = {
     BLACKLIST_PASSES = 2,
     --- Lane spacing = work width minus this, m (E6).
     LANE_SPACING_REDUCTION = 0.2,
-    --- A cell counts as occupied only while more than this share of its area holds stones (E6).
-    OCCUPIED_SHARE = 0.2,
+    --- A cell is a target when more than this share of its area holds pickable stones. 0: any pickable stone
+    --- pixel (findings F8, user 2026-12-21: real fields have scattered stones; the C9 probe cultivated field 42
+    --- to 138 m2 of stone on 9960 m2, 1.4 percent, and the old 0.2 of E6 left 0 lanes).
+    OCCUPIED_SHARE = 0,
     --- Pathfinder failures in a row before a rescan, and again after it (E5).
     MAX_PATH_FAILURES_IN_ROW = 3,
     --- Proximity blocks in a row without a completed lane before the job stops (E5).
@@ -118,4 +120,34 @@ RockPickerConstants = {
     CELL_COVERED_SHARE = 0.95,
     --- Sample step when looking for an existing STONE heap along a dump line, m (F15).
     HEAP_PROBE_STEP = 2,
+    --- Scattered stones (findings F8, F9). Patches of at most this many cells are planned as scatter: their cells
+    --- are merged into passes along one heading instead of a lane set per patch.
+    SCATTER_PATCH_MAX_CELLS = 4,
+    --- Scatter cells in one work width along the heading are one pass while the empty ground between two of them
+    --- is at most this long, m. Driving 24 m straight costs less than a new approach to a lead-in with a turn of
+    --- the 8 m turning radius (a half circle alone is 25 m). No source beyond that estimate.
+    SCATTER_LINK_GAP = 24,
+    --- Lanes whose exact approach length (Dubins) is computed when the next lane is chosen; the others are
+    --- ranked by the cheap cost only (straight distance + turning radius x heading change), so a choice costs
+    --- O(lanes) cheap and this many Dubins solutions.
+    LANE_CANDIDATES = 6,
+    --- Iteration budget of one pathfinder search to a lane (findings F10). The FS25 pathfinder is time sliced:
+    --- HybridAStarWithAStarInTheMiddle runs 100 iterations (or 20 ms) per update and the rig waits meanwhile
+    --- (PathfinderUtil.lua:428-431, HybridAStar.lua:630-637, PathfinderController.lua:127-135). In ab-1220-g the
+    --- failed searches with the default 40000 iterations (HybridAStar.lua:491) took 11.0 to 13.3 s, 400 updates
+    --- at 30 to 36 frames a second. 2000 iterations end a failed phase after about 20 updates, 0.7 s at 30 fps;
+    --- a search has up to three phases with this budget each. No in-game source yet for the iterations a lane
+    --- approach that succeeds needs: the scatter runs log the search durations (job log line).
+    PATH_MAX_ITERATIONS = 2000,
+    --- The same for the long paths (to a dump line, to the finish position): they cross the field, the budget is
+    --- larger, about 2.7 s per failed phase at 30 fps.
+    PATH_MAX_ITERATIONS_LONG = 8000,
+    --- Lanes ahead whose approach is prepared while a pass is driven (findings F10): 1, the next lane; 0 turns it
+    --- off. A second level is not built: a prepared approach is discarded by any covered cell, heap or dump trip,
+    --- the one after it twice as often.
+    LOOKAHEAD_LANES = 1,
+    --- A prepared approach is used only when the rig starts within this of the pose it was planned from, m.
+    PREPARED_POSE_TOLERANCE = 1.5,
+    --- and within this heading difference, degrees.
+    PREPARED_HEADING_TOLERANCE_DEG = 10,
 }
