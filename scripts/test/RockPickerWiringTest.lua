@@ -395,6 +395,16 @@ function TestRockPickerConfig:testJobParameterSetup()
     lu.assertStrContains(xml, 'classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"')
     lu.assertStrContains(readFile('scripts/ai/jobs/CpJobParameters.lua'),
             'CpRockPickerJobParameters, "RockPickerJobParameterSetup.xml"')
+    -- the speeds (user, 2026-12-21: "20kph is fast for picking up rocks"), with their texts
+    lu.assertStrContains(xml, 'name="pickingSpeed" min="2" max="25" default="8"')
+    lu.assertStrContains(xml, 'name="fieldTransitSpeed" min="4" max="30" default="12"')
+    local en = readFile('translations/translation_en.xml')
+    local master = readFile('config/MasterTranslations.xml')
+    for _, key in ipairs({ 'subTitle_speed', 'pickingSpeed_title', 'pickingSpeed_tooltip', 'fieldTransitSpeed_title',
+                           'fieldTransitSpeed_tooltip' }) do
+        lu.assertStrContains(en, 'name="CP_rockPickerJobParameters_' .. key .. '"')
+        lu.assertStrContains(master, '<Translation name="CP_rockPickerJobParameters_' .. key .. '">')
+    end
 end
 
 --- Rules that must hold in the shipped code (spec "rules that bite").

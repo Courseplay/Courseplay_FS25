@@ -194,6 +194,18 @@ RockPickerConstants = {
     MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS = 1,
     --- Reverse speed of the fallback, km/h. No source.
     REVERSE_SPEED = 4,
+    --- Job parameter defaults (RockPickerJobParameterSetup.xml) when the job has none, km/h. Picking 8: no source,
+    --- Courseplay's turn speed default (VehicleSettingsSetup.xml:173). Field transit 12: no source. The user,
+    --- 2026-12-21, watching scatter-1221-e: "20kph is fast for picking up rocks" (the job drove at the field
+    --- speed, default 20, and on the passes at the field work speed, default 25).
+    DEFAULT_PICKING_SPEED = 8,
+    DEFAULT_FIELD_TRANSIT_SPEED = 12,
+    --- The last part of a long approach to a lane, along the path to the lead-in start, is driven at the picking
+    --- speed, m. No source.
+    PICKING_SPEED_APPROACH_DISTANCE = 20,
+    --- An approach to a lane at most this long (path to the lead-in start) is a short manoeuvre between stones and
+    --- driven at the picking speed all the way, m. No source; about a U-turn with an 8 m radius plus its straights.
+    SHORT_MANEUVER_LENGTH = 60,
     --- A lane end can be left by a U-turn after driving straight on this far, m (0 is the U-turn at once). The
     --- dense square of ab-1220-i left 89 m2 "blocked" with one picker: a heap or the field edge to one side of the
     --- lane end blocks the U-turn at once, not one a few metres on.

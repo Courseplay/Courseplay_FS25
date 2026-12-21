@@ -13,4 +13,12 @@
 	<SettingSubTitle title="CP_fieldWorkJobParameters_fieldPosition_title" prefix="false">
 		<Setting classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"/>
 	</SettingSubTitle>
+	<SettingSubTitle title="speed">
+		<!-- km/h on the passes, the lead-ins and the short manoeuvres between stones. Default 8: no source, the same
+		     as Courseplay's turn speed default (VehicleSettingsSetup.xml:173). Never above the picker's speed limit. -->
+		<Setting classType="AIParameterSettingList" name="pickingSpeed" min="2" max="25" default="8" unit="1"/>
+		<!-- km/h at most in the field to a far lane, the dump and the finish position. Default 12: no source. Never
+		     above the vehicle's field speed setting or the picker's speed limit. -->
+		<Setting classType="AIParameterSettingList" name="fieldTransitSpeed" min="4" max="30" default="12" unit="1"/>
+	</SettingSubTitle>
 </Settings>

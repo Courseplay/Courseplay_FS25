@@ -364,20 +364,20 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self:waitForDumpSite(dt)
     elseif state == self.states.DRIVING_TO_DUMP then
         if self.ppc:getCurrentWaypointIx() >= (self.approachStartIx or 1) then
-            self:setMaxSpeed(self.settings.turnSpeed:getValue())
+            self:setMaxSpeed(self:getPickingSpeed())
         else
-            self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+            self:setMaxSpeed(self:getFieldTransitSpeed())
         end
     elseif state == self.states.DUMPING then
         self:setMaxSpeed(0)
         self:updateDump(dt)
     elseif state == self.states.MOVING_FORWARD then
-        self:setMaxSpeed(self.settings.turnSpeed:getValue())
+        self:setMaxSpeed(self:getPickingSpeed())
     elseif state == self.states.FOLDING then
         self:setMaxSpeed(0)
         self:updateFolding(dt)
     elseif state == self.states.DRIVING_TO_FINISH then
-        self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+        self:setMaxSpeed(self:getFieldTransitSpeed())
     elseif state == self.states.FINISHED then
         self:setMaxSpeed(0)
     end
@@ -416,7 +416,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         end
         local maxSpeed
         gx, gz, maxSpeed = self:getReverseDriveData()
-        self:setMaxSpeed(math.min(maxSpeed or C.REVERSE_SPEED, C.REVERSE_SPEED))
+        self:setMaxSpeed(math.min(maxSpeed or C.REVERSE_SPEED, C.REVERSE_SPEED, self:getPickerSpeedLimit()))
     end
     -- every call (E5): the base proximity controller does nothing unless asked
     self:checkProximitySensors(moveForwards)
@@ -2063,13 +2063,58 @@ local function getNumberOfCoveredCells(lane, s)
     return n
 end
 
+--- The picker's own speed limit, km/h, math.huge if none: the engine's raw limit (vehicle.base.speedLimit#value,
+--- Vehicle.lua:829 and getRawSpeedLimit at :2873; the Degelman rockPicker.xml line 34 has 15). Read whether the
+--- picker is lowered or not: getSpeedLimit(true) only counts it while it works.
+function AIDriveStrategyRockPicker:getPickerSpeedLimit()
+    local picker = self.picker
+    local limit = picker and (picker.getRawSpeedLimit and picker:getRawSpeedLimit() or picker.speedLimit)
+    if type(limit) == 'number' and limit > 0 then
+        return limit
+    end
+    return math.huge
+end
+
+local function getJobParameterValue(jobParameters, name, default)
+    local p = jobParameters and jobParameters[name]
+    local v = p and p.getValue and p:getValue()
+    return type(v) == 'number' and v or default
+end
+
+--- km/h on the passes, the lead-ins and the short manoeuvres between stones: the job's picking speed, never above
+--- the picker's speed limit.
+function AIDriveStrategyRockPicker:getPickingSpeed()
+    return math.min(getJobParameterValue(self.jobParameters, 'pickingSpeed', C.DEFAULT_PICKING_SPEED),
+            self:getPickerSpeedLimit())
+end
+
+--- km/h at most in the field to a far lane, the dump and the finish: the job's field transit speed, never above the
+--- vehicle's field speed setting or the picker's speed limit.
+function AIDriveStrategyRockPicker:getFieldTransitSpeed()
+    return math.min(getJobParameterValue(self.jobParameters, 'fieldTransitSpeed', C.DEFAULT_FIELD_TRANSIT_SPEED),
+            self.settings.fieldSpeed:getValue(), self:getPickerSpeedLimit())
+end
+
+--- On the way to a lane: the whole approach when it is a short manoeuvre (SHORT_MANEUVER_LENGTH), else its last
+--- PICKING_SPEED_APPROACH_DISTANCE before the lead-in, is driven at the picking speed.
+function AIDriveStrategyRockPicker:isNearTheLeadIn()
+    local course, leadInIx = self.course, self.laneStartIx
+    if not course or not leadInIx or leadInIx > course:getNumberOfWaypoints() then
+        return false
+    end
+    local ix = math.min(self.ppc:getCurrentWaypointIx(), leadInIx)
+    return course:getDistanceFromFirstWaypoint(leadInIx) <= C.SHORT_MANEUVER_LENGTH or
+            course:getDistanceBetweenWaypoints(ix, leadInIx) <= C.PICKING_SPEED_APPROACH_DISTANCE
+end
+
 function AIDriveStrategyRockPicker:updatePass()
     local lane = self.currentLane
     local onLane = self.ppc:getCurrentWaypointIx() >= (self.laneStartIx or 1)
-    if onLane then
-        self:setMaxSpeed(self.settings.fieldWorkSpeed:getValue())
+    if onLane or self:isNearTheLeadIn() then
+        -- the pass, its lead-in and the short manoeuvres between stones
+        self:setMaxSpeed(self:getPickingSpeed())
     else
-        self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+        self:setMaxSpeed(self:getFieldTransitSpeed())
     end
     if not lane then
         return

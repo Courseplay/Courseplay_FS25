@@ -225,6 +225,26 @@
 		<Translation name="CP_rockPicker_rocksLeft">
 			<Text language="en"><![CDATA[Rocks left, m2:]]></Text>
 		</Translation>
+		<Translation name="CP_rockPickerJobParameters_subTitle_speed">
+			<Text language="de"><![CDATA[Geschwindigkeit]]></Text>
+			<Text language="en"><![CDATA[Speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_pickingSpeed_title">
+			<Text language="de"><![CDATA[Sammelgeschwindigkeit]]></Text>
+			<Text language="en"><![CDATA[Picking speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_pickingSpeed_tooltip">
+			<Text language="de"><![CDATA[Geschwindigkeit auf den Bahnen über den Steinen, beim Einfahren und bei kurzen Wendungen zwischen Steinen. Nie über der Höchstgeschwindigkeit des Steinsammlers.]]></Text>
+			<Text language="en"><![CDATA[Speed on the passes over the stones, on the lead-in and on short turns between stones. Never above the picker's own speed limit.]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_fieldTransitSpeed_title">
+			<Text language="de"><![CDATA[Fahrgeschwindigkeit auf dem Feld]]></Text>
+			<Text language="en"><![CDATA[Field transit speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_fieldTransitSpeed_tooltip">
+			<Text language="de"><![CDATA[Höchstgeschwindigkeit auf dem Feld zu einer entfernten Bahn, zum Abladen und zur Endposition. Nie über der Feldgeschwindigkeit oder der Höchstgeschwindigkeit des Steinsammlers.]]></Text>
+			<Text language="en"><![CDATA[Top speed in the field on the way to a far pass, to the dump and to the finish position. Never above the field speed setting or the picker's own speed limit.]]></Text>
+		</Translation>
 		<Translation name="CP_rockPicker_finishReport">
 			<Text language="en"><![CDATA[Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
 		</Translation>		

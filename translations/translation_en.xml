@@ -67,6 +67,11 @@
     <text name="CP_baleFinderJobParameters_baleWrapType_only_not_wrapped_bales" text="only not wrapped"/>
     <text name="CP_baleFinder_balesLeftover" text="Bales left:"/>
     <text name="CP_rockPicker_rocksLeft" text="Rocks left, m2:"/>
+    <text name="CP_rockPickerJobParameters_subTitle_speed" text="Speed"/>
+    <text name="CP_rockPickerJobParameters_pickingSpeed_title" text="Picking speed"/>
+    <text name="CP_rockPickerJobParameters_pickingSpeed_tooltip" text="Speed on the passes over the stones, on the lead-in and on short turns between stones. Never above the picker's own speed limit."/>
+    <text name="CP_rockPickerJobParameters_fieldTransitSpeed_title" text="Field transit speed"/>
+    <text name="CP_rockPickerJobParameters_fieldTransitSpeed_tooltip" text="Top speed in the field on the way to a far pass, to the dump and to the finish position. Never above the field speed setting or the picker's own speed limit."/>
     <text name="CP_rockPicker_finishReport" text="Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)"/>
     <!---->
     <!--AI combine unloader job parameters-->

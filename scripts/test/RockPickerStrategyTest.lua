@@ -442,6 +442,18 @@ function Course:isForwardOnly()
 end
 function Course:draw()
 end
+--- the real Course's dToHere: the distance along the waypoints from the first one
+function Course:getDistanceFromFirstWaypoint(ix)
+    local d = 0
+    for i = 2, math.min(ix, #self.points) do
+        local a, b = self.points[i - 1], self.points[i]
+        d = d + math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+    end
+    return d
+end
+function Course:getDistanceBetweenWaypoints(a, b)
+    return math.abs(self:getDistanceFromFirstWaypoint(a) - self:getDistanceFromFirstWaypoint(b))
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 --- Courseplay base strategy stand-in (only what the rock picker strategy uses)
@@ -814,8 +826,10 @@ local function newSim(w, h, options)
         terrainRootNode = 'terrain',
         vehicleSystem = { vehicles = {} },
     }
+    -- options.pickerSpeedLimit: the picker's vehicle.base.speedLimit (Vehicle:getRawSpeedLimit)
     sim.picker = { name = 'picker', getIsAccessibleAtWorldPosition = function() return sim.accessible end,
-                   getIsLowered = function() return sim.lowered end }
+                   getIsLowered = function() return sim.lowered end,
+                   getRawSpeedLimit = function() return options.pickerSpeedLimit or math.huge end }
     sim.controller = FakeController()
     sim.pathfinderController = {
         registerListeners = function(ctrl, object, success, failed, obstacleAtStart)
@@ -871,8 +885,8 @@ local function newSim(w, h, options)
     }
     local vehicle = {
         name = 'tractor', rootNode = 'root',
-        settings = { fieldSpeed = setting(20), fieldWorkSpeed = setting(8), turnSpeed = setting(6),
-                     avoidFruit = setting(true) },
+        settings = { fieldSpeed = setting(options.fieldSpeed or 20), fieldWorkSpeed = setting(options.fieldWorkSpeed or 8),
+                     turnSpeed = setting(6), avoidFruit = setting(true) },
         getAIDirectionNode = function() return 'direction' end,
         -- the AI job's farm differs from the owner's (a contract or a borrowed vehicle)
         getActiveFarm = function() return 3 end,
@@ -917,12 +931,17 @@ local function startStrategy()
     local p = sim.startPosition or {}
     local jobParameters = { startPosition = { getPosition = function() return p[1], p[2] end,
                                               getAngle = function() return p[3] end } }
+    -- sim.jobSpeeds = {pickingSpeed = , fieldTransitSpeed = }: the job's speed parameters (nil: none set)
+    for name, v in pairs(sim.jobSpeeds or {}) do
+        jobParameters[name] = setting(v)
+    end
     sim.s = AIDriveStrategyRockPicker({}, {})
     sim.s:setAIVehicle(sim.vehicle, jobParameters)
 end
 
 local function run(maxTicks, stopAt)
     sim.startTime = g_time
+    sim.topSpeed = {}
     startStrategy()
     sim.ticks = 0
     for _ = 1, maxTicks do
@@ -930,8 +949,28 @@ local function run(maxTicks, stopAt)
         g_updateLoopIndex = g_updateLoopIndex + 1
         g_time = g_time + 50
         sim.s:update(50)
-        local _, _, _, speed = sim.s:getDriveData(50)
+        local _, _, moveForwards, speed = sim.s:getDriveData(50)
         sim.driveDataCalls = sim.driveDataCalls + 1
+        -- the top speed asked for in each state while moving (reverse moves apart), and on the lane approaches:
+        -- 'pass' from the lead-in start on, 'short' a whole approach up to SHORT_MANEUVER_LENGTH, 'far' the rest
+        if (speed or 0) > 0 then
+            local key = sim.s.state and sim.s.state.name or '?'
+            if moveForwards == false then
+                key = 'REVERSE'
+            elseif key == 'DRIVING_TO_LANE' or key == 'PICKING' then
+                local c, lix = sim.s.course, sim.s.laneStartIx
+                if sim.ix >= (lix or 1) then
+                    key = 'pass'
+                elseif c:getDistanceFromFirstWaypoint(lix) <= RockPickerConstants.SHORT_MANEUVER_LENGTH then
+                    key = 'short'
+                elseif c:getDistanceBetweenWaypoints(sim.ix, lix) > RockPickerConstants.PICKING_SPEED_APPROACH_DISTANCE then
+                    key = 'far'
+                else
+                    key = 'near'
+                end
+            end
+            sim.topSpeed[key] = math.max(sim.topSpeed[key] or 0, speed)
+        end
         if stopAt and stopAt(sim) then
             -- the player stops the helper: CpAIJob.stop with a stop message
             sim.stopped = true
@@ -2622,6 +2661,80 @@ function TestRockPickerStrategy:testBoxedInSearchesWithReversingAtOnce()
     end)
     lu.assertEquals(firstNoPath, 0, 'the reverse search came first')
     lu.assertEquals(countStones(), 0)
+end
+
+--- The user, 2026-12-21, watching scatter-1221-e: "20kph is fast for picking up rocks". With Courseplay's default
+--- settings (field speed 20, field work speed 25, VehicleSettingsSetup.xml:169-171) and no job speeds set, the
+--- passes, lead-ins and short manoeuvres run at the picking speed default 8, the far approaches, the dump and the
+--- finish at the transit default 12, reversing at REVERSE_SPEED.
+local function speedSim(options)
+    options.capacity = options.capacity or 300
+    options.fieldWorkSpeed = options.fieldWorkSpeed or 25
+    newSim(200, 80, options)
+    addStones(20, 20, 30, 26)
+    addStones(170, 50, 180, 56)
+    sim.startPosition = { 20, -60, 0 }
+end
+
+function TestRockPickerStrategy:testSpeedsPerStateWithTheDefaults()
+    speedSim({})
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    local v = sim.topSpeed
+    for _, key in ipairs({ 'pass', 'far', 'DRIVING_TO_DUMP', 'DRIVING_TO_FINISH' }) do
+        lu.assertNotNil(v[key], key .. ' was driven')
+    end
+    lu.assertEquals(v.pass, C.DEFAULT_PICKING_SPEED, 'on the pass and its lead-in')
+    lu.assertTrue((v.short or 0) <= C.DEFAULT_PICKING_SPEED, 'short manoeuvres between stones')
+    lu.assertTrue((v.near or 0) <= C.DEFAULT_PICKING_SPEED, 'the end of a long approach')
+    lu.assertEquals(v.far, C.DEFAULT_FIELD_TRANSIT_SPEED, 'to a far lane')
+    lu.assertEquals(v.DRIVING_TO_DUMP, C.DEFAULT_FIELD_TRANSIT_SPEED)
+    lu.assertEquals(v.DRIVING_TO_FINISH, C.DEFAULT_FIELD_TRANSIT_SPEED)
+    lu.assertTrue((v.MOVING_FORWARD or 0) <= C.DEFAULT_PICKING_SPEED)
+    lu.assertEquals(C.DEFAULT_PICKING_SPEED, 8)
+    lu.assertEquals(C.DEFAULT_FIELD_TRANSIT_SPEED, 12)
+end
+
+--- The job's own speeds are used; the transit speed never above the vehicle's field speed, and no speed above the
+--- picker's own speed limit (read from the picker: the Degelman's is 15, here other values so a hard-coded 15
+--- cannot pass).
+function TestRockPickerStrategy:testJobSpeedsAndTheirCaps()
+    speedSim({})
+    sim.jobSpeeds = { pickingSpeed = 6, fieldTransitSpeed = 18 }
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(sim.topSpeed.pass, 6)
+    lu.assertEquals(sim.topSpeed.far, 18)
+    lu.assertEquals(sim.topSpeed.DRIVING_TO_FINISH, 18)
+
+    speedSim({ fieldSpeed = 10 })
+    sim.jobSpeeds = { pickingSpeed = 6, fieldTransitSpeed = 18 }
+    run(80000)
+    lu.assertEquals(sim.topSpeed.far, 10, 'capped by the field speed setting')
+    lu.assertEquals(sim.topSpeed.DRIVING_TO_DUMP, 10)
+
+    speedSim({ pickerSpeedLimit = 7 })
+    sim.jobSpeeds = { pickingSpeed = 9, fieldTransitSpeed = 18 }
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    for key, v in pairs(sim.topSpeed) do
+        lu.assertTrue(v <= 7, key .. ' above the picker limit: ' .. v)
+    end
+    lu.assertEquals(sim.topSpeed.pass, 7)
+    lu.assertEquals(sim.topSpeed.far, 7)
+end
+
+--- Reversing stays at REVERSE_SPEED whatever the job speeds are.
+function TestRockPickerStrategy:testReverseSpeedStays()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    sim.jobSpeeds = { pickingSpeed = 15, fieldTransitSpeed = 25 }
+    run(60000)
+    lu.assertEquals(sim.topSpeed.REVERSE, C.REVERSE_SPEED)
 end
 
 os.exit(lu.LuaUnit.run())
