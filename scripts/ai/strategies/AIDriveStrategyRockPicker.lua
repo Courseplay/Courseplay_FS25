@@ -719,16 +719,37 @@ function AIDriveStrategyRockPicker:getOtherWorkingRigs()
     return rigs
 end
 
---- Is another working rig nearer than OTHER_RIG_NEAR to the tractor?
-function AIDriveStrategyRockPicker:isOtherRigNear()
+--- Is another working rig nearer than OTHER_RIG_NEAR to the tractor (or to the point given)?
+---@param point table|nil pure position, for example a lane's lead-in start
+---@return boolean near
+---@return boolean moving one of the near rigs is moving (OTHER_RIG_MOVING_SPEED)
+function AIDriveStrategyRockPicker:isOtherRigNear(point)
     local p = self:getPose()
+    local near, moving = false, false
     for _, v in ipairs(self:getOtherWorkingRigs()) do
         local x, _, z = getWorldTranslation(v.rootNode)
-        if G.distance(p, { x = x, y = -z }) < C.OTHER_RIG_NEAR then
-            return true
+        local q = { x = x, y = -z }
+        if G.distance(p, q) < C.OTHER_RIG_NEAR or (point and G.distance(point, q) < C.OTHER_RIG_NEAR) then
+            near = true
+            moving = moving or (v.getLastSpeed and v:getLastSpeed() or 0) >= C.OTHER_RIG_MOVING_SPEED
         end
     end
-    return false
+    return near, moving
+end
+
+--- OTHER_RIG_ZONE_PENALTY when the lane starts nearer to another working rig than to this one, else 0.
+---@param others table pure positions of the other working rigs
+function AIDriveStrategyRockPicker:getZonePenalty(l, p, others)
+    if #others == 0 then
+        return 0
+    end
+    local mine = G.distance(p, l.start)
+    for _, q in ipairs(others) do
+        if G.distance(q, l.start) < mine then
+            return C.OTHER_RIG_ZONE_PENALTY
+        end
+    end
+    return 0
 end
 
 --- Another working rig is in the way of this lane (its sweep, or an obstacle at the start next to one): the lane
@@ -737,7 +758,10 @@ end
 function AIDriveStrategyRockPicker:waitForOtherRig(lane, why)
     local key = self:getCellSetKey(lane)
     local since = self.rigBlockedSince[key]
-    if not since then
+    local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+    local _, moving = self:isOtherRigNear(TL)
+    if not since or moving then
+        -- the wait runs out only while the other rig stands (it may be waiting itself)
         since = g_time
         self.rigBlockedSince[key] = since
     end
@@ -867,10 +891,16 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
     -- cluster sweeps by their cheap cost, per cluster lane, and the sweep the exact cost chose
     local sweepsByCost, chosenSweep = {}, {}
     local choiceChecksLeft = C.MANEUVER_CHECKS_PER_CHOICE
+    local others = {}
+    for _, v in ipairs(self:getOtherWorkingRigs()) do
+        local x, _, z = getWorldTranslation(v.rootNode)
+        table.insert(others, toPure(x, z))
+    end
     local lane, _, numExact = RockPickerPlanner.selectNextLane(self.lanes,
             function(l)
+                local penalty = self:getZonePenalty(l, p, others)
                 if l.isCluster then
-                    return sweepsByCost[l][1].cost
+                    return sweepsByCost[l][1].cost + penalty
                 end
                 -- an end a search already failed from is not chosen again: after a replan the lane may come
                 -- back in the direction that failed, and its last try went to the same end again
@@ -888,7 +918,7 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
                         cost = costReversed
                     end
                 end
-                return cost
+                return cost + penalty
             end,
             function(l)
                 if l == exclude or self.skipLanes[l.id] then
@@ -915,7 +945,7 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
                 local cost = self:getExactLaneCost(l, start, p, u, reversedIsCheaper, sweepsByCost, chosenSweep,
                         approaches)
                 choiceChecksLeft = choiceChecksLeft - (before - self.maneuverChecksLeft)
-                return cost
+                return cost + self:getZonePenalty(l, p, others)
             end,
             C.LANE_CANDIDATES)
     self.maneuverChecksLeft = nil
@@ -2173,6 +2203,13 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
         if self:startBackingOut() then
             return
         end
+        local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
+        if self:isOtherRigNear(TL) and self:waitForOtherRig(lane, 'no path with another rig near') then
+            -- the other picker is in the way (ab-1220-j second job: 610 of 620 searches failed): not a try
+            self:info('No path to lane %d with another working rig near, the lane waits', lane.id)
+            self.state = self.states.SELECTING_LANE
+            return
+        end
         self.failedSearchesInRow = self.failedSearchesInRow + 1
         local tries = self:countFailedTry(lane)
         local key = getCellSetKey(lane)
@@ -2262,7 +2299,7 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         -- the drive to the finish position is optional, as on a failed path to it: the work is done
         self:info('Obstacle at start on the way to the finish position, finishing here')
         self:finish()
-    elseif self.pathTarget and self.pathTarget.kind == 'lane' and self:isOtherRigNear() and
+    elseif self.pathTarget and self.pathTarget.kind == 'lane' and (self:isOtherRigNear()) and
             self:waitForOtherRig(self.pathTarget.lane, 'obstacle at the start next to another rig') then
         -- the other picker next to this one (ab-1220-i second job): not a failed try of the lane
         self:info('Obstacle at start next to another working rig, lane %d waits', self.pathTarget.lane.id)

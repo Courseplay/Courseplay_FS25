@@ -2717,6 +2717,59 @@ function TestRockPickerStrategy:testLaneBlockedByAnotherRigWaitsForIt()
     lu.assertEquals(total, 0, 'nothing left over')
 end
 
+--- ab-1220-j second job: two pickers, 610 of 620 searches failed and lanes next to the other picker were left
+--- over after their tries. A search that fails while another working rig is near is not a try: the lane waits while
+--- that rig moves (here for 90 s, twice RIG_WAIT_MS) and is picked when it has gone.
+function TestRockPickerStrategy:testNoPathNextToAMovingRigIsNotATry()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    local other = { name = 'picker 2', rootNode = { x = 50, y = 0, z = -46 } }
+    other.getIsAIActive = function() return sim.otherActive end
+    other.getRootVehicle = function(v) return v end
+    other.getLastSpeed = function() return 6 end
+    sim.otherActive = true
+    table.insert(g_currentMission.vehicleSystem.vehicles, other)
+    sim.directBlocked = true
+    local gone = false
+    sim.noPathTo = function() return not gone end
+    run(200000, function(sim)
+        if not gone and g_time - sim.startTime > 2 * C.RIG_WAIT_MS then
+            gone = true
+            other.rootNode = { x = 115, y = 0, z = -78 }
+        end
+        return false
+    end)
+    lu.assertTrue(gone)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0, 'stones left next to the other rig')
+    lu.assertEquals(sim.s.ledger:getAreas(), 0, 'nothing left over')
+end
+
+--- Two rigs on one field: a lane nearer to the other working rig costs OTHER_RIG_ZONE_PENALTY more, so each rig
+--- keeps to its own side first.
+function TestRockPickerStrategy:testEachRigKeepsToItsOwnSide()
+    newSim(160, 80, { capacity = 4000 })
+    sim.x, sim.z, sim.dx, sim.dz = 88, -40, 0, 1
+    -- the east row nearer to the rig, the other rig next to it
+    addStones(30, 40, 40, 41)
+    addStones(120, 40, 130, 41)
+    local other = { name = 'picker 2', rootNode = { x = 135, y = 0, z = -60 } }
+    other.getIsAIActive = function() return true end
+    other.getRootVehicle = function(v) return v end
+    other.getLastSpeed = function() return 0 end
+    table.insert(g_currentMission.vehicleSystem.vehicles, other)
+    local first
+    run(100000, function(sim)
+        if not first and sim.lowered then
+            first = sim.x
+        end
+        return first ~= nil
+    end)
+    lu.assertNotNil(first)
+    lu.assertTrue(first < 88, string.format('the first pass at x %.1f, on the other rig\'s side', first))
+    lu.assertTrue(C.OTHER_RIG_ZONE_PENALTY > 0)
+end
+
 --- dense square of ab-1220-i, one picker: 89 m2 left as blocked. A tree 8 m to either side of a lane end blocks
 --- the U-turn there but not one after driving on (EXIT_STRAIGHTS): the lane is driven whole.
 function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
