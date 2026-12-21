@@ -284,14 +284,32 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Callbacks for the settings to manipulate the gui elements.
 ------------------------------------------------------------------------------------------------------------------------
+function CpCourseGeneratorSettings:isSwathCourseSettingVisible()
+    return CpSwathCourseGenerator ~= nil and CpSwathCourseGenerator.isSupportedVehicle(self)
+end
+
+function CpCourseGeneratorSettings:isSwathCourseActive()
+    local spec = CpCourseGeneratorSettings.getSpec(self)
+    return spec ~= nil and spec.swathCourse ~= nil and spec.swathCourse:getValue()
+        and CpCourseGeneratorSettings.isSwathCourseSettingVisible(self)
+end
+
+function CpCourseGeneratorSettings:isSwathAutoRescanVisible()
+    return CpCourseGeneratorSettings.isSwathCourseActive(self)
+end
+
+function CpCourseGeneratorSettings:isStandardCourseSettingVisible()
+    return not CpCourseGeneratorSettings.isSwathCourseActive(self)
+end
+
 function CpCourseGeneratorSettings:hasMoreThenOneVehicle()
     local spec = CpCourseGeneratorSettings.getSpec(self)  
-    return spec.multiTools:getValue() > 1
+    return not CpCourseGeneratorSettings.isSwathCourseActive(self) and spec.multiTools:getValue() > 1
 end
 
 function CpCourseGeneratorSettings:hasHeadlandsSelected()
     local spec = CpCourseGeneratorSettings.getSpec(self)  
-    return spec.numberOfHeadlands:getValue() > 0
+    return not CpCourseGeneratorSettings.isSwathCourseActive(self) and spec.numberOfHeadlands:getValue() > 0
 end
 
 function CpCourseGeneratorSettings:isNarrowFieldEnabled()
@@ -303,7 +321,7 @@ end
 function CpCourseGeneratorSettings:canStartOnRows()
     local spec = CpCourseGeneratorSettings.getSpec(self)  
     -- start on rows does not work for narrow field patterns
-    return spec.numberOfHeadlands:getValue() > 0 and not spec.narrowField:getValue()
+    return CpCourseGeneratorSettings.hasHeadlandsSelected(self) and not spec.narrowField:getValue()
 end
 
 --- Only show the work width, if the bale finder can't be started.

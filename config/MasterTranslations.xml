@@ -1005,6 +1005,22 @@
 			<Text language="de"><![CDATA[Einstellungen Insel]]></Text>
 			<Text language="en"><![CDATA[Settings island]]></Text>
 		</Translation>
+		<Translation name="CP_vehicle_courseGeneratorSetting_swathCourse_title">
+			<Text language="de"><![CDATA[Schwaden automatisch scannen]]></Text>
+			<Text language="en"><![CDATA[Auto-scan field swaths]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_courseGeneratorSetting_swathCourse_tooltip">
+			<Text language="de"><![CDATA[Scannt automatisch Schwaden auf dem Feld für Ballenpressen, Ladewagen und Häcksler/Mähdrescher mit Pickup-Vorsatz.]]></Text>
+			<Text language="en"><![CDATA[Automatically scans swaths on the field for balers, forage wagons, and combines with pickup headers.]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_title">
+			<Text language="de"><![CDATA[Nach Durchgang neu scannen]]></Text>
+			<Text language="en"><![CDATA[Auto-rescan after pass]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_tooltip">
+			<Text language="de"><![CDATA[Scannt das Feld nach Abschluss der Schwadroute erneut, um neue oder verbleibende Schwaden aufzunehmen.]]></Text>
+			<Text language="en"><![CDATA[Automatically rescans the field after finishing a swath course to pick up newly dropped or remaining swaths.]]></Text>
+		</Translation>
 		<Translation name="CP_vehicle_courseGeneratorSetting_workWidth_title">
 			<Text language="de"><![CDATA[Arbeitsbreite]]></Text>
 			<Text language="en"><![CDATA[Work width]]></Text>

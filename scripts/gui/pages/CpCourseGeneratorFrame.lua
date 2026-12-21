@@ -526,6 +526,10 @@ function CpCourseGeneratorFrame:onFrameClose()
 	self.statusMessages = {}
 	self:updateStatusMessages()
 	self.startJobPending = false
+	if CpSwathCourseGenerator ~= nil then
+		CpSwathCourseGenerator.cancelForVehicle(self.currentJobVehicle)
+	end
+	self.generateCoursePending = false
 	CpCourseGeneratorFrame:superClass().onFrameClose(self)
 end
 
@@ -1828,6 +1832,10 @@ function CpCourseGeneratorFrame:setJobMenuVisible(isVisible)
 	self.jobTypeElement:setVisible(isVisible)
 	self.jobMenuLayout:setVisible(isVisible)
 	if not isVisible then
+		if CpSwathCourseGenerator ~= nil then
+			CpSwathCourseGenerator.cancelForVehicle(self.currentJobVehicle)
+		end
+		self.generateCoursePending = false
 		self.currentJob = nil
 		self.currentJobVehicle = nil
 		self:updateCourseGenerator(false)

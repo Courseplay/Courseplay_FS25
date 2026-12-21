@@ -33,6 +33,7 @@ AIDriveStrategyFieldWorkCourse.myStates = {
     TEMPORARY = {},
     RETURNING_TO_START = {},
     DRIVING_TO_WORK_START_WAYPOINT = { showTurnContextDebug = true },
+    SWATH_RESCANNING = {},
 }
 
 AIDriveStrategyFieldWorkCourse.normalFillLevelFullPercentage = 99.5
@@ -47,9 +48,17 @@ function AIDriveStrategyFieldWorkCourse:init(task, job)
     self.aiOffsetX, self.aiOffsetZ = 0, 0
     self.debugChannel = CpDebug.DBG_FIELDWORK
     self.waitingForPrepare = CpTemporaryObject(false)
+    self.swathScanCycle = 1
+    self.swathPeak = 0
+    self.swathPrevLines = nil
+    self.swathNoRemovalCycles = 0
+    self.swathFieldPolygon = nil
 end
 
 function AIDriveStrategyFieldWorkCourse:delete()
+    if CpSwathCourseGenerator ~= nil then
+        CpSwathCourseGenerator.cancelForVehicle(self.vehicle)
+    end
     AIDriveStrategyCourse.delete(self)
     self:raiseImplements()
     TurnContext.deleteNodes(self.turnNodes)
@@ -59,6 +68,23 @@ end
 --- Start a fieldwork course. We expect that something else dropped us off close enough to startIx so
 --- the most we need is an alignment course to lower the implements
 function AIDriveStrategyFieldWorkCourse:start(course, startIx, jobParameters)
+    if course:isSwathCourse() then
+        self.swathPeak = math.max(self.swathPeak or 0, course.swathFieldPeak or 0)
+        if self.swathFieldPolygon == nil then
+            self.swathFieldPolygon = self.vehicle:cpGetFieldPolygon()
+        end
+        if course:isOnConnectingPath(startIx) then
+            local resolvedIx = 1
+            for i = startIx, course:getNumberOfWaypoints() do
+                if not course:isOnConnectingPath(i) then
+                    resolvedIx = i
+                    break
+                end
+            end
+            self:debug('Swath start waypoint %d is on a connecting path, advancing to %d', startIx, resolvedIx)
+            startIx = resolvedIx
+        end
+    end
     self:showAllInfo('Starting field work at waypoint %d', startIx)
     self:updateFieldworkOffset(course)
     self.fieldWorkCourse = course
@@ -194,7 +220,7 @@ function AIDriveStrategyFieldWorkCourse:getDriveData(dt, vX, vY, vZ)
         -- here delays the check for another cycle.
         self.state = self.states.WAITING_FOR_LOWER
         self:setMaxSpeed(0)
-    elseif self.state == self.states.WAITING_FOR_PATHFINDER then
+    elseif self.state == self.states.WAITING_FOR_PATHFINDER or self.state == self.states.SWATH_RESCANNING then
         self:setMaxSpeed(0)
     elseif self.state == self.states.WORKING then
         self:setMaxSpeed(self.settings.fieldWorkSpeed:getValue())
@@ -455,6 +481,18 @@ end
 --- State changes
 -----------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyFieldWorkCourse:finishFieldWork()
+    if self.fieldWorkCourse ~= nil and self.fieldWorkCourse:isSwathCourse()
+        and self.courseGeneratorSettings ~= nil and self.courseGeneratorSettings.swathAutoRescan ~= nil
+        and self.courseGeneratorSettings.swathAutoRescan:getValue()
+        and CpSwathCourseGenerator ~= nil and CpSwathCourseGenerator.isSupportedVehicle(self.vehicle)
+        and self.swathScanCycle < CpSwathCourseGenerator.MAX_SCAN_CYCLES then
+        self:startSwathRescan()
+        return
+    end
+    self:finishFieldWorkAfterDone()
+end
+
+function AIDriveStrategyFieldWorkCourse:finishFieldWorkAfterDone()
     if (self.settings.returnToStart:getValue() and self.fieldWorkCourse:startsWithHeadland()) or
             self.settings.restartCourseAtEnd:getValue() then
         self:debug('Fieldwork ended, returning to first waypoint.')
@@ -463,6 +501,131 @@ function AIDriveStrategyFieldWorkCourse:finishFieldWork()
     else
         self:debug('Fieldwork ended, stopping job.')
         self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
+    end
+end
+
+function AIDriveStrategyFieldWorkCourse:getSwathFieldProbePosition()
+    if self.fieldWorkCourse ~= nil then
+        local n = self.fieldWorkCourse:getNumberOfWaypoints()
+        if n > 0 then
+            local mid = math.ceil(n / 2)
+            for offset = 0, n - 1 do
+                for _, sign in ipairs({ 1, -1 }) do
+                    local ix = mid + offset * sign
+                    if ix >= 1 and ix <= n and not self.fieldWorkCourse:isOnConnectingPath(ix) then
+                        local wx, _, wz = self.fieldWorkCourse:getWaypointPosition(ix)
+                        return wx, wz
+                    end
+                end
+            end
+        end
+    end
+    local dirNode = self.vehicle:getAIDirectionNode()
+    local vx, _, vz = getWorldTranslation(dirNode)
+    return vx, vz
+end
+
+function AIDriveStrategyFieldWorkCourse:startSwathRescan()
+    self:info('Swath course finished (cycle %d), starting automatic field rescan', self.swathScanCycle)
+    self:raiseImplements()
+    self:setMaxSpeed(0)
+    self.state = self.states.SWATH_RESCANNING
+
+    local fieldPolygon = self.swathFieldPolygon or self.vehicle:cpGetFieldPolygon()
+    if fieldPolygon ~= nil then
+        self:launchSwathRescan(fieldPolygon)
+        return
+    end
+
+    local probeX, probeZ = self:getSwathFieldProbePosition()
+    self.swathProbeX, self.swathProbeZ = probeX, probeZ
+    self:info('Swath rescan: field polygon missing, detecting boundary at (%.1f, %.1f)', probeX, probeZ)
+    if self.vehicle.cpIsFieldBoundaryDetectionRunning ~= nil and not self.vehicle:cpIsFieldBoundaryDetectionRunning() then
+        self.vehicle:cpDetectFieldBoundary(probeX, probeZ, self, self.onSwathFieldBoundaryDetected)
+    else
+        self:launchSwathRescan(nil)
+    end
+end
+
+function AIDriveStrategyFieldWorkCourse:onSwathFieldBoundaryDetected(vehicle, fieldPolygon, islandPolygons)
+    if self.state ~= self.states.SWATH_RESCANNING then
+        return
+    end
+    if fieldPolygon ~= nil then
+        self.swathFieldPolygon = fieldPolygon
+        self:launchSwathRescan(fieldPolygon)
+    else
+        self:info('Swath rescan: boundary detection failed, falling back to farmland polygon')
+        self:launchSwathRescan(nil)
+    end
+end
+
+function AIDriveStrategyFieldWorkCourse:launchSwathRescan(fieldPolygon)
+    if self.state ~= self.states.SWATH_RESCANNING then
+        return
+    end
+    local dirNode = self.vehicle:getAIDirectionNode()
+    local vx, _, vz = getWorldTranslation(dirNode)
+    local dx, _, dz = localDirectionToWorld(dirNode, 0, 0, 1)
+
+    CpSwathCourseGenerator.startAsyncGeneration(
+        { x = vx, z = vz },
+        self.vehicle,
+        self.courseGeneratorSettings,
+        fieldPolygon,
+        self,
+        self.onSwathRescanFinished,
+        {
+            startDirX = dx,
+            startDirZ = dz,
+            allowFallbackFieldLookup = true,
+            fieldProbeX = self.swathProbeX or vx,
+            fieldProbeZ = self.swathProbeZ or vz,
+            referencePeak = (self.swathPeak ~= nil and self.swathPeak > 0) and self.swathPeak or nil,
+            prevLines = self.swathPrevLines,
+            maxSwaths = CpSwathCourseGenerator.RESCAN_MAX_SWATHS,
+            scanBudget = CpSwathCourseGenerator.RESCAN_SCAN_BUDGET,
+            setCourseOnVehicle = false,
+        }
+    )
+end
+
+function AIDriveStrategyFieldWorkCourse:onSwathRescanFinished(newCourse, info)
+    if self.state ~= self.states.SWATH_RESCANNING then
+        return
+    end
+    info = info or {}
+    self.swathPeak = math.max(self.swathPeak or 0, info.fieldPeak or 0)
+    if info.overlap ~= nil and info.overlap >= CpSwathCourseGenerator.OVERLAP_FRACTION then
+        self.swathNoRemovalCycles = self.swathNoRemovalCycles + 1
+    else
+        self.swathNoRemovalCycles = 0
+    end
+
+    if newCourse ~= nil and self.swathNoRemovalCycles < CpSwathCourseGenerator.NO_REMOVAL_CYCLES then
+        self.swathScanCycle = self.swathScanCycle + 1
+        self.swathPrevLines = info.plannedLines
+        self.vehicle:setFieldWorkCourse(newCourse)
+        self.fieldWorkCourse = newCourse
+        self.originalGeneratedFieldWorkCourse = newCourse
+        self.fieldWorkCourse:setCurrentWaypointIx(1)
+        self.remainingTime = CpRemainingTime(self.vehicle, newCourse, 1)
+        self:info('Swath rescan cycle %d found %d swath(s), continuing work (%d waypoints)',
+            self.swathScanCycle, info.swathsFound or 0, newCourse:getNumberOfWaypoints())
+
+        local transferCourse = info.initialTransferCourse
+        if transferCourse ~= nil and transferCourse:getNumberOfWaypoints() >= 2 then
+            self:startAlignmentTurn(newCourse, 1, transferCourse, 1)
+        elseif newCourse:getDistanceBetweenVehicleAndWaypoint(self.vehicle, 1) > 2 * self.turningRadius then
+            self:startAlignmentTurn(newCourse, 1)
+        else
+            self:startCourse(newCourse, 1)
+            self.state = self.states.INITIAL
+        end
+    else
+        self:info('Swath rescan finished after %d cycle(s) (reason=%s, noRemoval=%d), stopping job',
+            self.swathScanCycle, tostring(info.reason), self.swathNoRemovalCycles)
+        self:finishFieldWorkAfterDone()
     end
 end
 
@@ -632,6 +795,18 @@ function AIDriveStrategyFieldWorkCourse:startConnectingPath(ix)
         local fm, bm = self:getFrontAndBackMarkers()
         self.turnContext = RowStartOrFinishContext(self.vehicle, self.fieldWorkCourse, targetWaypointIx, targetWaypointIx,
                 self.turnNodes, self:getWorkWidth(), fm, bm, self:getTurnEndSideOffset(false), self:getTurnEndForwardOffset())
+        if self.fieldWorkCourse:isSwathCourse() and #connectingPath >= 2 then
+            local directCourse = Course(self.vehicle, connectingPath, true)
+            local fwdIx, found = directCourse:getNextFwdWaypointIxFromVehiclePosition(
+                1, self.vehicle:getAIDirectionNode(), self.turningRadius)
+            if found and fwdIx < directCourse:getNumberOfWaypoints()
+                and directCourse:getDistanceBetweenVehicleAndWaypoint(self.vehicle, fwdIx) < 1.5 * self.turningRadius then
+                self:debug('Swath connecting path has %d waypoints, starting directly at waypoint %d',
+                    #connectingPath, fwdIx)
+                self:startCourseToWorkStart(directCourse:copy(self.vehicle, fwdIx))
+                return
+            end
+        end
         local _, steeringLength = AIUtil.getSteeringParameters(self.vehicle)
         local targetNode, zOffset = self.turnContext:getTurnEndNodeAndOffsets(steeringLength)
         local context = PathfinderContext(self.vehicle):allowReverse(self:getAllowReversePathfinding())

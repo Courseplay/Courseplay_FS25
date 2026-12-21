@@ -39,12 +39,22 @@ function CourseGeneratorInterface:startGeneration(startPosition, vehicle, settin
     self.vehicle = vehicle
     self.object = object
     self.onFinishedFunc = onFinishedFunc
+    if settings ~= nil and settings.swathCourse ~= nil and settings.swathCourse:getValue()
+        and CpSwathCourseGenerator ~= nil and CpSwathCourseGenerator.isSupportedVehicle(vehicle) then
+        CpSwathCourseGenerator.startAsyncGeneration(startPosition, vehicle, settings, fieldPolygon,
+                self, self.onSwathGenerationFinished)
+        return
+    end
     local ok, course = self:generate(fieldPolygon, startPosition, vehicle, settings, islandPolygons)
     if ok then
         self:triggerCallback(course)
     else
         self:triggerCallback(nil)
     end
+end
+
+function CourseGeneratorInterface:onSwathGenerationFinished(course, info)
+    self:triggerCallback(course)
 end
 
 function CourseGeneratorInterface:onFieldDetectionFinished(vehicle, fieldPolygon, islandPolygons)
