@@ -161,7 +161,7 @@ RockPickerConstants = {
     --- A cluster sweep with no room for a U-turn at its end (toward a field end of a narrow field: on field 42, 39 m
     --- wide, no forward sweep fits a stone 6 to 10 m from a long edge and 15 m from an end) is planned when the rig
     --- has a reverser node and a U-turn fits after reversing straight back along its own track this far, m. The
-    --- picker is raised first (the reverse guard). No source; MAX_REVERSE_SEGMENT.
+    --- picker is raised first (the reverse guard). No source; the first MAX_REVERSE_SEGMENT.
     REVERSE_OUT_LENGTH = 12,
     --- A search failed where the rig can not turn back (no U-turn fits to either side): the rig backs straight out,
     --- the picker raised, to the first pose up to BACK_OUT_MAX_LENGTH back, in BACK_OUT_STEP steps, where a U-turn
@@ -232,9 +232,10 @@ RockPickerConstants = {
     --- by. Courseplay's own strategies turn reverse pathfinding off with a towed tool
     --- (AIDriveStrategyCourse.lua:134); this fallback is the only reverse search with one.
     ALLOW_REVERSE_FALLBACK = true,
-    --- Longest reverse segment of a fallback path, m. No source: short enough that the reverse driver keeps a
-    --- trailed tool straight; a longer one is a failed search.
-    MAX_REVERSE_SEGMENT = 12,
+    --- Longest reverse segment of a fallback path, m; a longer one is a failed search. No source: 12 m rejected
+    --- 21 reverse paths in scatter-1221-f and 22 in ab-1220-j (every one found), 25 m is a design value that a
+    --- straight reverse of the Degelman rig (hitch to axle 3.9 m) still keeps in line; not measured in game.
+    MAX_REVERSE_SEGMENT = 25,
     --- The last forward part of a fallback path before the goal, at least this many rig lengths: the picker lines
     --- up again before the lead-in. No source.
     MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS = 1,

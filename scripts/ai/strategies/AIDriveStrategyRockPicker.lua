@@ -1616,6 +1616,8 @@ end
 
 --- A fallback path: no reverse part longer than MAX_REVERSE_SEGMENT, and forward for at least
 --- MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS rig lengths before the goal (the picker lines up again).
+---@return boolean ok
+---@return string|nil why not
 function AIDriveStrategyRockPicker:isReverseCourseOk(course)
     local n = course:getNumberOfWaypoints()
     local reverseRun, forwardRun = 0, 0
@@ -1627,14 +1629,18 @@ function AIDriveStrategyRockPicker:isReverseCourseOk(course)
             reverseRun = reverseRun + d
             forwardRun = 0
             if reverseRun > C.MAX_REVERSE_SEGMENT then
-                return false
+                return false, string.format('a reverse part is longer than %d m', C.MAX_REVERSE_SEGMENT)
             end
         else
             reverseRun = 0
             forwardRun = forwardRun + d
         end
     end
-    return forwardRun >= C.MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS * G.getRigLength(self.rig)
+    local minForward = C.MIN_FORWARD_AFTER_REVERSE_RIG_LENGTHS * G.getRigLength(self.rig)
+    if forwardRun < minForward then
+        return false, string.format('the last forward part is %.1f m, shorter than %.1f m', forwardRun, minForward)
+    end
+    return true
 end
 
 --- Search budget: the long one for a dump or finish path and for a lane approach farther than
@@ -1898,9 +1904,15 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         -- as AIDriveStrategyDriveToFieldWorkStart.lua:189 does for a path with reversing and a towed implement
         course:adjustForTowedImplements(2)
     end
-    if target.reverseSearch and course and not self:isReverseCourseOk(course) then
-        self:info('Path with reversing to the %s goal rejected: a reverse part is longer than %d m or the last ' ..
-                'forward part shorter than the rig', target.kind, C.MAX_REVERSE_SEGMENT)
+    local reverseOk, whyNot = true, nil
+    if target.reverseSearch and course then
+        reverseOk, whyNot = self:isReverseCourseOk(course)
+    end
+    if not reverseOk then
+        -- a failed search for the job report too (scatter-1221-f: "21 pathfinder calls (0 failed)", all rejected)
+        self.stats.pathfinderFailures = self.stats.pathfinderFailures + 1
+        self.stats.reversePathsRejected = (self.stats.reversePathsRejected or 0) + 1
+        self:info('Path with reversing to the %s goal rejected: %s', target.kind, whyNot)
         self:onPathfindingFailedFor(target, false)
         return
     end
@@ -3111,9 +3123,10 @@ function AIDriveStrategyRockPicker:reportAreas()
             byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
             self.numPasses, self.numDumps)
     local st = self.stats
-    self:info('Job: %d lanes planned, %d passes, %d pathfinder calls (%d failed), %d direct drives, prepared ' ..
-            'approaches %d used and %d discarded, search max %d ms total %d ms, %.0f m driven',
-            st.lanesPlanned, self.numPasses, st.pathfinderCalls, st.pathfinderFailures, st.directDrives,
+    self:info('Job: %d lanes planned, %d passes, %d pathfinder calls (%d failed, %d of them reverse paths rejected), ' ..
+            '%d direct drives, prepared approaches %d used and %d discarded, search max %d ms total %d ms, %.0f m driven',
+            st.lanesPlanned, self.numPasses, st.pathfinderCalls, st.pathfinderFailures, st.reversePathsRejected or 0,
+            st.directDrives,
             st.preparedHits, st.preparedDiscards, st.searchMsMax, st.searchMsTotal, st.distance)
     if g_currentMission.addIngameNotification then
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,

@@ -2664,7 +2664,7 @@ end
 function TestRockPickerStrategy:testLongReversePartIsRejected()
     newSim(120, 80, { capacity = 4000 })
     addStones(60, 40, 61, 41)
-    run(5000, function(sim) return sim.s.rig ~= nil end)
+    run(5000, function(sim) return sim.s.lanes ~= nil and #sim.s.lanes > 0 end)
     local s = sim.s
     local function course(reverse, forward)
         local points = {}
@@ -2679,6 +2679,15 @@ function TestRockPickerStrategy:testLongReversePartIsRejected()
     lu.assertTrue(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT - 1, 20)))
     lu.assertFalse(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT + 2, 20)), 'reverse part too long')
     lu.assertFalse(s:isReverseCourseOk(course(6, 3)), 'too little forward before the goal')
+    -- scatter-1221-f and ab-1220-j: every reverse path was rejected at 12 m
+    lu.assertTrue(s:isReverseCourseOk(course(20, 20)), 'a 20 m reverse part')
+    lu.assertTrue(C.MAX_REVERSE_SEGMENT >= 20)
+    -- a rejected path is a failed search in the job report (scatter-1221-f: "21 pathfinder calls (0 failed)")
+    local failures = s.stats.pathfinderFailures
+    s.pathTarget = { kind = 'lane', lane = s.lanes[1], reverseSearch = true }
+    s.state = s.states.WAITING_FOR_PATHFINDER
+    s:onPathfindingFinished(nil, true, course(C.MAX_REVERSE_SEGMENT + 2, 20), false)
+    lu.assertEquals(s.stats.pathfinderFailures, failures + 1, 'the rejected path counts as failed')
 end
 
 --- ab-1220-i second job: two pickers on one square, 307 m2 left as blocked. A lane whose sweep only the other
