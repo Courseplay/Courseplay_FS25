@@ -1072,6 +1072,53 @@ function TestRockPickerStrategy:testUsedUpWaitedLineIsLetGo()
     lu.assertEquals(sim.message.name, 'SUCCESS')
 end
 
+--- After the wait the session points to another line whose point fails its sweep: the line waited for still has
+--- points, so it stays held (it is let go only when used up or when a point elsewhere is chosen).
+function TestRockPickerStrategy:testFailedPointElsewhereKeepsTheWaitedLine()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local other = { name = 'other picker' }
+    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
+    local failSweeps = 0
+    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
+    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
+        if failSweeps > 0 then
+            failSweeps = failSweeps - 1
+            return false
+        end
+        return isSweepClear(self, ...)
+    end
+    run(80000, function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            held = true
+        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
+            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                if s.fieldKey .. ':' .. line.key ~= waitedKey then
+                    s.session.dumpSites[s.fieldKey] = { lineKey = line.key, row = 0, s = line.length }
+                    break
+                end
+            end
+            s.lockTable:releaseDumpSite(other)
+            -- the point on the other line and the next ones fail, more than one update can check
+            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
+            released = true
+        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
+            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
+        end
+        prevState = s.state
+        return false
+    end)
+    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
+    lu.assertTrue(released)
+    lu.assertTrue(stillHeld, 'the line waited for was let go for a failed point elsewhere')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
 --- Once the wait ends, the line is this picker's: the other picker can not take it back before it chose its point.
 function TestRockPickerStrategy:testTheLineIsKeptAfterTheWait()
     newSim(120, 80, { capacity = 200 })

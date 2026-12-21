@@ -1263,17 +1263,18 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             self.skipDumpLines = {}
             self.triedSharedState = false
             self.lockTable:releaseDumpSite(self)
-            self.heldDumpSiteKey = nil
+            self.heldDumpLine = nil
             return
         end
         if not candidate then
             self:stopFull('no dump point passes the checks')
             return
         end
-        if self.heldDumpSiteKey and self.heldDumpSiteKey ~= self:getDumpSiteKey(candidate) then
-            -- the line held from the wait has no point left that passes: it is free for the others again
+        if self.heldDumpLine and candidate.line ~= self.heldDumpLine and self.heldDumpLine.exhausted then
+            -- the line held from the wait has no point left: it is free for the others again (a point on another
+            -- line that is chosen lets it go too, in tryToGoToDumpSite)
             self.lockTable:releaseDumpSite(self)
-            self.heldDumpSiteKey = nil
+            self.heldDumpLine = nil
         end
         if self.dumpSites:isFailed(candidate) then
             self:debug('Dump candidate %s failed before', candidate.key)
@@ -1306,7 +1307,7 @@ function AIDriveStrategyRockPicker:tryToGoToDumpSite()
         -- a line held from a wait, but another one was chosen: leave it
         self.lockTable:releaseDumpSite(self)
     end
-    self.heldDumpSiteKey = nil
+    self.heldDumpLine = nil
     if self.lockTable:tryOccupyDumpSite(self, key) then
         -- (d)
         self:debug('Driving to dump point %s', candidate.key)
@@ -1322,8 +1323,8 @@ function AIDriveStrategyRockPicker:waitForDumpSite(dt)
     if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
         -- the other picker may have dumped on the point chosen before the wait: choose again from the session.
         -- The line stays held while choosing (bounded by the points of the line), so the other picker can not
-        -- take it back; selectDumpSite lets it go when the candidates move on to another line.
-        self.heldDumpSiteKey = self:getDumpSiteKey(self.dumpCandidate)
+        -- take it back; it is let go when a point on another line is chosen or the line is used up.
+        self.heldDumpLine = self.dumpCandidate.line
         self.nextDumpCandidate = nil
         self.triedSharedState = false
         self.state = self.states.SELECTING_DUMP
