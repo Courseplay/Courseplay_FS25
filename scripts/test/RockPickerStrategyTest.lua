@@ -486,7 +486,17 @@ function AIDriveStrategyCourse:setAIVehicle(vehicle, jobParameters)
     self.settings = vehicle.settings
     self:initializeImplementControllers(vehicle)
     self.ppc = {
-        getCurrentWaypointIx = function() return sim.ix end,
+        -- sim.lookahead: the index is that of the first waypoint at least this far from the tractor, as the pure
+        -- pursuit's current waypoint runs ahead of the vehicle (nil: the waypoint the sim drives to)
+        getCurrentWaypointIx = function()
+            local ix, points = sim.ix, sim.course and sim.course.points
+            if sim.lookahead and points then
+                while points[ix + 1] and (points[ix].x - sim.x) ^ 2 + (points[ix].z - sim.z) ^ 2 < sim.lookahead ^ 2 do
+                    ix = ix + 1
+                end
+            end
+            return ix
+        end,
         getGoalPointPosition = function() return sim.x, 0, sim.z end,
         -- the waypoint the sim drives to is a reverse one (a path of the reverse fallback)
         isReversing = function() return sim.course ~= nil and sim.course.points[sim.ix] ~= nil and
@@ -3618,6 +3628,33 @@ function TestRockPickerStrategy:testPickCycleLowersStandingAndWaitsForTheWorkAre
     end
     lu.assertEquals(perPass, sim.s.numPasses, 'a line per pass')
     lu.assertNotNil(report, 'the job report')
+end
+
+--- The rig stops to lower at the lead-in point, not before it: the pure pursuit's current waypoint is the one at the
+--- end of the goal point's segment, a look-ahead distance in front of the tractor (PurePursuitController.lua:494-523;
+--- sim.lookahead 4 m here), so being on the lane part of the course alone is not enough. Every lowering
+--- starts with the tractor no more than LOWER_STOP_TOLERANCE short of the lead-in start along the lane.
+function TestRockPickerStrategy:testLoweringStartsAtTheLeadInPoint()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    sim.lookahead = 4
+    for _, y in ipairs({ 20, 30, 40, 50 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    local worst, n = math.huge, 0
+    local start = AIDriveStrategyRockPicker.startStationaryLowering
+    AIDriveStrategyRockPicker.startStationaryLowering = function(self, lane, s)
+        if self.leadInStart then
+            n = n + 1
+            worst = math.min(worst, G.dot(G.sub(self:getPose(), self.leadInStart), lane.h))
+        end
+        return start(self, lane, s)
+    end
+    run(120000)
+    AIDriveStrategyRockPicker.startStationaryLowering = start
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(n >= 4, n .. ' lowerings')
+    lu.assertTrue(worst >= -C.LOWER_STOP_TOLERANCE - 1e-6,
+            string.format('lowered %.2f m before the lead-in start', -worst))
 end
 
 --- A work area that never reports working: raised and lowered once more after STATIONARY_LOWER_TIMEOUT_MS, then the
