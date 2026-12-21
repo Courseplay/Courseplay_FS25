@@ -691,7 +691,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
     -- Objects, trees and vehicles. The default flags have no TERRAIN_DELTA bit ("Tip anything",
     -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
     -- (PathfinderCollisionDetector.lua:86-88). Heaps are checked above instead (E2).
-    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false, CpUtil.getDefaultCollisionFlags())
+    local detector = RockPickerCollision.createDetector(self.vehicle)
     local byRig = false
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
@@ -713,8 +713,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
                 -- another working rig is in the way for now, not for good: the same box without them
                 local others = self:getOtherWorkingRigs()
                 if #others > 0 then
-                    local without = PathfinderCollisionDetector(self.vehicle, others, nil, false,
-                            CpUtil.getDefaultCollisionFlags())
+                    local without = RockPickerCollision.createDetector(self.vehicle, others)
                     if self:findCollidingShapes(without, box) == 0 then
                         byRig, detector, hits = true, without, 0
                         self.lastSweepHit = { text = tostring(detector.collidingShapesText), x = x, z = z, byRig = true }
@@ -1586,7 +1585,7 @@ function AIDriveStrategyRockPicker:hasObjectNear(x, y, z)
         self.sweepNode = CpUtil.createNode('rockPickerSweep', 0, 0, 0)
     end
     self.outsideDetector = self.outsideDetector or
-            PathfinderCollisionDetector(self.vehicle, nil, nil, false, CpUtil.getDefaultCollisionFlags())
+            RockPickerCollision.createDetector(self.vehicle)
     setTranslation(self.sweepNode, x, y, z)
     setRotation(self.sweepNode, 0, 0, 0)
     local half = C.OUTSIDE_GROUND_CELL / 2 + C.OUTSIDE_OBJECT_CLEARANCE

@@ -263,6 +263,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/controllers/TreePlanterController.lua"/>
 
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerConstants.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerCollision.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerGeometry.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerPlanner.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerHopper.lua"/>

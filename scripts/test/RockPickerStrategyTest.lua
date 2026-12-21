@@ -15,6 +15,7 @@ require('RockPickerRecovery')
 require('RockPickerLockTable')
 require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
+require('RockPickerCollision')
 require('RockPickerScanner')
 -- the real Dubins solver (pathfinder/Dubins.lua) for the manoeuvre tests (newSim option realDubins), hidden otherwise
 package.path = package.path .. ";../pathfinder/?.lua"

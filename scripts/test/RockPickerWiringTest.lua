@@ -706,4 +706,49 @@ function TestRockPickerPathfinder:testContextDefaultsLeaveOtherJobsAsBefore()
     lu.assertEquals(context._nodeValidator, validator)
 end
 
+--- An overlap callback that returns a false value stops the overlap test: the engine's collecting callbacks return
+--- true (TensionBelts:objectOverlapCallback, TensionBelts.lua:959), the stopping ones false
+--- (AIFieldCourseTurnCollisionCheck.lua:74). PathfinderCollisionDetector:_overlapBoxCallback returns nothing for the
+--- terrain (no fill type), the own rig and ignored nodes, so a box that touches the terrain first never sees the object
+--- next to it. Bench C (fb23935c s1): the rig drove 1.8 m outside the field over a creek's collision (group 255) that
+--- the test's probe, which returns true for the terrain, found. The rock picker's detector sees every overlap.
+local function creekBoxHits(makeDetector)
+    local hits
+    withGlobals({
+        Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
+        g_currentMission = { nodeToObject = {} },
+        ClassIds = { TERRAIN_TRANSFORM_GROUP = 'terrain', SHAPE = 'shape' },
+        getHasClassId = function(id, class) return id == 'terrain' and class == 'terrain' or class == 'shape' end,
+        DensityMapHeightUtil = { getFillTypeAtLine = function() return nil end },
+        FillType = { UNKNOWN = 0 },
+        -- the game's Lua has unpack; Lua 5.2+ only table.unpack
+        unpack = unpack or table.unpack,
+        getWorldRotation = function() return 0, 0, 0 end,
+        localToWorld = function() return 10, 1, 20 end,
+        MathUtil = { getDirectionFromYRotation = function() return 0, 1 end },
+        CpUtil = { getDefaultCollisionFlags = function() return 1 end, getName = function() return 'x' end },
+        PathfinderUtil = { addOverlapBox = function() end, elementOf = function() return false end },
+        -- the terrain first, then the creek's collision; a false value from the callback ends the test
+        overlapBox = function(_, _, _, _, _, _, _, _, _, callback, target)
+            for _, id in ipairs({ 'terrain', 'creek' }) do
+                if not target[callback](target, id) then
+                    return
+                end
+            end
+        end,
+    }, function()
+        dofile('../pathfinder/PathfinderCollisionDetector.lua')
+        dofile('../ai/rockPicker/RockPickerCollision.lua')
+        local vehicle = { getRootVehicle = function(v) return v end }
+        hits = makeDetector(vehicle):findCollidingShapes('node', vehicle, { width = 1.5, length = 1.5, xOffset = 0, zOffset = 0 })
+    end)
+    return hits
+end
+
+function TestRockPickerPathfinder:testTheJobsDetectorSeesAnObjectBehindTheTerrain()
+    -- upstream's detector stops at the terrain (kept as it is, it is shared code)
+    lu.assertEquals(creekBoxHits(function(v) return PathfinderCollisionDetector(v, nil, nil, false, 1) end), 0)
+    lu.assertEquals(creekBoxHits(function(v) return RockPickerCollision.createDetector(v) end), 1)
+end
+
 os.exit(lu.LuaUnit.run())
