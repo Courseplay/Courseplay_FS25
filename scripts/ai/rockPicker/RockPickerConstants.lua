@@ -120,19 +120,41 @@ RockPickerConstants = {
     CELL_COVERED_SHARE = 0.95,
     --- Sample step when looking for an existing STONE heap along a dump line, m (F15).
     HEAP_PROBE_STEP = 2,
-    --- Scattered stones (findings F8, F9). Patches of at most this many cells are planned as scatter: their cells
-    --- are merged into passes along one heading instead of a lane set per patch.
+    --- Scattered stones (findings F8, F9). Patches of at most this many cells are planned as scatter: stone clusters
+    --- picked one by one (CLUSTER_RADIUS) instead of a lane set per patch.
     SCATTER_PATCH_MAX_CELLS = 4,
     --- A patch of more cells is a rock field with its own lane set only when its cells hold stones on at least
     --- this share of their area on average; thinner patches are scatter (scatter-1221-b: 330 lanes for 726 thin
     --- cells when every cluster of more than 4 cells had its own lanes).
     DENSE_PATCH_MIN_SHARE = 0.5,
-    --- Scatter cells in one work width along the heading are one pass while the empty ground between two of them
-    --- is at most this long, m. A new pass costs an approach (a turn of the 8 m turning radius, a half circle is
-    --- 25 m, plus the lead-in, about 10 m) and, where the way is not clear, a search that may fail; 50 m of
-    --- straight driving at work speed is cheaper than that. Was 24 m: field 42 of scatter-1221-b got 330 lanes.
-    --- No source beyond that estimate.
-    SCATTER_LINK_GAP = 50,
+    --- Scattered stones are picked cluster by cluster (the user, 2026-12-21: "a tractor drives around to different
+    --- rocks", not along straight lines across the field; on aee27c3a 27 of 33 logged goal headings were 0 or -180):
+    --- a cluster grows from a seed cell over scatter cells at most CLUSTER_LINK_DISTANCE from one of its cells, up to
+    --- CLUSTER_RADIUS from the seed (centre to centre), m; cells one sweep can not hold go back to form clusters of
+    --- their own. No source: a few cell widths.
+    CLUSTER_LINK_DISTANCE = 6,
+    CLUSTER_RADIUS = 12,
+    --- Headings tried for the sweep through a cluster (evenly spaced, from east). No source.
+    CLUSTER_HEADINGS = 16,
+    --- Sweeps of a cluster whose exact approach (a manoeuvre without a search) is tried in one lane choice, the
+    --- cheapest by the cheap cost first. No source.
+    CLUSTER_EXACT_SWEEPS = 3,
+    --- Sub-squares per side of a scanned cell for the stone footprint (RockPickerScanner:getFootprint). With 2 a
+    --- stone in one sub-square is 1 m across for a 1.97 m work width: a sweep at any heading covers it.
+    FOOTPRINT_SUBCELLS = 2,
+    --- A cluster sweep is planned only when the rig, driving straight, fits this many turning radii behind its
+    --- lead-in start: it can arrive there from inside the field. scatter-1221-e on aee27c3a: every failed search on
+    --- field 42 went to a goal at a field end facing back into the field (x -7.7 to -13.7 heading -180 by the east
+    --- edge, -252 heading 0 by the west edge), reachable only by turning in its last few metres. No source for the
+    --- factor: one turning radius is the shortest arc that ends in the goal heading.
+    SWEEP_APPROACH_ROOM_RADII = 1,
+    --- A cluster sweep with no room for a U-turn at its end (toward a field end of a narrow field: on field 42, 39 m
+    --- wide, no forward sweep fits a stone 6 to 10 m from a long edge and 15 m from an end) is planned when the rig
+    --- has a reverser node and a U-turn fits after reversing straight back along its own track this far, m. The
+    --- picker is raised first (the reverse guard). No source; MAX_REVERSE_SEGMENT.
+    REVERSE_OUT_LENGTH = 12,
+    --- Added to the cheap cost of such a sweep, so the choice takes it only when no other sweep is near, m. No source.
+    REVERSE_OUT_PENALTY = 30,
     --- Lanes whose exact approach length (Dubins) is computed when the next lane is chosen; the others are
     --- ranked by the cheap cost only (straight distance + turning radius x heading change), so a choice costs
     --- O(lanes) cheap and this many Dubins solutions.
@@ -140,6 +162,10 @@ RockPickerConstants = {
     --- Failed tries (no path, or the sweep blocked) of a lane's cells before they are left over (scatter-1221-b):
     --- one from each end.
     MAX_TRIES_PER_CELL = 2,
+    --- The same for a stone cluster, whose sweeps of other headings each start from another goal (a failed search
+    --- or a blocked sweep marks its heading): the user's first priority is that every reachable stone is picked
+    --- (2026-12-21). No source; still a bound on the searches per cluster.
+    MAX_TRIES_PER_CLUSTER = 4,
     --- Failed lane searches in a row (no lane reached in between) after which the rest of the field counts as out
     --- of reach and the job finishes with the leftover report. About 8 s of searches at 2000 iterations.
     MAX_FAILED_SEARCHES_IN_ROW = 20,
@@ -166,8 +192,11 @@ RockPickerConstants = {
     --- Candidates longer than this times the straight distance plus 6 turning radii are not checked.
     MANEUVER_MAX_STRETCH = 3,
     --- Manoeuvre checks for one lane choice over all its candidates (the exact cost of a candidate is the length of
-    --- its manoeuvre, LANE_CANDIDATES lanes at most). No in-game timing yet: no source.
-    MANEUVER_CHECKS_PER_CHOICE = 80,
+    --- its manoeuvre, LANE_CANDIDATES lanes at most), and for one candidate (all its sweeps and lead-ins): with one
+    --- budget for all, the near cluster sweeps that need a search used it up and the open lane beyond was never
+    --- checked (testLaneChoiceAvoidsApproachesThatNeedAReversal). No in-game timing yet: no source.
+    MANEUVER_CHECKS_PER_CHOICE = 160,
+    MANEUVER_CHECKS_PER_CANDIDATE = 40,
     --- Added to the Dubins length of a candidate lane that has no clear manoeuvre (it needs a search), m: a lane
     --- reached by a clear manoeuvre up to this much longer is chosen first. No source; a design value.
     NO_MANEUVER_PENALTY = 150,

@@ -47,6 +47,7 @@ AIDriveStrategyRockPicker.myStates = {
     DRIVING_TO_DUMP = {},
     DUMPING = {},
     MOVING_FORWARD = {},
+    REVERSING_OUT = {},
     FOLDING = {},
     DRIVING_TO_FINISH = {},
     FINISHED = {},
@@ -373,6 +374,8 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self:updateDump(dt)
     elseif state == self.states.MOVING_FORWARD then
         self:setMaxSpeed(self:getPickingSpeed())
+    elseif state == self.states.REVERSING_OUT then
+        self:setMaxSpeed(C.REVERSE_SPEED)
     elseif state == self.states.FOLDING then
         self:setMaxSpeed(0)
         self:updateFolding(dt)
@@ -383,7 +386,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     end
     if (state == self.states.DRIVING_TO_LANE or state == self.states.PICKING or
             state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
-            state == self.states.DRIVING_TO_FINISH) and self.pickerController and
+            state == self.states.REVERSING_OUT or state == self.states.DRIVING_TO_FINISH) and self.pickerController and
             not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
         -- E8: the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass),
         -- waiting at most TIP_STATE_TIMEOUT_MS, as for the close after a dump
@@ -461,6 +464,8 @@ function AIDriveStrategyRockPicker:measure()
         return
     end
     self.rig = rig
+    -- a sweep with no U-turn room at its end may reverse out straight (RockPickerPlanner.fitsWithReverseOut)
+    rig.canReverseOut = C.ALLOW_REVERSE_FALLBACK and self:hasReverserNode()
     self.cellSize = rig.work.width
     self.laneSpacing = math.max(0.5, rig.work.width - C.LANE_SPACING_REDUCTION)
     self.leadIn = G.getLeadInLength(rig.hitchToAxle)
@@ -838,9 +843,14 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
     local start = startState or toState3D(p, u)
     local reversedIsCheaper = {}
     local approaches = {}
-    self.maneuverChecksLeft = C.MANEUVER_CHECKS_PER_CHOICE
+    -- cluster sweeps by their cheap cost, per cluster lane, and the sweep the exact cost chose
+    local sweepsByCost, chosenSweep = {}, {}
+    local choiceChecksLeft = C.MANEUVER_CHECKS_PER_CHOICE
     local lane, _, numExact = RockPickerPlanner.selectNextLane(self.lanes,
             function(l)
+                if l.isCluster then
+                    return sweepsByCost[l][1].cost
+                end
                 -- an end a search already failed from is not chosen again: after a replan the lane may come
                 -- back in the direction that failed, and its last try went to the same end again
                 local failed = self.failedEnds[self:getCellSetKey(l)] or {}
@@ -867,35 +877,87 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
                     lockedByOther = true
                     return false
                 end
+                if l.isCluster then
+                    -- a cluster without a sweep left that has not failed is not a candidate
+                    sweepsByCost[l] = self:getOpenSweeps(l, p, u)
+                    return #sweepsByCost[l] > 0
+                end
                 return true
             end,
             function(l)
                 return self:isPriorityLane(l)
             end,
             function(l)
-                -- the exact cost: the length of a clear approach without a search (the field edge and the
-                -- picker swing are in it), else the Dubins length plus NO_MANEUVER_PENALTY (scatter-1221-d:
-                -- the Dubins length chose goals 6 to 11 m away that need a loop over the field edge)
-                local T0, h
-                if reversedIsCheaper[l] then
-                    local TL
-                    TL, h = RockPickerPlanner.getReversedLeadInStart(l, self.rig, self.leadIn)
-                    T0 = G.offset(TL, h, self.leadIn, 0)
-                else
-                    T0, h = RockPickerPlanner.getLanePoses(l, self.rig, self.leadIn), l.h
-                end
-                local course, goal, length = self:findAnalyticApproach(start, l, T0, h, p, u)
-                if course then
-                    approaches[l] = { course = course, goal = goal, from = p, u = u }
-                    return length
-                end
-                return self:getDubinsDistance(l, start, reversedIsCheaper[l]) + C.NO_MANEUVER_PENALTY
+                -- each candidate its own share of the budget
+                self.maneuverChecksLeft = math.min(C.MANEUVER_CHECKS_PER_CANDIDATE, choiceChecksLeft)
+                local before = self.maneuverChecksLeft
+                local cost = self:getExactLaneCost(l, start, p, u, reversedIsCheaper, sweepsByCost, chosenSweep,
+                        approaches)
+                choiceChecksLeft = choiceChecksLeft - (before - self.maneuverChecksLeft)
+                return cost
             end,
             C.LANE_CANDIDATES)
     self.maneuverChecksLeft = nil
+    return self:onLaneChosen(lane, p, u, lockedByOther, numExact, reversedIsCheaper, sweepsByCost, chosenSweep,
+            approaches)
+end
+
+--- The exact cost of a candidate lane in chooseLane.
+function AIDriveStrategyRockPicker:getExactLaneCost(l, start, p, u, reversedIsCheaper, sweepsByCost, chosenSweep,
+                                                    approaches)
+    -- the exact cost: the length of a clear approach without a search (the field edge and the
+    -- picker swing are in it), else the Dubins length plus NO_MANEUVER_PENALTY (scatter-1221-d:
+    -- the Dubins length chose goals 6 to 11 m away that need a loop over the field edge)
+    if l.isCluster then
+        -- the cheapest few sweeps of the cluster: the shortest clear manoeuvre wins
+        local best, bestLength
+        for i = 1, math.min(C.CLUSTER_EXACT_SWEEPS, #sweepsByCost[l]) do
+            local s = sweepsByCost[l][i].lane
+            local T0 = RockPickerPlanner.getLanePoses(s, self.rig, self.leadIn)
+            local course, goal, length = self:findAnalyticApproach(start, s, T0, s.h, p, u)
+            if course and (not bestLength or length < bestLength) then
+                best, bestLength = s, length
+                approaches[s] = { course = course, goal = goal, from = p, u = u }
+            end
+        end
+        if best then
+            chosenSweep[l] = best
+            return bestLength
+        end
+        local s = sweepsByCost[l][1] and sweepsByCost[l][1].lane
+        chosenSweep[l] = s
+        return s and self:getDubinsDistance(s, start) + C.NO_MANEUVER_PENALTY or math.huge
+    end
+    local T0, h
+    if reversedIsCheaper[l] then
+        local TL
+        TL, h = RockPickerPlanner.getReversedLeadInStart(l, self.rig, self.leadIn)
+        T0 = G.offset(TL, h, self.leadIn, 0)
+    else
+        T0, h = RockPickerPlanner.getLanePoses(l, self.rig, self.leadIn), l.h
+    end
+    local course, goal, length = self:findAnalyticApproach(start, l, T0, h, p, u)
+    if course then
+        approaches[l] = { course = course, goal = goal, from = p, u = u }
+        return length
+    end
+    return self:getDubinsDistance(l, start, reversedIsCheaper[l]) + C.NO_MANEUVER_PENALTY
+end
+
+--- After chooseLane: the chosen cluster sweep or the reversed lane replaces the lane; the approach is kept.
+function AIDriveStrategyRockPicker:onLaneChosen(lane, p, u, lockedByOther, numExact, reversedIsCheaper, sweepsByCost,
+                                                chosenSweep, approaches)
     self.stats.exactCosts = self.stats.exactCosts + numExact
     self.lastNumExactCosts = numExact
-    if lane and reversedIsCheaper[lane] then
+    if lane and lane.isCluster then
+        -- the sweep of the cluster the choice reached best (the cheapest by the cheap cost when the exact cost was
+        -- not computed for it)
+        local s = chosenSweep[lane] or (sweepsByCost[lane] and sweepsByCost[lane][1] and sweepsByCost[lane][1].lane)
+        if s and s ~= lane then
+            self:replaceLane(lane, { s })
+            lane = s
+        end
+    elseif lane and reversedIsCheaper[lane] then
         local reversed = RockPickerPlanner.reverseLane(lane)
         local fitted = RockPickerPlanner.fitLane(reversed, self:getPlanningField(), self.rig, self.leadIn,
                 C.RIG_BOX_BUFFER, reversed.h)
@@ -911,6 +973,35 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
     self.approach = lane and approaches[lane] and
             { lane = lane, course = approaches[lane].course, goal = approaches[lane].goal, from = p, u = u } or nil
     return lane, lockedByOther
+end
+
+--- The sweeps of a cluster no search has failed to, by their cheap cost from p, u.
+---@return table array of {lane, cost}, cheapest first
+function AIDriveStrategyRockPicker:getOpenSweeps(lane, p, u)
+    local failed = self.failedEnds[self:getCellSetKey(lane)] or {}
+    local sweeps = {}
+    for _, s in ipairs(lane.variants or { lane }) do
+        if not failed[getDirectionKey(s.h)] and not (lane.blockedSweeps and lane.blockedSweeps[getDirectionKey(s.h)]) then
+            local _, _, TL = RockPickerPlanner.getLanePoses(s, self.rig, self.leadIn)
+            table.insert(sweeps, { lane = s, cost = G.getApproachCost(p, u, TL, s.h, self.turningRadius) +
+                    (s.reverseOut and C.REVERSE_OUT_PENALTY or 0) })
+        end
+    end
+    table.sort(sweeps, function(a, b)
+        if a.cost ~= b.cost then
+            return a.cost < b.cost
+        end
+        return a.lane.id < b.lane.id
+    end)
+    return sweeps
+end
+
+--- A cluster sweep whose cells changed (picked meanwhile): the sweeps through the cells left, nil if none fits.
+function AIDriveStrategyRockPicker:rebuildCluster(lane, cells)
+    local sweeps = RockPickerPlanner.getClusterSweeps(cells, self:getPlanningField(), self.rig, self.leadIn,
+            C.RIG_BOX_BUFFER, self.cellSize, self.rig.work.width,
+            { isCluster = true, clusterId = lane.clusterId, patchId = lane.patchId, maxGap = lane.maxGap })
+    return sweeps[1]
 end
 
 --- The approach found by the last lane choice for this lane from about this pose, nil otherwise.
@@ -989,6 +1080,19 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
         return isStillOccupied(self.ledger, c)
     end)
     if #parts ~= 1 or #parts[1].cells ~= #lane.cells then
+        if lane.isCluster then
+            -- the rest of the cluster gets sweeps of its own (any heading), the parts along this one otherwise
+            local cells = {}
+            for _, part in ipairs(parts) do
+                for _, c in ipairs(part.cells) do
+                    table.insert(cells, c)
+                end
+            end
+            local rebuilt = #cells > 0 and self:rebuildCluster(lane, cells)
+            if rebuilt then
+                parts = { rebuilt }
+            end
+        end
         self:replaceLane(lane, parts)
         return false
     end
@@ -1087,6 +1191,20 @@ function AIDriveStrategyRockPicker:isLaneClear(lane)
     if lane.exitTurnLeft == false then
         sides = { false, true }
     end
+    if lane.reverseOut then
+        -- the rig reverses along its own track (the body), then turns there
+        if not isClear(body) then
+            return false
+        end
+        local TR = G.offset(TE, lane.h, -C.REVERSE_OUT_LENGTH, 0)
+        for _, turnLeft in ipairs(sides) do
+            if G.isOutlineInsideField(G.getExitZone(self.rig, TR, lane.h, turnLeft, C.RIG_BOX_BUFFER), field) and
+                    isClear(G.getUTurnOutlines(self.rig, TR, lane.h, turnLeft, C.RIG_BOX_BUFFER)) then
+                return true, turnLeft, 0
+            end
+        end
+        return false
+    end
     local bodyChecked = false
     -- the U-turn at the lane end, or after driving straight on (EXIT_STRAIGHTS): a heap or the edge to one side of
     -- the lane end does not block a U-turn a few metres on
@@ -1126,7 +1244,22 @@ function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
         end
         return
     end
-    if lane.isSingleLanePatch then
+    if lane.isCluster then
+        -- another heading through the cluster whose sweep is clear
+        lane.blockedSweeps = lane.blockedSweeps or {}
+        lane.blockedSweeps[getDirectionKey(lane.h)] = true
+        for _, s in ipairs(lane.variants or {}) do
+            if not lane.blockedSweeps[getDirectionKey(s.h)] then
+                if self:isLaneClear(s) then
+                    s.blockedSweeps = lane.blockedSweeps
+                    self:debug('Lane %d blocked, using heading %.0f instead', lane.id, math.deg(G.toAngle(s.h)))
+                    self:replaceLane(lane, { s })
+                    return
+                end
+                lane.blockedSweeps[getDirectionKey(s.h)] = true
+            end
+        end
+    elseif lane.isSingleLanePatch then
         for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self:getPlanningField(), self.rig, self.leadIn,
                 self.laneSpacing, C.RIG_BOX_BUFFER)) do
             local clear = true
@@ -1824,6 +1957,11 @@ function AIDriveStrategyRockPicker:getCellSetKey(lane)
     return getCellSetKey(lane)
 end
 
+--- Tries of a lane's cells before they are left over.
+function AIDriveStrategyRockPicker:getMaxTries(lane)
+    return lane.isCluster and C.MAX_TRIES_PER_CLUSTER or C.MAX_TRIES_PER_CELL
+end
+
 ---@return number tries of the lane's cell set, this one included
 function AIDriveStrategyRockPicker:countFailedTry(lane)
     local key = getCellSetKey(lane)
@@ -1836,7 +1974,7 @@ end
 --- (overlapping lanes of a patch): they stay for that lane.
 ---@return number cells left over
 function AIDriveStrategyRockPicker:leaveOverTriedCells(lane)
-    if (self.laneTries[getCellSetKey(lane)] or 0) < C.MAX_TRIES_PER_CELL then
+    if (self.laneTries[getCellSetKey(lane)] or 0) < self:getMaxTries(lane) then
         return 0
     end
     local inOther = {}
@@ -1858,7 +1996,7 @@ function AIDriveStrategyRockPicker:leaveOverTriedCells(lane)
         self.ledger:exclude(left, RockPickerLedger.BLOCKED)
         local x, z = toWorld(left[1])
         self:info('Lane %d: %d cells near %.0f/%.0f not reached in %d tries, left over', lane.id, #left, x, z,
-                C.MAX_TRIES_PER_CELL)
+                self:getMaxTries(lane))
     end
     return 1
 end
@@ -1952,7 +2090,20 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
             self:giveUpTheRest()
             return
         end
-        if tries < C.MAX_TRIES_PER_CELL and not otherEndFailed and self:tryLaneFromTheOtherEnd(lane, goalNodeInvalid) then
+        if lane.isCluster then
+            -- the cluster stays with its other headings (the next choice may take it again from another side)
+            local p, u = self:getPose()
+            local open = #self:getOpenSweeps(lane, p, u)
+            if tries < self:getMaxTries(lane) and open > 0 then
+                self:debug('No path to lane %d (cluster, goal %s), %d other headings left', lane.id,
+                        goalNodeInvalid and 'invalid' or 'valid', open)
+                self.state = self.states.SELECTING_LANE
+                return
+            elseif open == 0 then
+                -- every heading failed: left over now, never dropped without a report
+                self.laneTries[getCellSetKey(lane)] = self:getMaxTries(lane)
+            end
+        elseif tries < C.MAX_TRIES_PER_CELL and not otherEndFailed and self:tryLaneFromTheOtherEnd(lane, goalNodeInvalid) then
             self.state = self.states.SELECTING_LANE
             return
         end
@@ -2163,7 +2314,8 @@ function AIDriveStrategyRockPicker:updateLookahead()
         return
     end
     local lane = self.currentLane
-    if self.prepared or self.lookaheadLane == lane or (self.blockCooldownMs or 0) > 0 then
+    if self.prepared or self.lookaheadLane == lane or (self.blockCooldownMs or 0) > 0 or (lane and lane.reverseOut) then
+        -- a sweep that reverses out ends elsewhere: nothing to prepare from its end
         return
     end
     self.lookaheadLane = lane
@@ -2416,6 +2568,15 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
     self.lockTable:releaseCells(self)
     self.currentLane = nil
     self.lastWorkS = nil
+    if lane and lane.reverseOut then
+        -- no room to turn at the end of this sweep: straight back along its own track, the picker raised
+        self:debug('Lane %d: reversing out %d m', lane.id, C.REVERSE_OUT_LENGTH)
+        self:discardPrepared()
+        self.course = Course.createStraightReverseCourse(self.vehicle, C.REVERSE_OUT_LENGTH)
+        self:startCourse(self.course, 1)
+        self.state = self.states.REVERSING_OUT
+        return
+    end
     self.state = self.states.SELECTING_LANE
 end
 
@@ -2434,7 +2595,7 @@ function AIDriveStrategyRockPicker:onBlocked(what)
     local state = self.state
     if state ~= self.states.DRIVING_TO_LANE and state ~= self.states.PICKING and
             state ~= self.states.DRIVING_TO_DUMP and state ~= self.states.MOVING_FORWARD and
-            state ~= self.states.DRIVING_TO_FINISH then
+            state ~= self.states.REVERSING_OUT and state ~= self.states.DRIVING_TO_FINISH then
         return
     end
     if (self.blockCooldownMs or 0) > 0 then
@@ -2750,6 +2911,8 @@ function AIDriveStrategyRockPicker:onWaypointPassed(ix, course)
         else
             self.state = self.states.SELECTING_LANE
         end
+    elseif self.state == self.states.REVERSING_OUT then
+        self.state = self.states.SELECTING_LANE
     elseif self.state == self.states.DRIVING_TO_FINISH then
         self:finish()
     end

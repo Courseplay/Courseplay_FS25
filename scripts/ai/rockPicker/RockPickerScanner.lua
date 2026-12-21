@@ -98,6 +98,7 @@ function RockPickerScanner:scanCell(i, j)
     if pickable > RockPickerConstants.OCCUPIED_SHARE * size * size then
         cell.stoneArea = pickable
         cell.litres = s.litres or 0
+        cell.fp = self:getFootprint(i, j)
         self.pickableArea = self.pickableArea + pickable
         self.occupied[cell.key] = cell
         return cell
@@ -105,6 +106,29 @@ function RockPickerScanner:scanCell(i, j)
         self.sparseArea = self.sparseArea + pickable
     end
     return nil
+end
+
+--- The part of an occupied cell that holds stones: the bounding box of its FOOTPRINT_SUBCELLS x FOOTPRINT_SUBCELLS
+--- sub-squares with stones, pure frame {minX, maxX, minY, maxY}; nil if no sub-square reads stones (the whole cell).
+--- A sweep at any heading covers a stone cluster when it covers these boxes; the whole cell (as wide as the work
+--- area) fits under it only along the grid.
+function RockPickerScanner:getFootprint(i, j)
+    local size = self.size
+    local n = RockPickerConstants.FOOTPRINT_SUBCELLS
+    local sub = size / n
+    local fp
+    for a = 0, n - 1 do
+        for b = 0, n - 1 do
+            local x0, y0 = i * size + a * sub, j * size + b * sub
+            local s = self.sampler(x0, y0, sub)
+            if s and (s.stoneArea or 0) > 0 then
+                fp = fp or { minX = math.huge, maxX = -math.huge, minY = math.huge, maxY = -math.huge }
+                fp.minX, fp.maxX = math.min(fp.minX, x0), math.max(fp.maxX, x0 + sub)
+                fp.minY, fp.maxY = math.min(fp.minY, y0), math.max(fp.maxY, y0 + sub)
+            end
+        end
+    end
+    return fp
 end
 
 --- Scans up to maxCells grid cells (cells outside the field are skipped and do not count).

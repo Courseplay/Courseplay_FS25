@@ -180,7 +180,7 @@ local function copyAttributes(lane)
     return { patchId = lane.patchId, isEdgeLane = lane.isEdgeLane, isSingleLanePatch = lane.isSingleLanePatch,
              patchCells = lane.patchCells, parentId = lane.parentId or lane.id, sectionIx = lane.sectionIx,
              forcedHeading = lane.forcedHeading, isScatter = lane.isScatter, maxGap = lane.maxGap,
-             directionFixed = lane.directionFixed }
+             directionFixed = lane.directionFixed, clusterId = lane.clusterId }
 end
 
 --- A copy of the lane with the cells firstIx..lastIx, same heading and attributes.
@@ -204,7 +204,7 @@ function RockPickerPlanner.reverseLane(lane)
 end
 
 --- The same lane without the cells for which keep(cell) is false, split where that leaves too large a gap: the
---- lane's own longest gap (a scatter pass links stones up to SCATTER_LINK_GAP apart), default
+--- lane's own longest gap (a cluster sweep keeps all its cells, CLUSTER_RADIUS), default
 --- MAX_EMPTY_CELLS_IN_LANE cells. scatter-1221-c: with the default for every lane each scatter pass fell apart into
 --- pieces at its first check, 238 passes for 84 lanes on field 42, each piece driven to on its own.
 ---@return table array of lanes (empty if no cell is kept)
@@ -374,51 +374,193 @@ function RockPickerPlanner.isDensePatch(patch)
     return area > 0 and stone / area >= RockPickerConstants.DENSE_PATCH_MIN_SHARE
 end
 
---- Corridors of scattered cells along u: each corridor is a strip of one work width across u (a greedy interval
---- cover of the cells' extents across u, so no two corridors could be one), its cells sorted along u.
----@return table array of arrays of cells
-function RockPickerPlanner.getScatterCorridors(cells, u, size, workWidth)
-    local n = G.left(u)
-    local e = RockPickerPlanner.getProjectedHalfExtent(size, n)
-    local sorted = {}
-    for _, c in ipairs(cells) do
-        table.insert(sorted, { c = c, o = G.dot(c, n) })
+--- Centre and half extent of a cell's stones along d: its footprint (RockPickerScanner:getFootprint), else the
+--- whole cell.
+function RockPickerPlanner.getStoneExtent(c, d)
+    local fp = c.fp
+    if fp then
+        local cx, cy = (fp.minX + fp.maxX) / 2, (fp.minY + fp.maxY) / 2
+        return cx * d.x + cy * d.y, (fp.maxX - fp.minX) / 2 * math.abs(d.x) + (fp.maxY - fp.minY) / 2 * math.abs(d.y)
     end
-    table.sort(sorted, function(a, b)
-        if a.o == b.o then
-            return a.c.key < b.c.key
-        end
-        return a.o < b.o
-    end)
-    local corridors, current, startO = {}, nil, nil
-    for _, entry in ipairs(sorted) do
-        if not current or entry.o + e > startO + workWidth + 1e-6 then
-            current, startO = {}, entry.o - e
-            table.insert(corridors, current)
-        end
-        table.insert(current, entry.c)
-    end
-    for _, corridor in ipairs(corridors) do
-        table.sort(corridor, function(a, b)
-            return G.dot(a, u) < G.dot(b, u)
-        end)
-    end
-    return corridors
+    return G.dot(c, d), RockPickerPlanner.getProjectedHalfExtent(c.size, d)
 end
 
---- Passes the corridors need when gaps longer than maxGap split them (a cheap estimate, no field check).
-function RockPickerPlanner.countScatterPasses(corridors, u, size, maxGap)
-    local eu = RockPickerPlanner.getProjectedHalfExtent(size, u)
-    local n = 0
-    for _, corridor in ipairs(corridors) do
-        n = n + 1
-        for i = 2, #corridor do
-            if G.dot(corridor[i], u) - G.dot(corridor[i - 1], u) - 2 * eu > maxGap then
-                n = n + 1
+local function compareCells(a, b)
+    if a.j == b.j then
+        return a.i < b.i
+    end
+    return a.j < b.j
+end
+
+--- Stone clusters of scattered cells: from the first cell not yet in a cluster (grid order), the cells at most
+--- CLUSTER_LINK_DISTANCE from a cell of the cluster and at most CLUSTER_RADIUS from the seed (centre to centre).
+---@return table array of arrays of cells, the seed first
+function RockPickerPlanner.groupClusters(cells)
+    local link, radius = RockPickerConstants.CLUSTER_LINK_DISTANCE, RockPickerConstants.CLUSTER_RADIUS
+    local sorted = {}
+    for _, c in ipairs(cells) do
+        table.insert(sorted, c)
+    end
+    table.sort(sorted, compareCells)
+    -- the cells by grid index, so a cell's neighbours within link are found without a scan of all cells
+    local byKey, size = {}, nil
+    for _, c in ipairs(sorted) do
+        byKey[c.key] = c
+        size = size or c.size
+    end
+    local reach = size and math.ceil(link / size) or 0
+    local taken, clusters = {}, {}
+    for _, seed in ipairs(sorted) do
+        if not taken[seed.key] then
+            local cluster, head = { seed }, 1
+            taken[seed.key] = true
+            while head <= #cluster do
+                local m = cluster[head]
+                head = head + 1
+                local near = {}
+                for di = -reach, reach do
+                    for dj = -reach, reach do
+                        local c = byKey[RockPickerPlanner.getCellKey(m.i + di, m.j + dj)]
+                        if c and not taken[c.key] and G.distance(c, m) <= link + 1e-6 and
+                                G.distance(c, seed) <= radius + 1e-6 then
+                            table.insert(near, c)
+                        end
+                    end
+                end
+                -- grid order, as the scan of all cells had it
+                table.sort(near, compareCells)
+                for _, c in ipairs(near) do
+                    taken[c.key] = true
+                    table.insert(cluster, c)
+                end
+            end
+            table.insert(clusters, cluster)
+        end
+    end
+    return clusters
+end
+
+--- One straight sweep through the cells at heading u, when one work width holds all their stones across u: the lane
+--- line is the middle of their extent across u, every cell fully covered.
+---@return table|nil lane
+function RockPickerPlanner.makeClusterSweep(cells, u, size, workWidth, attributes)
+    local n = G.left(u)
+    local lo, hi = math.huge, -math.huge
+    for _, c in ipairs(cells) do
+        local o, e = RockPickerPlanner.getStoneExtent(c, n)
+        lo, hi = math.min(lo, o - e), math.max(hi, o + e)
+    end
+    if hi - lo > workWidth + 1e-6 then
+        return nil
+    end
+    local sorted = {}
+    for _, c in ipairs(cells) do
+        table.insert(sorted, c)
+    end
+    table.sort(sorted, function(a, b)
+        local da, db = G.dot(a, u), G.dot(b, u)
+        if math.abs(da - db) > 1e-9 then
+            return da < db
+        end
+        return a.key < b.key
+    end)
+    local attr = {}
+    for k, v in pairs(attributes or {}) do
+        attr[k] = v
+    end
+    return RockPickerPlanner.createLane(sorted, u, G.scale(n, (lo + hi) / 2), size, attr)
+end
+
+--- Room for the rig to arrive at the lead-in start from inside the field: on a straight of SWEEP_APPROACH_ROOM_RADII
+--- turning radii, or on a quarter circle of the turning radius from either side (the trailer model for the picker).
+function RockPickerPlanner.hasApproachRoom(lane, field, rig, leadIn, buffer)
+    local _, _, TL = RockPickerPlanner.getLanePoses(lane, rig, leadIn)
+    local r = rig.turningRadius or 0
+    local room = RockPickerConstants.SWEEP_APPROACH_ROOM_RADII * r
+    if G.areOutlinesInsideField(G.getSweptRigOutlines(rig, G.offset(TL, lane.h, -room, 0), lane.h, room, buffer),
+            field) then
+        return true
+    end
+    if r <= 0 then
+        return false
+    end
+    local a0 = G.toAngle(lane.h)
+    for _, side in ipairs({ 1, -1 }) do
+        -- the arc in the frame of the goal (at the origin, heading +x), from heading -90 (side 1) to 0
+        local points = {}
+        for k = 0, 9 do
+            local theta = -math.pi / 2 * (1 - k / 9)
+            local lx, ly = r * math.sin(theta), side * r * (1 - math.cos(theta))
+            local p = G.offset(TL, lane.h, lx, ly)
+            table.insert(points, { x = p.x, y = p.y, t = a0 + side * theta })
+        end
+        G.simulateTrailer(rig, points, points[1].t)
+        local inside = true
+        for _, n in ipairs(points) do
+            if not G.areOutlinesInsideField(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t),
+                    G.fromAngle(n.tTrailer), buffer), field) then
+                inside = false
+                break
+            end
+        end
+        if inside then
+            return true
+        end
+    end
+    return false
+end
+
+--- The sweep fits with its lead-in, and a U-turn fits after reversing REVERSE_OUT_LENGTH back from its end along
+--- its track (inside the field: the approach room and the lead-in are behind the end).
+function RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer)
+    local _, TE, TL = RockPickerPlanner.getLanePoses(lane, rig, leadIn)
+    if not G.areOutlinesInsideField(G.getSweptRigOutlines(rig, TL, lane.h, leadIn + lane.length, buffer), field) then
+        return false
+    end
+    local back = RockPickerConstants.REVERSE_OUT_LENGTH
+    local room = RockPickerConstants.SWEEP_APPROACH_ROOM_RADII * (rig.turningRadius or 0)
+    if back > leadIn + lane.length + room then
+        return false
+    end
+    return G.canTurnBack(rig, G.offset(TE, lane.h, -back, 0), lane.h, field, buffer)
+end
+
+--- The sweeps through a cluster at CLUSTER_HEADINGS headings that fit the field with their lead-in and the U-turn
+--- room at their end (or, with rig.canReverseOut, after reversing out: .reverseOut), and the room to arrive at their
+--- lead-in start; every sweep holds every cell. Each sweep has .variants, the list of them all.
+---@return table array of lanes
+---@return number fit checks done
+---@param headings table|nil the headings to try, default CLUSTER_HEADINGS evenly spaced
+function RockPickerPlanner.getClusterSweeps(cells, field, rig, leadIn, buffer, size, workWidth, attributes, headings)
+    local sweeps, checks = {}, 0
+    if not headings then
+        headings = {}
+        local k = RockPickerConstants.CLUSTER_HEADINGS
+        for i = 0, k - 1 do
+            local a = 2 * math.pi * i / k
+            table.insert(headings, { x = math.cos(a), y = math.sin(a) })
+        end
+    end
+    for _, u in ipairs(headings) do
+        local lane = RockPickerPlanner.makeClusterSweep(cells, u, size, workWidth, attributes)
+        if lane then
+            checks = checks + 1
+            if RockPickerPlanner.hasApproachRoom(lane, field, rig, leadIn, buffer) then
+                local fits, turnLeft = RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
+                if fits then
+                    lane.exitTurnLeft = turnLeft
+                    table.insert(sweeps, lane)
+                elseif rig.canReverseOut and RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer) then
+                    lane.reverseOut = true
+                    table.insert(sweeps, lane)
+                end
             end
         end
     end
-    return n
+    for _, s in ipairs(sweeps) do
+        s.variants = sweeps
+    end
+    return sweeps, checks
 end
 
 --- The litres the lanes will collect: each cell once, as far as the lanes cover it. Neighbouring lanes overlap by
@@ -468,7 +610,8 @@ end
 --- other headings of a blocked patch are fixed, and so is a lane that is tried from its other end after a failed
 --- search or a blocked sweep (directionFixed).
 function RockPickerPlanner.canReverse(lane)
-    return not lane.forcedHeading and not lane.isEdgeLane and not lane.directionFixed
+    -- a cluster sweep has its other headings in its variants
+    return not lane.forcedHeading and not lane.isEdgeLane and not lane.directionFixed and not lane.isCluster
 end
 
 --- Outlines that must lie in the field and be clear of obstacles: the rig driving from the lead-in start to the
@@ -674,8 +817,9 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
     self.clipped = {}
     self.edgePool = {}
     self.isDone = false
-    -- dense patches get their own lane sets; small ones (scattered stones) are merged into passes (F8, F9)
+    -- dense patches get their own lane sets; small ones (scattered stones) are picked cluster by cluster (F8, F9)
     self.patches, self.scatterCells = {}, {}
+    self.numClusters = 0
     for _, patch in ipairs(RockPickerPlanner.groupPatches(cells)) do
         if RockPickerPlanner.isDensePatch(patch) then
             table.insert(self.patches, patch)
@@ -685,8 +829,6 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
             end
         end
     end
-    self.scatterCorridors = nil
-    self.scatterIx = 1
     self.patchIx = 1
     self.pendingLanes = {}
     self.edgeLanesBuilt = false
@@ -699,11 +841,6 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
         end
     end
     self.longestEdgeDirection = longest and longest.u or { x = 1, y = 0 }
-    -- a scatter pass may cross long empty ground: it is split where it would leave the field or cross an island
-    self.splitPolygons = { field.boundary }
-    for _, island in ipairs(field.islands or {}) do
-        table.insert(self.splitPolygons, island)
-    end
 end
 
 --- Outward normal of a boundary section.
@@ -749,38 +886,55 @@ function RockPickerPlanner:planStep(maxWork)
                 table.insert(self.pendingLanes, l)
             end
             self.patchIx = self.patchIx + 1
-        elseif #self.scatterCells > 0 and not self.scatterCorridors then
-            -- one work unit: the corridors along the rows and along the columns of the scan grid, the heading with
-            -- fewer passes. The cells are world aligned squares of the work width: along a row a pass covers a
-            -- whole cell, along any other heading a cell is wider than the work width and needs two lanes (on a
-            -- field turned 10 to 45 degrees six stones in a row along its edge gave 12 lanes).
-            local u1 = { x = 1, y = 0 }
-            local u2 = { x = 0, y = 1 }
-            local gap = RockPickerConstants.SCATTER_LINK_GAP
-            local c1 = RockPickerPlanner.getScatterCorridors(self.scatterCells, u1, self.size, self.workWidth)
-            local c2 = RockPickerPlanner.getScatterCorridors(self.scatterCells, u2, self.size, self.workWidth)
-            if RockPickerPlanner.countScatterPasses(c2, u2, self.size, gap) <
-                    RockPickerPlanner.countScatterPasses(c1, u1, self.size, gap) then
-                self.scatterCorridors, self.scatterHeading = c2, u2
+        elseif #self.scatterCells > 0 and not self.clusters then
+            self.clusters = RockPickerPlanner.groupClusters(self.scatterCells)
+            self.clusterIx, self.regroup = 1, {}
+            work = work + 1
+        elseif self.clusters and (self.clusterIx <= #self.clusters or #self.regroup > 0) then
+            if self.clusterIx > #self.clusters then
+                -- the cells taken off a cluster form clusters of their own
+                self.clusters = RockPickerPlanner.groupClusters(self.regroup)
+                self.clusterIx, self.regroup = 1, {}
+            end
+            local members = self.clusters[self.clusterIx]
+            -- the cell farthest from the seed goes back to be grouped again until one sweep holds the rest (one try
+            -- per work unit: a large cluster is spread over updates). A single cell no sweep fits for (in a corner of
+            -- a narrow field) also tries the headings along the field edges; with none it is out of reach (the plan's
+            -- cover check reports it). Before, such cells got passes along the grid whose lead-in started at the
+            -- field end: every search to them failed (scatter-1221-e).
+            self.numClusters = self.numClusters + 1
+            local attributes = { isCluster = true, clusterId = self.numClusters, patchId = 'cluster' .. self.numClusters,
+                                 maxGap = 2 * RockPickerConstants.CLUSTER_RADIUS + self.size }
+            local sweeps, checks = RockPickerPlanner.getClusterSweeps(members, self.field, self.rig, self.leadIn,
+                    self.buffer, self.size, self.workWidth, attributes)
+            if #sweeps == 0 and #members == 1 then
+                local edgeHeadings = {}
+                for _, section in ipairs(self.sections) do
+                    table.insert(edgeHeadings, section.u)
+                    table.insert(edgeHeadings, G.scale(section.u, -1))
+                end
+                local more
+                sweeps, more = RockPickerPlanner.getClusterSweeps(members, self.field, self.rig, self.leadIn,
+                        self.buffer, self.size, self.workWidth, attributes, edgeHeadings)
+                checks = checks + more
+            end
+            -- a fit check of a sweep costs about what fitting a lane does (PLAN_LANES_PER_UPDATE)
+            work = work + math.max(1, checks)
+            if #sweeps > 0 then
+                table.insert(self.lanes, sweeps[1])
+                self.clusterIx = self.clusterIx + 1
+            elseif #members == 1 then
+                self.clusterIx = self.clusterIx + 1
             else
-                self.scatterCorridors, self.scatterHeading = c1, u1
+                local far, farD = nil, -1
+                for ix = 2, #members do
+                    local d = G.distance(members[ix], members[1])
+                    if d > farD then
+                        far, farD = ix, d
+                    end
+                end
+                table.insert(self.regroup, table.remove(members, far))
             end
-            work = work + 1
-        elseif self.scatterCorridors and self.scatterIx <= #self.scatterCorridors then
-            -- one corridor per work unit; neighbouring corridors are driven in opposite directions, so the exit
-            -- of one pass faces the start of the next (fitLane keeps the direction unless the other keeps more)
-            local u = self.scatterHeading
-            if self.scatterIx % 2 == 0 then
-                u = G.scale(u, -1)
-            end
-            local lanes = RockPickerPlanner.makeLanes(self.scatterCorridors[self.scatterIx], u, self.spacing, self.size,
-                    self.splitPolygons, { patchId = 'scatter' .. self.scatterIx, isScatter = true }, self.workWidth,
-                    RockPickerConstants.SCATTER_LINK_GAP)
-            for _, l in ipairs(lanes) do
-                table.insert(self.pendingLanes, l)
-            end
-            self.scatterIx = self.scatterIx + 1
-            work = work + 1
         elseif not self.edgeLanesBuilt then
             -- a clipped cell that the other lanes of its patch cover anyway does not need an edge lane
             local cover = RockPickerPlanner.getCoverByCell(self.lanes)

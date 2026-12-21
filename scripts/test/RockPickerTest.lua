@@ -1482,6 +1482,10 @@ local function scatterCells(poly, i0, j0, i1, j1, share, seed, margin)
         local size = 1 + (rnd(4) == 0 and rnd(3) or 0)
         for k = 0, size - 1 do
             local c = P.createCell(i + k, j, 2, 0.25 + 0.25 * rnd(3), 2)
+            -- 0.25 to 0.75 m2 of stone: in one 1 m sub-square of the cell (the scanner's footprint), a fixed one
+            local q = (c.i + c.j) % 4
+            local x0, y0 = c.i * 2 + (q % 2), c.j * 2 + math.floor(q / 2)
+            c.fp = { minX = x0, maxX = x0 + 1, minY = y0, maxY = y0 + 1 }
             if not byKey[c.key] and G.isPointInPolygon(prepared, c) and G.distanceToBoundary(prepared, c) >= margin then
                 byKey[c.key] = c
                 table.insert(cells, c)
@@ -1513,53 +1517,66 @@ function TestScatter:testScatterFieldEveryCellInALane()
     end
 end
 
---- Stones in one work width along a heading, 6 to 16 m apart: one pass, not a lane per stone (before: each was
---- its own patch, a lane each, with a lead-in and an approach each).
-function TestScatter:testAlignedStonesAreOnePass()
+--- The user, 2026-12-21: "Are you doing linear lines across the field?" On aee27c3a stones in one work width 8 to
+--- 16 m apart were one 63 m pass (SCATTER_LINK_GAP 50 m). A target is one stone cluster now: stones farther apart
+--- than CLUSTER_LINK_DISTANCE are targets of their own, each with its sweeps of several headings.
+function TestScatter:testStonesFarApartAreSeparateClusters()
     local cells = {}
     for _, i in ipairs({ 20, 24, 30, 36, 44, 50 }) do
         table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
     end
     local lanes, unreachable = planScatter(rectangle(0, 0, 200, 100), cells)
     lu.assertEquals(#unreachable, 0)
-    lu.assertEquals(#lanes, 1)
-    lu.assertEquals(#lanes[1].cells, 6)
+    lu.assertEquals(#lanes, 6)
+    for _, l in ipairs(lanes) do
+        lu.assertEquals(#l.cells, 1)
+        lu.assertTrue(l.isCluster)
+        -- a whole cell (no footprint) is as wide as the work width: the four grid headings
+        lu.assertEquals(#l.variants, 4)
+    end
 end
 
---- scatter-1221-c, field 42: 238 passes for 84 lanes. A scatter pass links stones up to SCATTER_LINK_GAP apart,
---- but the check before each pass (filterLane) split every lane at MAX_EMPTY_CELLS_IN_LANE empty cells, and the
---- copies (subLane, reverseLane) did not keep the gap: each pass fell apart into pieces driven to one by one.
+--- scatter-1221-c, field 42: 238 passes for 84 lanes. The check before each pass (filterLane) split every lane at
+--- MAX_EMPTY_CELLS_IN_LANE empty cells, and the copies (subLane, reverseLane) did not keep the lane's own gap: each
+--- pass fell apart into pieces driven to one by one. A cluster sweep keeps its gap too.
 function TestScatter:testScatterPassKeepsItsGapsWhenFiltered()
     local cells = {}
-    for _, i in ipairs({ 20, 24, 30, 36, 44, 50 }) do
+    for _, i in ipairs({ 20, 22, 24, 26 }) do
         table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
     end
     local lanes = planScatter(rectangle(0, 0, 200, 100), cells)
     lu.assertEquals(#lanes, 1)
+    lu.assertEquals(#lanes[1].cells, 4)
     local all = function() return true end
     lu.assertEquals(#P.filterLane(lanes[1], all), 1, 'all cells kept: one pass')
     lu.assertEquals(#P.filterLane(P.reverseLane(lanes[1]), all), 1, 'reversed')
-    lu.assertEquals(#P.filterLane(P.subLane(lanes[1], 2, 6), all), 1, 'a part of it')
-    -- one stone picked meanwhile: still one pass over the rest
-    local parts = P.filterLane(lanes[1], function(c) return c ~= cells[3] end)
+    lu.assertEquals(#P.filterLane(P.subLane(lanes[1], 1, 4), all), 1, 'a copy of it')
+    -- the two middle stones picked meanwhile: still one sweep over the rest, 10 m of empty ground between them
+    local parts = P.filterLane(lanes[1], function(c) return c ~= cells[2] and c ~= cells[3] end)
     lu.assertEquals(#parts, 1)
-    lu.assertEquals(#parts[1].cells, 5)
+    lu.assertEquals(#parts[1].cells, 2)
     -- a lane of a rock field still splits at gaps of more than MAX_EMPTY_CELLS_IN_LANE cells (6 and 10 m here)
-    local dense = P.createLane({ cells[1], cells[2], cells[3] }, v(1, 0), v(0, 0), 2)
+    local dense = P.createLane({ P.createCell(20, 25, 2, 1, 2), P.createCell(24, 25, 2, 1, 2),
+                                 P.createCell(30, 25, 2, 1, 2) }, v(1, 0), v(0, 0), 2)
     lu.assertEquals(#P.filterLane(dense, all), 3)
 end
 
---- scatter-1221-b, field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area)
---- gave 330 lanes, about one per cell: every cluster of more than 4 cells had its own lane set and passes broke at
---- 24 m gaps. Thin clusters are scatter now and passes link over up to 50 m: a few passes per grid row.
-function TestScatter:testNaturalScatterNeedsFewPasses()
+--- scatter-1221-b, field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area).
+--- Cluster targets (the user, 2026-12-21): every cell in a sweep, none left out, each sweep short (within
+--- CLUSTER_RADIUS of its seed), and fewer targets than cells. Each thin cell (0.05 to 0.25 m2 of stone) has its
+--- stones in one sub-square of the footprint (RockPickerScanner:getFootprint).
+function TestScatter:testNaturalScatterIsPickedClusterByCluster()
     local poly = rectangle(0, 0, 240, 50)
     local rnd = lcg(42)
     local cells = {}
     for j = 7, 17 do
         for i = 12, 107 do
             if rnd(100) < 29 then
-                table.insert(cells, P.createCell(i, j, 2, 0.05 + 0.05 * rnd(5), 1))
+                local c = P.createCell(i, j, 2, 0.05 + 0.05 * rnd(5), 1)
+                local q = rnd(4)
+                local x0, y0 = i * 2 + (q % 2), j * 2 + math.floor(q / 2)
+                c.fp = { minX = x0, maxX = x0 + 1, minY = y0, maxY = y0 + 1 }
+                table.insert(cells, c)
             end
         end
     end
@@ -1570,8 +1587,11 @@ function TestScatter:testNaturalScatterNeedsFewPasses()
     end
     assertAllCellsAccountedFor(cells, lanes, unreachable)
     lu.assertEquals(#unreachable, 0)
-    -- 11 grid rows
-    lu.assertTrue(#lanes <= 2 * 11, string.format('%d lanes for %d cells', #lanes, #cells))
+    lu.assertTrue(#lanes < 0.7 * #cells, string.format('%d lanes for %d cells', #lanes, #cells))
+    for _, l in ipairs(lanes) do
+        lu.assertTrue(l.isCluster, 'every target a cluster')
+        lu.assertTrue(l.length <= 2 * RockPickerConstants.CLUSTER_RADIUS + 2 + 1e-6, 'sweep of ' .. l.length .. ' m')
+    end
 end
 
 --- A rock field (cells full of stone) keeps its own lane set along its long axis.
@@ -1585,17 +1605,40 @@ function TestScatter:testDensePatchKeepsItsLanes()
     lu.assertFalse(P.isDensePatch(thin), 'a thin cluster is scatter')
 end
 
---- Neighbouring scatter passes run in opposite directions: the exit of one faces back along the next, the rig
---- turns once instead of driving back to the far end.
-function TestScatter:testNeighbouringScatterPassesAlternate()
+--- A cluster's sweep may have any heading (CLUSTER_HEADINGS): three stones on a diagonal, each in one sub-square
+--- of its cell (the footprint), are one sweep at 45 or 225 degrees; along the grid they needed three lanes.
+function TestScatter:testClusterOnADiagonalIsOneSweep()
     local cells = {}
-    for _, i in ipairs({ 20, 26, 32, 38 }) do
-        table.insert(cells, P.createCell(i, 25, 2, 0.25, 2))
-        table.insert(cells, P.createCell(i + 1, 29, 2, 0.25, 2))
+    for k = 0, 2 do
+        local c = P.createCell(20 + k, 25 + k, 2, 0.25, 2)
+        -- the stone in the middle of the cell, 1 m across
+        c.fp = { minX = c.x - 0.5, maxX = c.x + 0.5, minY = c.y - 0.5, maxY = c.y + 0.5 }
+        table.insert(cells, c)
     end
-    local lanes = planScatter(rectangle(0, 0, 200, 100), cells)
-    lu.assertEquals(#lanes, 2)
-    lu.assertTrue(G.dot(lanes[1].h, lanes[2].h) < -0.99, 'both passes in the same direction')
+    local lanes, unreachable = planScatter(rectangle(0, 0, 200, 100), cells)
+    lu.assertEquals(#unreachable, 0)
+    lu.assertEquals(#lanes, 1)
+    lu.assertEquals(#lanes[1].cells, 3)
+    local headings = {}
+    for _, s in ipairs(lanes[1].variants) do
+        headings[string.format('%.0f', math.deg(G.toAngle(s.h)) % 360)] = true
+    end
+    lu.assertTrue(headings['45'] and headings['225'], 'the diagonal both ways')
+    lu.assertNil(headings['0'], 'not along the grid')
+end
+
+--- The stone footprint: the sub-squares of a cell with stones (RockPickerScanner:getFootprint).
+function TestScatter:testFootprintOfAStoneInOneCorner()
+    local scanner = RockPickerScanner(field(rectangle(0, 0, 20, 20)), 2, function(x0, y0, size)
+        -- one stone at 4.2/6.3: the cell 2:3, its sub-square x 4..5, y 6..7
+        if 4.2 >= x0 and 4.2 < x0 + size and 6.3 >= y0 and 6.3 < y0 + size then
+            return { stoneArea = 0.1, pickableArea = 0.1, litres = 1, accessible = true }
+        end
+    end)
+    scanner:scanAll()
+    local cell = scanner:getOccupiedCells()[1]
+    lu.assertEquals(cell.key, '2:3')
+    lu.assertEquals(cell.fp, { minX = 4, maxX = 5, minY = 6, maxY = 7 })
 end
 
 --- The scan grid is world aligned: on a turned field, stones in a row of the grid are still one pass (along the
@@ -1613,9 +1656,10 @@ function TestScatter:testAlignedStonesOnATurnedFieldAreOnePass()
         end
         -- a row of the grid through the middle of the field
         local centre = G.add(rot(v(100, 50), a), v(100, 100))
+        -- a cluster: 4 m apart, 12 m in all
         local cells = {}
-        for k = 0, 5 do
-            table.insert(cells, P.createCell(math.floor(centre.x / 2) - 10 + 4 * k, math.floor(centre.y / 2), 2, 0.25, 2))
+        for k = 0, 3 do
+            table.insert(cells, P.createCell(math.floor(centre.x / 2) - 3 + 2 * k, math.floor(centre.y / 2), 2, 0.25, 2))
         end
         local lanes, unreachable = planScatter(poly, cells)
         lu.assertEquals(#unreachable, 0, deg .. ' degrees')

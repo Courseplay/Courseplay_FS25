@@ -411,6 +411,14 @@ function Course.createFromTwoWorldPositions(vehicle, sx, sz, ex, ez, xOffset, zS
     end
     return Course(points)
 end
+--- CP's straight reverse course: from the rig straight back (reverse waypoints)
+function Course.createStraightReverseCourse(vehicle, length)
+    local points = {}
+    for i = 0, math.ceil(length) do
+        table.insert(points, { x = sim.x - sim.dx * i, z = sim.z - sim.dz * i, rev = true })
+    end
+    return Course(points)
+end
 function Course.createStraightForwardCourse(vehicle, length)
     return Course.createFromTwoWorldPositions(vehicle, sim.x, sim.z, sim.x + sim.dx * length, sim.z + sim.dz * length,
             0, 0, 0, 1)
@@ -1678,7 +1686,9 @@ end
 
 --- Thin stones (each 11 % of a cell, under the old 20 % cover of E6): they are targets now (F8) and picked. The
 --- five stones lie in one row within one work width, 3 m apart: one pass, not five. Before: no cell was a
---- target and the job stopped with "no stones" (the C9 probe: 1.4 % stone cover, 0 lanes).
+--- target and the job stopped with "no stones" (the C9 probe: 1.4 % stone cover, 0 lanes). Cluster targets
+--- (CLUSTER_LINK_DISTANCE 6 m, CLUSTER_RADIUS 12 m from the seed): at most three sweeps (the fifth stone is 18 m
+--- from the seed; a sweep needs the approach room behind its lead-in, 20 m from the field edge here).
 function TestRockPickerStrategy:testThinScatteredStonesArePicked()
     newSim(60, 60)
     -- a 3 m work width gives 3 m cells: one 1 m2 stone square is 11 % of a cell
@@ -1690,7 +1700,7 @@ function TestRockPickerStrategy:testThinScatteredStonesArePicked()
     run(20000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
-    lu.assertEquals(sim.s.numPasses, 1, 'one pass for the row')
+    lu.assertTrue(sim.s.numPasses <= 3, sim.s.numPasses .. ' sweeps for the row')
 end
 
 --- The scan predicts half the real litres: the hopper fills during a pass, the pass ends at 1 % free (D10) and
@@ -2060,7 +2070,7 @@ end
 function TestRockPickerStrategy:testPreparedApproachIsUsed()
     newSim(160, 80, { capacity = 4000 })
     addStones(30, 30, 45, 31)
-    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
+    -- 55 m from the first row: a lane of its own
     addStones(100, 30, 115, 31)
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
@@ -2091,7 +2101,7 @@ end
 --- again and dropped when empty, not driven again by their own lane (F9).
 function TestRockPickerStrategy:testPassRescansTheCellsItsWorkWidthCovered()
     newSim(120, 80, { capacity = 4000 })
-    addStones(30, 30, 45, 31)
+    addStones(30, 30, 45, 32)
     local key, checked = nil, false
     run(20000, function(sim)
         local lane = sim.s.currentLane
@@ -2118,9 +2128,9 @@ end
 --- prepared course is discarded and the lane planned again at the lane end.
 function TestRockPickerStrategy:testPreparedApproachDiscardedWhenCellsArePicked()
     newSim(160, 80, { capacity = 4000 })
-    addStones(30, 30, 45, 31)
-    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
-    addStones(100, 30, 115, 31)
+    addStones(30, 30, 45, 32)
+    -- 55 m from the first row: a lane of its own
+    addStones(100, 30, 115, 32)
     local done = false
     run(40000, function(sim)
         local prepared = sim.s.prepared
@@ -2148,9 +2158,9 @@ end
 --- A heap is added after the approach was prepared (another picker dumped): discarded, planned again.
 function TestRockPickerStrategy:testPreparedApproachDiscardedWhenAHeapIsAdded()
     newSim(160, 80, { capacity = 4000 })
-    addStones(30, 30, 45, 31)
-    -- more than SCATTER_LINK_GAP from the first row: a lane of its own
-    addStones(100, 30, 115, 31)
+    addStones(30, 30, 45, 32)
+    -- 55 m from the first row: a lane of its own
+    addStones(100, 30, 115, 32)
     local done = false
     run(40000, function(sim)
         if sim.s.prepared and not done then
@@ -2171,9 +2181,9 @@ end
 function TestRockPickerStrategy:testFailedPreparedSearchPutsTheLaneOnTheRetryList()
     newSim(160, 100, { capacity = 4000 })
     sim.directBlocked = true
-    addStones(30, 30, 45, 31) -- A
-    addStones(100, 30, 115, 31) -- B, straight ahead of A, more than SCATTER_LINK_GAP away
-    addStones(30, 90, 45, 91) -- C, farther than B
+    addStones(30, 30, 45, 32) -- A
+    addStones(100, 30, 115, 32) -- B, straight ahead of A
+    addStones(30, 90, 45, 92) -- C, farther than B
     sim.blockB = true
     sim.verbose = os.getenv('RP_DEBUG') ~= nil
     sim.noPathTo = function(goal)
@@ -2214,6 +2224,17 @@ function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
         table.insert(sim.obstacles, { x = x, y = 38, r = 1.5 })
     end
     sim.noPathTo = function(goal) return math.cos(goal.t) > 0.9 end
+    run(20000)
+    lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numPaths or 0) <= 4, tostring(sim.numPaths) .. ' searches')
+    -- a cluster sweep of another heading reaches the stone
+    lu.assertEquals(countStones(), 0)
+
+    -- no path to it in any heading: left over after MAX_TRIES_PER_CELL tries, no loop
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
     run(20000)
     lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
     lu.assertTrue((sim.numPaths or 0) <= 4, tostring(sim.numPaths) .. ' searches')
@@ -2282,18 +2303,25 @@ function TestRockPickerStrategy:testObstacleAtStartWithNoRoomTriesAnotherLane()
 end
 
 
---- scatter-1221-c, field 42: 238 passes for 84 lanes, 12055 m driven for 361 l. Each scatter pass fell apart into
---- pieces at its first check (filterLane split at 2 empty cells, not at the pass's own 50 m), and each piece was
---- driven to on its own. Stones on one row 8 to 16 m apart are one pass now.
-function TestRockPickerStrategy:testScatterPassIsDrivenWhole()
+--- The user, 2026-12-21: "Are you doing linear lines across the field?" On aee27c3a scattered stones were merged
+--- into passes with gaps up to 50 m (SCATTER_LINK_GAP): stones on one row 8 to 16 m apart were one 63 m pass. A
+--- target is one stone cluster now (CLUSTER_LINK_DISTANCE): six stones, six short sweeps.
+function TestRockPickerStrategy:testScatteredStonesAreSeparateTargets()
     newSim(160, 80, { capacity = 4000 })
     for _, x in ipairs({ 30, 38, 50, 66, 80, 92 }) do
         addStones(x, 40, x + 1, 41)
     end
-    run(40000)
+    local longest = 0
+    run(40000, function(sim)
+        if sim.s.currentLane then
+            longest = math.max(longest, sim.s.currentLane.length)
+        end
+        return false
+    end)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
-    lu.assertEquals(sim.s.numPasses, 1)
+    lu.assertEquals(sim.s.numPasses, 6)
+    lu.assertTrue(longest < 6, 'longest sweep ' .. longest)
 end
 
 --- A lane is driven from the end that is cheaper to reach: the rig stands east of a row of stones, facing west.
@@ -2314,7 +2342,8 @@ function TestRockPickerStrategy:testLaneIsDrivenFromTheCheaperEnd()
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
     lu.assertTrue(first ~= nil)
-    lu.assertTrue(first.h.x < -0.99, string.format('first pass heading %.2f/%.2f', first.h.x, first.h.y))
+    -- a cluster sweep may have any heading: westward, within 25 degrees
+    lu.assertTrue(first.h.x < -0.9, string.format('first pass heading %.2f/%.2f', first.h.x, first.h.y))
 end
 
 --- Unreachable lanes next to the rig (more than MAX_FAILED_SEARCHES_IN_ROW of them) do not end the job while the
@@ -2381,12 +2410,11 @@ function TestRockPickerStrategy:testFinishPathKeepsTheRigInTheField()
 end
 
 --- A tree on one side of a lane end: the U-turn to the other side is free, the lane is driven whole in one pass
---- (the exit zone of a U-turn is about 20 m wide to one side; with one side only the lane was clipped).
+--- (the exit zone of a U-turn is about 20 m wide to one side; with one side only the lane was clipped). A dense
+--- row (one cell row full of stones), so the lane runs along it: scattered stones are cluster sweeps of any heading.
 function TestRockPickerStrategy:testTreeOnOneSideOfTheLaneEnd()
     newSim(140, 80, { capacity = 4000 })
-    for _, x in ipairs({ 40, 50, 60 }) do
-        addStones(x, 40, x + 1, 41)
-    end
+    addStones(40, 40, 61, 42)
     -- north of the east end and south of the west end: a left turn is blocked at either end
     table.insert(sim.obstacles, { x = 73, y = 52, r = 1 })
     table.insert(sim.obstacles, { x = 28, y = 28, r = 1 })
@@ -2466,7 +2494,13 @@ function TestRockPickerStrategy:testLaneChoiceAvoidsApproachesThatNeedAReversal(
     end)
     lu.assertEquals(failedBeforeFirstPass, 0, 'no failed search before the first pass')
     lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(countStones(), 0)
+    -- the near row is scatter (one stone per cell row, under DENSE_PATCH_MIN_SHARE): cluster sweeps. Its east end
+    -- lies in the corner, 4.5 m from the north edge and 17 m from the east edge: no sweep has the room to arrive
+    -- at its lead-in start there, and the reverse paths that were to reach it were rejected in game every time
+    -- (scatter-1221-e). Those cells are reported out of reach at the plan, never dropped.
+    local _, byReason = sim.s.ledger:getAreas()
+    lu.assertEquals(countStones(), byReason[RockPickerLedger.UNREACHABLE] or 0, 'every stone left is reported')
+    lu.assertTrue(countStones() <= 4, countStones() .. ' stones left')
 end
 
 --- The same goal as the coordinator's logged failures, for the manoeuvre itself: from -17.9/-186.6 heading east to
@@ -2600,7 +2634,8 @@ end
 --- the U-turn there but not one after driving on (EXIT_STRAIGHTS): the lane is driven whole.
 function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
     newSim(140, 80, { capacity = 4000 })
-    addStones(40, 30, 61, 31)
+    -- one cell row full of stones (a dense patch: its lane runs along the row)
+    addStones(40, 30, 61, 32)
     sim.directBlocked = true
     -- beside both ends of the row, 8 m to each side
     for _, x in ipairs({ 74, 26 }) do
@@ -2735,6 +2770,236 @@ function TestRockPickerStrategy:testReverseSpeedStays()
     sim.jobSpeeds = { pickingSpeed = 15, fieldTransitSpeed = 25 }
     run(60000)
     lu.assertEquals(sim.topSpeed.REVERSE, C.REVERSE_SPEED)
+end
+
+--- scatter-1221-e on aee27c3a, field 42 (the user: "this run is straight up missing rocks"): at the east end, the
+--- tractor at -17.9/-186.6 heading east, nearly every lane was a westbound pass along the grid whose lead-in started
+--- 8 to 12 m from the east edge ("No path to lane 1223/485/1240/1205/1432/1397/1482/1420/1499/1436 ... 3 to 14 m");
+--- at the west end the goals faced east 3 m from the edge (1357, 1294) or south (1465): 41 + 19 cells left over.
+--- Such a goal can only be reached by turning in the last few metres of the field: the sim fails every search to
+--- one (a stand-in for the logged failures). Scattered stones at both ends (map positions near the logged goals):
+--- every stone is a cluster target with sweeps of several headings, and the choice takes one it can reach.
+local function loggedEndStones()
+    -- map x, map z of single stones (1 m squares)
+    local stones = { { -9, -183 }, { -12, -190 }, { -15, -193 }, { -20, -186 }, { -26, -192 }, { -7, -176 },
+                     { -246, -190 }, { -250, -176 }, { -240, -169 }, { -248, -183 } }
+    for _, s in ipairs(stones) do
+        local x, y = s[1] + 255, -(s[2] + 161)
+        addStones(x, y, x + 1, y + 1)
+    end
+end
+
+local function isFieldEndGoal(goal)
+    -- the logged goals: x -7.7 to -13.7 heading -180 at the east end, x -252 heading 0 at the west end
+    return (goal.x > 240 and math.cos(goal.t) < -0.5) or (goal.x < 12 and math.cos(goal.t) > 0.5)
+end
+
+function TestRockPickerStrategy:testScatterAtTheFieldEndsIsPickedFromTheInside()
+    -- the Degelman has a reverser node (rockPicker.xml, toolReverserDirectionNode)
+    field42({ reverserNode = 'aiReverserNode' })
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    loggedEndStones()
+    sim.noPathTo = isFieldEndGoal
+    local goals = {}
+    run(300000, function(sim)
+        local t = sim.s.pathTarget
+        if t and t.kind == 'lane' and t.goal and not goals[t] then
+            goals[t] = true
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    -- the sim's failures stand in for the pathfinder: the goals it fails are a guess beyond the logged ones, so a
+    -- stone or two may stay; every one that stays is reported, none is dropped
+    local _, byReason = sim.s.ledger:getAreas()
+    local reported = 0
+    for _, a in pairs(byReason) do
+        reported = reported + a
+    end
+    lu.assertEquals(countStones(), reported, 'stones missed without a report')
+    lu.assertTrue(countStones() <= 2, countStones() .. ' stones left')
+    -- a failed search and its fallback with reversing allowed count two each
+    lu.assertTrue((sim.numNoPath or 0) <= 4, (sim.numNoPath or 0) .. ' searches to a field end goal')
+    -- the corner stones: swept toward the field end, then straight back with the picker raised (REVERSE_OUT_LENGTH)
+    lu.assertTrue((sim.reverseMoves or 0) > 0, 'reversed out')
+    lu.assertEquals(sim.movedLoweredInReverse or 0, 0, 'reversed with the picker lowered')
+
+    -- without a reverser node no sweep reverses out: the corner stones are reported out of reach at the plan, the
+    -- rest is picked, no search to a field end goal, no reversing
+    field42()
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    loggedEndStones()
+    sim.noPathTo = isFieldEndGoal
+    run(300000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue((sim.numNoPath or 0) <= 4)
+    lu.assertEquals(sim.reverseMoves or 0, 0)
+    _, byReason = sim.s.ledger:getAreas()
+    reported = 0
+    for _, a in pairs(byReason) do
+        reported = reported + a
+    end
+    -- forward only, the stones within about 15 m of the short ends of this 39 m wide field have no sweep with room
+    -- to arrive and to turn after it (8 of the 10 here): reported at the plan, no search to them
+    lu.assertEquals(countStones(), reported, 'every stone left is reported')
+end
+
+--- Lane headings on scattered stones: not the grid's east-west lines (aee27c3a: 27 of 33 logged goal headings were
+--- 0 or -180). Every target is a short cluster sweep and the headings driven are not all along the grid.
+function TestRockPickerStrategy:testScatterSweepsAreShortAndOfAnyHeading()
+    field42({ reverserNode = 'aiReverserNode' })
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    loggedEndStones()
+    sim.noPathTo = isFieldEndGoal
+    local headings, longest, offGrid = {}, 0, 0
+    run(300000, function(sim)
+        local l = sim.s.currentLane
+        if l and not headings[l] then
+            headings[l] = true
+            longest = math.max(longest, l.length)
+            if math.abs(l.h.x) < 0.99 then
+                offGrid = offGrid + 1
+            end
+        end
+        return false
+    end)
+    lu.assertTrue(countStones() <= 2)
+    lu.assertTrue(longest <= 2 * C.CLUSTER_RADIUS + 2, 'longest sweep ' .. longest)
+    lu.assertTrue(offGrid >= 1, 'every sweep east-west')
+end
+
+--- The logged failing goals of scatter-1221-e (aee27c3a) have no room behind them to arrive from inside field 42
+--- (SWEEP_APPROACH_ROOM_RADII, straight or on a quarter circle): -7.7/-183.4 and -11.7/-193.2 heading -180 by
+--- the east edge, -252.0/-176.7 heading 0 by the west edge, -246.7/-190.7 heading -96. A goal in the open field
+--- has the room. (Two other logged goals, -13.7/-191.2 and -11.7/-185.3 heading -180, pass the check: arriving
+--- on a quarter circle fits there, so the check alone does not explain those failures.)
+function TestRockPickerStrategy:testLoggedFieldEndGoalsHaveNoApproachRoom()
+    field42()
+    sim.x, sim.z, sim.dx, sim.dz = 255 - 17.9, -(186.6 - 161), 1, 0
+    addStones(120, 15, 121, 16)
+    run(3000, function(sim) return sim.s.lanes ~= nil and #sim.s.lanes > 0 end)
+    local s = sim.s
+    local function hasRoom(mapX, mapZ, deg)
+        local TL = { x = mapX + 255, y = -(mapZ + 161) }
+        local h = G.fromAngle(math.rad(deg))
+        local W = G.getWorkCentre(s.rig, G.offset(TL, h, s.leadIn, 0), h, h)
+        local lane = RockPickerPlanner.createLane({ RockPickerPlanner.createCell(0, 0, 1.97, 1, 1) }, h, W, 1.97)
+        lane.start, lane.finish, lane.length = W, G.offset(W, h, 1, 0), 1
+        return RockPickerPlanner.hasApproachRoom(lane, s:getPlanningField(), s.rig, s.leadIn, C.RIG_BOX_BUFFER)
+    end
+    lu.assertFalse(hasRoom(-7.7, -183.4, 180))
+    lu.assertFalse(hasRoom(-11.7, -193.2, 180))
+    lu.assertFalse(hasRoom(-252.0, -176.7, 0))
+    lu.assertFalse(hasRoom(-246.7, -190.7, -96))
+    lu.assertTrue(hasRoom(-120, -180, 180), 'the open field')
+end
+
+--- Each lane candidate gets its own manoeuvre budget (MANEUVER_CHECKS_PER_CANDIDATE): candidates whose manoeuvres
+--- all fail must not use up the checks of the ones after them. With one budget for all, the third candidate of six
+--- got none.
+function TestRockPickerStrategy:testEveryLaneCandidateGetsManoeuvreChecks()
+    newSim(200, 80, { capacity = 4000 })
+    for _, x in ipairs({ 40, 60, 80, 100, 120, 140 }) do
+        addStones(x, 40, x + 1, 41)
+    end
+    run(3000, function(sim) return sim.s.lanes ~= nil and #sim.s.lanes >= 6 and sim.s.state == sim.s.states.SELECTING_LANE end)
+    local seen = {}
+    local orig = AIDriveStrategyRockPicker.findAnalyticApproach
+    local seenCluster = {}
+    AIDriveStrategyRockPicker.findAnalyticApproach = function(self, start, lane, ...)
+        -- the checks left at the first sweep of each candidate
+        if not seenCluster[lane.clusterId] then
+            seenCluster[lane.clusterId] = true
+            table.insert(seen, self.maneuverChecksLeft or -1)
+        end
+        -- every manoeuvre checked, none clear
+        self.maneuverChecksLeft = math.max(0, (self.maneuverChecksLeft or 0) - C.MANEUVER_MAX_CHECKS)
+        return nil
+    end
+    local p, u = sim.s:getPose()
+    sim.s:chooseLane(p, u)
+    AIDriveStrategyRockPicker.findAnalyticApproach = orig
+    lu.assertTrue(#seen >= 4, #seen .. ' approaches tried')
+    for i = 1, 4 do
+        lu.assertTrue(seen[i] > 0, 'candidate ' .. i .. ' had no checks left')
+    end
+end
+
+--- A cluster whose first three headings have no path is picked from the fourth (MAX_TRIES_PER_CLUSTER): every
+--- reachable stone first (the user, 2026-12-21). A lane had MAX_TRIES_PER_CELL (2) tries, then was left over.
+function TestRockPickerStrategy:testClusterTriesMoreHeadings()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    sim.directBlocked = true
+    local failedHeadings = {}
+    sim.noPathTo = function(goal)
+        local key = string.format('%.0f', math.deg(goal.t) % 360)
+        if failedHeadings[key] then
+            return true
+        end
+        local n = 0
+        for _ in pairs(failedHeadings) do
+            n = n + 1
+        end
+        if n < 3 then
+            failedHeadings[key] = true
+            return true
+        end
+        return false
+    end
+    run(30000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertEquals(sim.numNoPath, 3)
+end
+
+--- A cluster whose cells were partly picked meanwhile keeps its sweeps of any heading for the rest
+--- (rebuildCluster), not a plain lane in the old heading.
+function TestRockPickerStrategy:testPartlyPickedClusterKeepsItsHeadings()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    addStones(64, 30, 65, 31)
+    addStones(68, 30, 69, 31)
+    run(3000, function(sim) return sim.s.lanes ~= nil and #sim.s.lanes > 0 and sim.s.state == sim.s.states.SELECTING_LANE end)
+    local lane = sim.s.lanes[1]
+    lu.assertEquals(#lane.cells, 3)
+    -- the middle stone picked by someone else
+    sim.s.ledger.occupied[lane.cells[2].key] = nil
+    sim.s:prepareLane(lane)
+    local rest = sim.s.lanes[1]
+    lu.assertEquals(#sim.s.lanes, 1)
+    lu.assertEquals(#rest.cells, 2)
+    lu.assertTrue(rest.isCluster, 'a cluster sweep')
+    lu.assertTrue(#rest.variants >= 2, 'the sweeps of the rest')
+    for _, v in ipairs(rest.variants) do
+        lu.assertEquals(#v.cells, 2)
+    end
+end
+
+--- A cluster sweep blocked by a tree: another heading through the cluster whose sweep is clear is driven (before,
+--- the lane was clipped or turned to the other end only).
+function TestRockPickerStrategy:testBlockedClusterSweepTakesAnotherHeading()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    local first
+    run(30000, function(sim)
+        first = first or sim.s.currentLane
+        return false
+    end)
+    lu.assertNotNil(first)
+    -- again, with a tree on the lead-in of that first sweep
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 30, 61, 31)
+    local _, _, TL = RockPickerPlanner.getLanePoses(first, sim.rig, G.getLeadInLength(sim.rig.hitchToAxle))
+    table.insert(sim.obstacles, { x = TL.x, y = TL.y, r = 1 })
+    local driven
+    run(30000, function(sim)
+        driven = driven or sim.s.currentLane
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(G.dot(driven.h, first.h) < 0.99, 'another heading')
 end
 
 os.exit(lu.LuaUnit.run())
