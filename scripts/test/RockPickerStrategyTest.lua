@@ -833,7 +833,22 @@ local function setting(v)
     return { getValue = function() return v end }
 end
 
---- A rectangular field 0..w x 0..h in the pure frame (world z = -y).
+--- Is the world point in the sim's field boundary (sim.boundary, x/z points)?
+local function isInSimField(x, z)
+    local inside, b = false, sim.boundary
+    local j = #b
+    for i = 1, #b do
+        if ((b[i].z > z) ~= (b[j].z > z)) and x < (b[j].x - b[i].x) * (z - b[i].z) / (b[j].z - b[i].z) + b[i].x then
+            inside = not inside
+        end
+        j = i
+    end
+    return inside
+end
+
+--- A rectangular field 0..w x 0..h in the pure frame (world z = -y). Around it is land the farm may not use
+--- (the rig keeps to the field as before C.ALLOW_OUTSIDE_FIELD) unless options.outsideClear: the farm's own clear
+--- ground next to the field.
 local function newSim(w, h, options)
     options = options or {}
     DubinsSolver = options.realDubins and RealDubinsSolver or nil
@@ -848,7 +863,7 @@ local function newSim(w, h, options)
         sweepBoxes = 0, stopped = false, rig = rig(), proximityChecks = 0, driveDataCalls = 0,
         mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
         accessible = options.accessible ~= false,
-        accessLand = options.accessLand or function() return true end,
+        accessLand = options.accessLand or function(x, z) return options.outsideClear or isInSimField(x, z) end,
         notifications = {}, contexts = {}, noPathTo = options.noPathTo,
     }
     sim.boundary = { { x = 0, y = 0, z = 0 }, { x = w, y = 0, z = 0 }, { x = w, y = 0, z = -h }, { x = 0, y = 0, z = -h } }
@@ -2800,6 +2815,119 @@ function TestRockPickerStrategy:testLeftOverCellsAreTriedOnceMoreAtTheEnd()
         else
             lu.assertNotNil(removedAt, 'the row was left over as blocked first')
             lu.assertEquals(countStones(), 0, 'the left-over row was not tried again')
+        end
+    end
+end
+
+--- The user, 2026-12-21: "I'm good with driving off the side of the field as long as there are no obstructions".
+--- Stones 9 to 13 m from the short ends of a 26 m wide field: kept in the field the rig can not turn to them and
+--- leaves them over; on the farm's clear ground next to the field it turns there and picks them all. The rig never
+--- goes beyond OUTSIDE_FIELD_MARGIN, and the work-area centre is outside the field only on the lowering lead-in.
+function TestRockPickerStrategy:testRigTurnsOnClearGroundNextToTheField()
+    local function case(outsideClear)
+        newSim(120, 26, { capacity = 4000, outsideClear = outsideClear })
+        sim.x, sim.z, sim.dx, sim.dz = 60, -13, 1, 0
+        addStones(9, 6, 13, 7)
+        addStones(107, 18, 111, 19)
+        local worstRig, worstWork = 0, 0
+        local function outside(p)
+            return math.max(0, -p.x, p.x - 120, -p.y, p.y - 26)
+        end
+        run(200000, function(sim)
+            if sim.s.rig then
+                local p, u = tractorPose()
+                for _, o in ipairs(G.getRigOutlines(sim.s.rig, p, u, 0)) do
+                    for _, c in ipairs(o) do
+                        worstRig = math.max(worstRig, outside(c))
+                    end
+                end
+                if sim.lowered then
+                    worstWork = math.max(worstWork, outside(workCentre()))
+                end
+            end
+            return false
+        end)
+        lu.assertEquals(sim.message.name, 'SUCCESS')
+        return countStones(), worstRig, worstWork
+    end
+    local leftInside = case(false)
+    lu.assertTrue(leftInside > 0, 'the case needs stones the rig can not reach in the field')
+    local left, worstRig, worstWork = case(true)
+    lu.assertEquals(left, 0, 'stones left with clear ground next to the field')
+    lu.assertTrue(worstRig > 0, 'the rig used the ground next to the field')
+    -- the sim draws the picker straight behind the tractor (no trailer swing): 1 m for that
+    lu.assertTrue(worstRig <= C.OUTSIDE_FIELD_MARGIN + 1, string.format('rig %.1f m outside', worstRig))
+    lu.assertTrue(worstWork <= sim.s:getLoweringDistance(sim.s:getPickingSpeed()) + 0.5,
+            string.format('work area lowered %.1f m outside', worstWork))
+end
+
+--- The ground check next to the field: the farm's land, no field ground, no water, not steep (C.OUTSIDE_MAX_SLOPE).
+function TestRockPickerStrategy:testGroundNextToTheFieldIsChecked()
+    newSim(60, 40, { outsideClear = true })
+    startStrategy()
+    local s = sim.s
+    s.farmId = 1
+    local saved = { getTerrainHeightAtWorldPos, CpFieldUtil.isOnFieldArea, g_currentMission.environmentAreaSystem }
+    local height = function() return 10 end
+    getTerrainHeightAtWorldPos = function(_, x, _, z) return height(x, z) end
+    lu.assertTrue(s:checkOutsideGround(-3, -20), 'flat own land')
+    height = function(x) return 10 + x * (C.OUTSIDE_MAX_SLOPE + 0.05) end
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'steep')
+    height = function() return 10 end
+    g_currentMission.environmentAreaSystem = { getWaterYAtWorldPosition = function() return 10.5 end }
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'water')
+    g_currentMission.environmentAreaSystem = nil
+    CpFieldUtil.isOnFieldArea = function() return true end
+    local savedId = CpFieldUtil.getFieldIdAtWorldPosition
+    CpFieldUtil.getFieldIdAtWorldPosition = function() return s.fieldId end
+    lu.assertTrue(s:checkOutsideGround(-0.4, -20), 'this field\'s own ground just outside its boundary')
+    CpFieldUtil.getFieldIdAtWorldPosition = function() return (s.fieldId or 0) + 7 end
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'another field\'s ground')
+    CpFieldUtil.getFieldIdAtWorldPosition = savedId
+    CpFieldUtil.isOnFieldArea = nil
+    sim.accessLand = function() return false end
+    lu.assertFalse(s:checkOutsideGround(-3, -20), 'land the farm may not use')
+    getTerrainHeightAtWorldPos, CpFieldUtil.isOnFieldArea, g_currentMission.environmentAreaSystem = saved[1], saved[2], saved[3]
+end
+
+--- A vehicle parked on the ground next to the field (the other picker): a lane whose exit turn there would hit it
+--- is not clear (the physics check covers the ground outside too).
+function TestRockPickerStrategy:testVehicleNextToTheFieldBlocksTheTurnThere()
+    newSim(120, 26, { capacity = 4000, outsideClear = true })
+    addStones(9, 6, 13, 7)
+    run(5000, function(sim) return sim.s.lanes ~= nil and #sim.s.lanes > 0 end)
+    local s = sim.s
+    local turnsOutside = 0
+    for _, lane in ipairs(s.lanes) do
+        for _, l in ipairs(lane.variants or { lane }) do
+            if s:isLaneClear(l) then
+                local outlines = RockPickerPlanner.getLaneOutlines(l, s.rig, s.leadIn, true, 0)
+                for _, o in ipairs(outlines) do
+                    for _, c in ipairs(o) do
+                        if c.x < 0 then
+                            turnsOutside = turnsOutside + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    lu.assertTrue(turnsOutside > 0, 'the case needs sweeps that use the ground west of the field')
+    -- the other rig parked over the whole strip west of the field
+    for y = 0, 26, 2 do
+        table.insert(sim.obstacles, { x = -4, y = y, r = 2.5 })
+    end
+    for _, lane in ipairs(s.lanes) do
+        for _, l in ipairs(lane.variants or { lane }) do
+            if s:isLaneClear(l) then
+                local _, TE, TL = RockPickerPlanner.getLanePoses(l, s.rig, s.leadIn)
+                local body = G.getSweptRigOutlines(s.rig, TL, l.h, s.leadIn + l.length, 0)
+                for _, o in ipairs(body) do
+                    for _, c in ipairs(o) do
+                        lu.assertTrue(c.x > -1.5, string.format('a clear lane drives to %.1f, over the vehicle', c.x))
+                    end
+                end
+            end
         end
     end
 end

@@ -207,13 +207,55 @@ end
 ---@param outline table array of {x, y}
 ---@param field table {boundary = prepared polygon, islands = {prepared polygons}}
 ---@return boolean
-function G.isOutlineInsideField(outline, field)
-    for _, p in ipairs(outline) do
-        if not G.isPointInPolygon(field.boundary, p) then
+--- Is the point on ground the rig may drive on next to the field: outside the boundary, at most
+--- field.outside.margin from it, where field.outside.isGroundOk(p) (if given) says the ground is clear?
+local function isDrivableOutside(field, p)
+    local o = field.outside
+    if G.isPointInPolygon(field.boundary, p) then
+        return true
+    end
+    if G.distanceToBoundary(field.boundary, p) > o.margin then
+        return false
+    end
+    return not o.isGroundOk or o.isGroundOk(p)
+end
+
+--- With field.outside: every point of the outline edges, OUTSIDE_SAMPLE_SPACING apart, inside the field or on
+--- drivable ground next to it (the obstacles there are the physics checks' job: isSweepClear, the pathfinder).
+local function isOutlineOnDrivableGround(outline, field)
+    local step = RockPickerConstants.OUTSIDE_SAMPLE_SPACING
+    local n = #outline
+    -- the corners first: most outlines that do not fit fail there
+    for i = 1, n do
+        if not isDrivableOutside(field, outline[i]) then
             return false
         end
     end
-    if polygonCrossesOutline(field.boundary, outline) then
+    for i = 1, n do
+        local a, b = outline[i], outline[i % n + 1]
+        local l = G.distance(a, b)
+        local k = math.max(1, math.ceil(l / step))
+        for j = 0, k - 1 do
+            if not isDrivableOutside(field, G.add(a, G.scale(G.sub(b, a), j / k))) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+function G.isOutlineInsideField(outline, field)
+    local inside = true
+    for _, p in ipairs(outline) do
+        if not G.isPointInPolygon(field.boundary, p) then
+            inside = false
+            break
+        end
+    end
+    if inside and polygonCrossesOutline(field.boundary, outline) then
+        inside = false
+    end
+    if not inside and not (field.outside and isOutlineOnDrivableGround(outline, field)) then
         return false
     end
     for _, island in ipairs(field.islands or {}) do
@@ -492,7 +534,15 @@ function G.addHeapIslands(field, heaps, r)
     for _, h in ipairs(heaps or {}) do
         table.insert(islands, G.makeHeapPolygon(h, r))
     end
-    return { boundary = field.boundary, islands = islands }
+    return { boundary = field.boundary, islands = islands, outside = field.outside }
+end
+
+--- The field without the ground next to it: the work strip of a pass stays in the field itself.
+function G.withoutOutside(field)
+    if not field.outside then
+        return field
+    end
+    return { boundary = field.boundary, islands = field.islands }
 end
 
 --- Does the convex outline (array of points) touch the disc of radius r around c?

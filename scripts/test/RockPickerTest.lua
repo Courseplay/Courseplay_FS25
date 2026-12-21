@@ -1806,4 +1806,33 @@ function TestScatter:testRockPickerStatusTexts()
     lu.assertNil(RockPickerLedger.getClearedPercent(0, 0))
 end
 
+--- The ground next to the field (C.ALLOW_OUTSIDE_FIELD, the user 2026-12-21): a box partly outside fits up to
+--- OUTSIDE_FIELD_MARGIN beyond the boundary where the ground check passes; never farther, never on bad ground, never
+--- over an island; the pass itself stays in the field.
+TestOutsideField = {}
+function TestOutsideField:testOutlinesOnClearGroundNextToTheField()
+    local f = field(rectangle(0, 0, 100, 50), { rectangle(40, 20, 44, 24) })
+    local box = function(x0, y0, x1, y1) return rectangle(x0, y0, x1, y1) end
+    lu.assertFalse(G.isOutlineInsideField(box(-3, 10, 2, 14), f), 'without the allowance')
+    local bad = {}
+    f.outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function(p) return not bad.all and p.y < 40 end }
+    lu.assertTrue(G.isOutlineInsideField(box(-3, 10, 2, 14), f), '3 m outside on clear ground')
+    lu.assertFalse(G.isOutlineInsideField(box(-C.OUTSIDE_FIELD_MARGIN - 1, 10, 2, 14), f), 'beyond the margin')
+    lu.assertFalse(G.isOutlineInsideField(box(-3, 36, 2, 42), f), 'part of an edge on bad ground')
+    lu.assertFalse(G.isOutlineInsideField(box(38, 18, 46, 26), f), 'over an island')
+    bad.all = true
+    lu.assertFalse(G.isOutlineInsideField(box(-3, 10, 2, 14), f), 'bad ground')
+    lu.assertTrue(G.isOutlineInsideField(box(10, 10, 20, 14), f), 'inside needs no ground check')
+    -- the heap islands keep the allowance
+    lu.assertNotNil(G.addHeapIslands(f, { v(60, 30) }, 3).outside)
+    lu.assertNil(G.withoutOutside(f).outside)
+    -- a pass whose work line leaves the field does not fit, its rig may
+    bad.all = false
+    local cells = { RockPickerPlanner.createCell(1, 5, 2, 0, 0), RockPickerPlanner.createCell(2, 5, 2, 0, 0) }
+    local lane = RockPickerPlanner.createLane(cells, v(-1, 0), v(0, 11), 2)
+    lu.assertTrue(RockPickerPlanner.isPassInsideField(lane, f))
+    local outsideCells = { RockPickerPlanner.createCell(-2, 5, 2, 0, 0), RockPickerPlanner.createCell(1, 5, 2, 0, 0) }
+    lu.assertFalse(RockPickerPlanner.isPassInsideField(RockPickerPlanner.createLane(outsideCells, v(1, 0), v(0, 11), 2), f))
+end
+
 os.exit(lu.LuaUnit.run())

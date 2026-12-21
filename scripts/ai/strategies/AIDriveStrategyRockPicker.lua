@@ -249,6 +249,12 @@ function AIDriveStrategyRockPicker:setUpField()
         end
     end
     self.field = { boundary = G.preparePolygon(boundary), islands = islands }
+    if C.ALLOW_OUTSIDE_FIELD then
+        -- the rig may turn and approach on clear ground next to the field, never pick there
+        self.field.outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function(p)
+            return self:isOutsideGroundOk(p)
+        end }
+    end
     -- the field id when the engine knows the field, else the first boundary vertex (shared by every picker
     -- on this field, as they detect the same boundary)
     local fx, fz = self.vehicle:cpGetFieldPosition()
@@ -256,6 +262,7 @@ function AIDriveStrategyRockPicker:setUpField()
         fx, _, fz = getWorldTranslation(self.vehicle.rootNode)
     end
     local fieldId = CpFieldUtil.getFieldIdAtWorldPosition(fx, fz)
+    self.fieldId = fieldId
     local x, z = toWorld(boundary[1])
     self.fieldKey = (fieldId and fieldId > 0) and ('field' .. fieldId) or
             string.format('%d:%d', math.floor(x + 0.5), math.floor(z + 0.5))
@@ -1465,6 +1472,51 @@ function AIDriveStrategyRockPicker:getPlanningField()
         self.planningFieldBase = self.field
     end
     return self.planningField
+end
+
+--- Ground next to the field the rig may drive on (C.ALLOW_OUTSIDE_FIELD): land the farm may use, no field (not
+--- this one, not another one), no water, no steeper than OUTSIDE_MAX_SLOPE. Cached on OUTSIDE_GROUND_CELL squares.
+---@param p table pure position outside the field boundary
+function AIDriveStrategyRockPicker:isOutsideGroundOk(p)
+    local size = C.OUTSIDE_GROUND_CELL
+    local key = math.floor(p.x / size) .. ':' .. math.floor(p.y / size)
+    self.outsideGround = self.outsideGround or {}
+    local ok = self.outsideGround[key]
+    if ok == nil then
+        ok = self:checkOutsideGround(toWorld(p))
+        self.outsideGround[key] = ok
+    end
+    return ok
+end
+
+function AIDriveStrategyRockPicker:checkOutsideGround(x, z)
+    local mission = g_currentMission
+    if mission and mission.accessHandler and mission.accessHandler.canFarmAccessLand and
+            not mission.accessHandler:canFarmAccessLand(self.farmId, x, z) then
+        return false
+    end
+    if CpFieldUtil and CpFieldUtil.isOnFieldArea and CpFieldUtil.isOnFieldArea(x, z) and
+            CpFieldUtil.getFieldIdAtWorldPosition(x, z) ~= self.fieldId then
+        -- the ground of another field (its crop); this field's own ground just outside the boundary is fine (the
+        -- detected boundary and the ground do not match to the metre, and the check reads a 1 m square)
+        return false
+    end
+    local terrain = mission and mission.terrainRootNode
+    if terrain and getTerrainHeightAtWorldPos then
+        local y = getTerrainHeightAtWorldPos(terrain, x, 0, z)
+        local water = mission.environmentAreaSystem and mission.environmentAreaSystem.getWaterYAtWorldPosition and
+                mission.environmentAreaSystem:getWaterYAtWorldPosition(x, y + 10, z)
+        if water and water > y then
+            return false
+        end
+        local b = C.OUTSIDE_SLOPE_BASE
+        local yx = getTerrainHeightAtWorldPos(terrain, x + b, 0, z)
+        local yz = getTerrainHeightAtWorldPos(terrain, x, 0, z + b)
+        if math.abs(yx - y) / b > C.OUTSIDE_MAX_SLOPE or math.abs(yz - y) / b > C.OUTSIDE_MAX_SLOPE then
+            return false
+        end
+    end
+    return true
 end
 
 --- Is the cell under a known heap disc?

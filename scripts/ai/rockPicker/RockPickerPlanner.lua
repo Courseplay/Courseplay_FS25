@@ -513,6 +513,9 @@ end
 --- The sweep fits with its lead-in, and a U-turn fits after reversing REVERSE_OUT_LENGTH back from its end along
 --- its track (inside the field: the approach room and the lead-in are behind the end).
 function RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer)
+    if not RockPickerPlanner.isPassInsideField(lane, field) then
+        return false
+    end
     local _, TE, TL = RockPickerPlanner.getLanePoses(lane, rig, leadIn)
     if not G.areOutlinesInsideField(G.getSweptRigOutlines(rig, TL, lane.h, leadIn + lane.length, buffer), field) then
         return false
@@ -627,7 +630,25 @@ end
 --- Does the lane fit with its lead-in and exit zone? Tries the exit to both sides.
 ---@return boolean fits
 ---@return boolean|nil turnLeft the side of the exit zone that fits
+--- With the ground next to the field allowed (field.outside): the pass itself, the work-area centre from the first
+--- to the last cell, stays in the field (the user, 2026-12-21: driving off the field to turn, not to pick).
+function RockPickerPlanner.isPassInsideField(lane, field)
+    if not field.outside then
+        return true
+    end
+    local k = math.max(1, math.ceil(lane.length / RockPickerConstants.OUTSIDE_SAMPLE_SPACING))
+    for j = 0, k do
+        if not G.isPointInPolygon(field.boundary, G.add(lane.start, G.scale(lane.h, lane.length * j / k))) then
+            return false
+        end
+    end
+    return true
+end
+
 function RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
+    if not RockPickerPlanner.isPassInsideField(lane, field) then
+        return false
+    end
     local _, TE, TL = RockPickerPlanner.getLanePoses(lane, rig, leadIn)
     local body = G.getSweptRigOutlines(rig, TL, lane.h, leadIn + lane.length, buffer)
     if not G.areOutlinesInsideField(body, field) then

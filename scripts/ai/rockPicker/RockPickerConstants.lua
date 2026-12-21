@@ -46,6 +46,23 @@ RockPickerConstants = {
     MAX_EMPTY_DUMPS_IN_ROW = 3,
     --- Minimum lead-in length before the first stone, m (C8, E6).
     MIN_LEAD_IN = 4,
+    --- The rig may leave the field to turn and to reach a lane, never to pick (the user, 2026-12-21: "I'm good
+    --- with driving off the side of the field as long as there are no obstructions"): up to OUTSIDE_FIELD_MARGIN
+    --- beyond the boundary, where the ground is the farm's own land, no other field, no water and no steeper than
+    --- OUTSIDE_MAX_SLOPE; trees, fences, buildings and vehicles there are found by the physics checks
+    --- (isSweepClear, the pathfinder's collision check), heaps by the heap islands. The margin is the
+    --- coordinator's conservative cap; no source for any of these values.
+    ALLOW_OUTSIDE_FIELD = true,
+    --- m
+    OUTSIDE_FIELD_MARGIN = 8,
+    --- m between the checked points of a rig box edge outside the field
+    OUTSIDE_SAMPLE_SPACING = 1,
+    --- rise over run between terrain points OUTSIDE_SLOPE_BASE apart (0.25: 14 degrees)
+    OUTSIDE_MAX_SLOPE = 0.25,
+    --- m
+    OUTSIDE_SLOPE_BASE = 2,
+    --- m, the ground check is cached on squares of this size (terrain, land and fields do not change in a job)
+    OUTSIDE_GROUND_CELL = 1,
     --- Lead-in = this factor x the hitch to axle distance of the picker (E6).
     LEAD_IN_HITCH_FACTOR = 2.5,
     --- Lower the picker this far before the first stone cell, m (F18), on top of the distance the rig drives while
