@@ -268,6 +268,10 @@ function PathfinderContext:ignoreTrailerAtStartRange(v)
     self._ignoreTrailerAtStartRange = v
     return self
 end
+function PathfinderContext:nodeValidator(v)
+    self._nodeValidator = v
+    return self
+end
 
 --- Obstacles are circles in the pure frame; the detector box is the overlap box of the real detector.
 --- Engine values (CollisionFlag.lua:185-201: flag = 2 ^ bit) and CpUtil.getDefaultCollisionFlags (CpUtil.lua:494).
@@ -680,7 +684,7 @@ local function newSim(w, h, options)
         mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
         accessible = options.accessible ~= false,
         accessLand = options.accessLand or function() return true end,
-        notifications = {},
+        notifications = {}, contexts = {},
     }
     sim.boundary = { { x = 0, y = 0, z = 0 }, { x = w, y = 0, z = 0 }, { x = w, y = 0, z = -h }, { x = 0, y = 0, z = -h } }
     g_currentMission = {
@@ -699,6 +703,10 @@ local function newSim(w, h, options)
         findPathToGoal = function(ctrl, context, goal)
             sim.numPaths = (sim.numPaths or 0) + 1
             sim.lastContext = context
+            -- every path with the pose it starts from and the heaps on the ground then
+            local p, u = tractorPose()
+            table.insert(sim.contexts, { context = context, pose = p, u = u, numHeaps = #sim.heaps,
+                                         kind = ctrl.object.pathTarget and ctrl.object.pathTarget.kind })
             if sim.obstacleAtStartFor and sim.obstacleAtStartFor(ctrl.object) then
                 -- PathfinderController: obstacle at start, not only the trailer (maxDistance, trailerCollisionsOnly)
                 sim.numObstaclesAtStart = (sim.numObstaclesAtStart or 0) + 1
@@ -718,7 +726,26 @@ local function newSim(w, h, options)
         -- the AI job's farm differs from the owner's (a contract or a borrowed vehicle)
         getActiveFarm = function() return 3 end,
         getOwnerFarmId = function() return 9 end,
-        cpGetFieldPolygon = function() return sim.boundary end,
+        -- options.boundaryAfterMs: the field boundary detection delivers the polygon only then (nil: at once;
+        -- math.huge: never); options.detectionRunning: what cpIsFieldBoundaryDetectionRunning says meanwhile
+        -- options.onlyAfterDetection: no polygon until the strategy starts a detection (a job started without
+        -- the AI menu's check); the detection then delivers it at once
+        cpGetFieldPolygon = function()
+            if options.boundaryAfterMs and g_time - sim.startTime < options.boundaryAfterMs then
+                return nil
+            end
+            if options.onlyAfterDetection and not sim.detection then
+                return nil
+            end
+            return sim.boundary
+        end,
+        cpIsFieldBoundaryDetectionRunning = function()
+            return options.detectionRunning == true
+        end,
+        cpDetectFieldBoundary = function(_, x, z)
+            sim.detection = { x = x, z = z }
+            sim.numDetections = (sim.numDetections or 0) + 1
+        end,
         cpGetIslandPolygons = function() return {} end,
         cpGetFieldPosition = function() return 20, -20 end,
         getAttachedImplements = function() return {} end,
@@ -744,6 +771,7 @@ local function startStrategy()
 end
 
 local function run(maxTicks, stopAt)
+    sim.startTime = g_time
     startStrategy()
     sim.ticks = 0
     for _ = 1, maxTicks do
@@ -1533,6 +1561,109 @@ function TestRockPickerStrategy:testCellThatKeepsStonesIsBlacklisted()
     lu.assertEquals(sim.message.name, 'SUCCESS')
     local total, byReason = sim.s.ledger:getAreas()
     lu.assertTrue((byReason[RockPickerLedger.BLACKLISTED] or 0) > 0, 'blacklisted')
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Fix rows of the first in-game run (ab-1220-e, 2026-12-20)
+------------------------------------------------------------------------------------------------------------------------
+
+--- A pathfinder node in the pure frame (State3D: x, y = -z, t, tTrailer, d).
+local function pathNode(x, y, t, d)
+    return { x = x, y = y, t = t, tTrailer = t, d = d or 0 }
+end
+
+--- In game the rig left the field on the way to a lane and to the dump (43 samples, worst 9.28 m): the CP
+--- pathfinder only charges a penalty off any field and checks the tractor's position. Every path of the job
+--- now carries a node check that keeps the whole rig, picker 2.6 m to the right, in this field.
+function TestRockPickerStrategy:testEveryPathKeepsTheRigInTheField()
+    newSim(120, 80, { capacity = 400 })
+    addStones(30, 30, 40, 36)
+    addStones(85, 50, 95, 56)
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(#sim.contexts >= 3, 'paths')
+    local kinds = {}
+    for _, c in ipairs(sim.contexts) do
+        kinds[c.kind] = true
+        local isValid = c.context._nodeValidator
+        lu.assertNotNil(isValid, 'path to ' .. tostring(c.kind) .. ' without the node check')
+        -- 3 m from the west edge heading south: the picker (right) is over the edge; heading north it is not
+        lu.assertFalse(isValid(pathNode(3, 40, -math.pi / 2)), 'picker off the field')
+        lu.assertTrue(isValid(pathNode(3, 40, math.pi / 2)), 'picker toward the field')
+        lu.assertFalse(isValid(pathNode(-1, 40, math.pi / 2)), 'tractor off the field')
+        lu.assertTrue(isValid(pathNode(60, 40, 0)), 'field centre')
+    end
+    lu.assertTrue(kinds.lane and kinds.dump, 'lane and dump paths checked')
+end
+
+--- In game the picker drove over the first heap on the way to the next lane (samples 2 to 6 of ab-1220-f).
+--- After a dump every path treats the job's heaps as discs to keep off, except the fresh heap under the back
+--- of the picker at the start of the path, which the rig drives away from.
+function TestRockPickerStrategy:testPathsAfterADumpKeepOffTheHeaps()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(#sim.heaps >= 2, 'dumps')
+    local checked = 0
+    for _, c in ipairs(sim.contexts) do
+        if c.numHeaps > 0 then
+            local isValid = c.context._nodeValidator
+            local h = sim.heaps[1]
+            -- the tractor on the first heap, far along the path
+            lu.assertFalse(isValid(pathNode(h.x, -h.z, 0, 100)), 'over a heap')
+            -- the start pose of the path is valid, also right after a dump with the heap under the picker
+            lu.assertTrue(isValid(pathNode(c.pose.x, c.pose.y, G.toAngle(c.u), 0)), 'start pose')
+            checked = checked + 1
+        end
+    end
+    lu.assertTrue(checked > 0, 'paths after a dump')
+    lu.assertTrue(#sim.s:getKnownHeaps() >= 1, 'heaps known to the session')
+end
+
+--- The boundary detection ended without a polygon (start position off the field): before, the helper waited
+--- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
+function TestRockPickerStrategy:testNoFieldBoundaryStops()
+    newSim(120, 80, { boundaryAfterMs = math.huge, detectionRunning = false })
+    addStones(30, 30, 40, 36)
+    run(2000)
+    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'CP_ERROR_ROCK_PICKER_NO_FIELD_BOUNDARY')
+    lu.assertTrue(sim.ticks * 50 > C.FIELD_BOUNDARY_GRACE_MS, 'not before the grace')
+    lu.assertTrue(sim.ticks * 50 <= C.FIELD_BOUNDARY_GRACE_MS + 100, 'right after the grace')
+    -- it tried a detection once before giving up
+    lu.assertEquals(sim.numDetections, 1)
+end
+
+--- In game (ab-1220-f) the second picker of the two picker run was started without the AI menu's check: no
+--- boundary, no detection, and it waited in WAITING_FOR_FIELD_BOUNDARY_DETECTION until the game was killed.
+--- It now starts the detection itself, at the job's field position, and works.
+function TestRockPickerStrategy:testStartsTheDetectionWhenNoneRuns()
+    newSim(120, 80, { onlyAfterDetection = true, detectionRunning = false })
+    addStones(30, 30, 40, 36)
+    run(40000)
+    lu.assertEquals(sim.numDetections, 1)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- A detection that never ends is bounded too.
+function TestRockPickerStrategy:testFieldBoundaryDetectionThatNeverEnds()
+    newSim(120, 80, { boundaryAfterMs = math.huge, detectionRunning = true })
+    addStones(30, 30, 40, 36)
+    run(3000)
+    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'CP_ERROR_ROCK_PICKER_NO_FIELD_BOUNDARY')
+    lu.assertTrue(sim.ticks * 50 > C.FIELD_BOUNDARY_TIMEOUT_MS, 'not before the timeout')
+end
+
+--- A detection that takes a few seconds is waited for: the job then runs as usual.
+function TestRockPickerStrategy:testSlowFieldBoundaryIsWaitedFor()
+    newSim(120, 80, { boundaryAfterMs = 5000, detectionRunning = true })
+    addStones(30, 30, 40, 36)
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
 end
 
 os.exit(lu.LuaUnit.run())

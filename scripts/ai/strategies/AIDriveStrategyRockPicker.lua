@@ -162,7 +162,9 @@ function AIDriveStrategyRockPicker:getPose()
 end
 
 local function toState3D(p, u)
-    return State3D(p.x, p.y, G.toAngle(u))
+    -- the rig arrives straight: picker heading = tractor heading (the pathfinder checks the goal with it)
+    local t = G.toAngle(u)
+    return State3D(p.x, p.y, t, 0, nil, nil, nil, t)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -194,6 +196,29 @@ function AIDriveStrategyRockPicker:isPositionOk()
         self.invertedStartPositionMarkerNode = CpUtil.createNode("Rock picker finish position", x, z, angle + math.pi)
     end
     return true
+end
+
+--- Starts the field boundary detection at the job's field position (else the vehicle position).
+---@return boolean true when a detection runs now
+function AIDriveStrategyRockPicker:startFieldBoundaryDetection()
+    if not self.vehicle.cpDetectFieldBoundary then
+        return false
+    end
+    local x, z
+    local fieldPosition = self.jobParameters and self.jobParameters.fieldPosition
+    if fieldPosition then
+        x, z = fieldPosition:getPosition()
+    end
+    if x == nil or z == nil then
+        x, _, z = getWorldTranslation(self.vehicle.rootNode)
+    end
+    self:info('No field boundary, starting the field boundary detection at %.1f/%.1f', x, z)
+    self.vehicle:cpDetectFieldBoundary(x, z, self, AIDriveStrategyRockPicker.onFieldBoundaryDetectionFinished)
+    return self.vehicle.cpIsFieldBoundaryDetectionRunning and self.vehicle:cpIsFieldBoundaryDetectionRunning() or false
+end
+
+function AIDriveStrategyRockPicker:onFieldBoundaryDetectionFinished(vehicle, fieldPolygon)
+    self:debug('Field boundary detection finished, %s', fieldPolygon and 'boundary found' or 'no boundary')
 end
 
 function AIDriveStrategyRockPicker:setUpField()
@@ -234,7 +259,29 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     local state = self.state
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
-        if self:waitForFieldBoundary() then
+        self.boundaryWaitMs = (self.boundaryWaitMs or 0) + dt
+        if not self:waitForFieldBoundary() then
+            -- bounded (every wait has a bound): a detection that ended without a polygon (start position off the
+            -- field, the same failed field position again) never delivers one, and a detection that never ends
+            -- would hold the helper for ever
+            local isRunning = self.vehicle.cpIsFieldBoundaryDetectionRunning and
+                    self.vehicle:cpIsFieldBoundaryDetectionRunning()
+            if not isRunning and not self.boundaryDetectionStarted then
+                -- no boundary and no detection: the job was started without the AI menu's check, which starts
+                -- the detection (a second picker started by a script, a helper started from the HUD after the
+                -- game loaded: the polygon is not saved). In game 2026-12-20 the second picker of the two
+                -- picker run waited here for ever. Start it once, like the combine strategy does.
+                self.boundaryDetectionStarted = true
+                self.boundaryWaitMs = 0
+                isRunning = self:startFieldBoundaryDetection()
+            end
+            if (not isRunning and self.boundaryWaitMs > C.FIELD_BOUNDARY_GRACE_MS) or
+                    self.boundaryWaitMs > C.FIELD_BOUNDARY_TIMEOUT_MS then
+                self:info('No field boundary after %.1f s (detection %s), stopping',
+                        self.boundaryWaitMs / 1000, isRunning and 'still running' or 'ended without a boundary')
+                self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoFieldBoundary.new())
+            end
+        else
             local error = AIDriveStrategyRockPicker.getStonesError()
             if error then
                 self:info('No stones on this map or stones are disabled')
@@ -818,11 +865,82 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Pathfinding
 ------------------------------------------------------------------------------------------------------------------------
-function AIDriveStrategyRockPicker:createContext()
+function AIDriveStrategyRockPicker:createContext(nodeValidator)
     -- forward only (the picker forbids reversing); ignoreFruitHeaps is never set, its default (false) makes the
     -- STONE heaps obstacles
     return PathfinderContext(self.vehicle):allowReverse(false)
                                           :maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
+                                          :nodeValidator(nodeValidator)
+end
+
+--- Heaps this job and the other pickers dumped on this field in this session (centres, pure frame).
+function AIDriveStrategyRockPicker:getKnownHeaps()
+    self.session.heaps = self.session.heaps or {}
+    self.session.heaps[self.fieldKey] = self.session.heaps[self.fieldKey] or {}
+    return self.session.heaps[self.fieldKey]
+end
+
+function AIDriveStrategyRockPicker:addKnownHeap(p)
+    local heaps = self:getKnownHeaps()
+    for _, h in ipairs(heaps) do
+        if G.distance(h, p) < 1 then
+            return
+        end
+    end
+    table.insert(heaps, { x = p.x, y = p.y })
+end
+
+--- Where the discharge node is now (pure frame), nil if the picker has none.
+function AIDriveStrategyRockPicker:getDischargePoint()
+    local dischargeNode = self.pickerController.getDischargeNode and self.pickerController:getDischargeNode()
+    if dischargeNode and dischargeNode.node then
+        local x, _, z = getWorldTranslation(dischargeNode.node)
+        return toPure(x, z)
+    end
+end
+
+--- The pathfinder node check of every path of the job (lane, dump, finish): the CP pathfinder only charges a
+--- penalty off any field and checks the tractor's position, so a path could take the rig, with the picker 2.6 m
+--- out to the side, well outside this field and over the job's own heaps (in game 2026-12-20: 43 samples up to
+--- 9 m outside, the picker over the first heap on the way to the next lane). The validator keeps the whole rig
+--- (picker at the node's picker heading) inside the field polygon and off the known heap discs.
+---@param goalPoint table pure frame goal of the path
+---@param h table goal heading
+---@param target table the path target {kind, ...}
+---@return function|nil validator, nil without a measured rig or field
+function AIDriveStrategyRockPicker:createNodeValidator(goalPoint, h, target)
+    if not self.rig or not self.field then
+        return nil
+    end
+    local pose, u = self:getPose()
+    local field = self.field
+    if not G.areOutlinesInsideField(G.getRigOutlines(self.rig, pose, u, 0), field) then
+        -- the rig is not in the field now (started next to it): the field rule would reject the whole start
+        self:debug('Path from outside the field: the rig is not kept in the field on this path')
+        field = nil
+    elseif target.kind == 'finish' and not G.areOutlinesInsideField(G.getRigOutlines(self.rig, goalPoint, h, 0), field) then
+        -- the finish position the player chose is off the field: drive there
+        self:debug('Finish position off the field: the rig is not kept in the field on this path')
+        field = nil
+    end
+    local heaps = self:getKnownHeaps()
+    local heapRadius = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
+    local rigLength = G.getRigLength(self.rig)
+    -- the heap the rig just dumped lies under the back of the picker: it drives away from it
+    local exempt = { { point = pose, radius = rigLength, alongPath = true,
+                       heaps = G.getHeapsUnderRig(self.rig, pose, u, heaps, heapRadius) } }
+    if target.kind == 'dump' then
+        -- a dump at (or one spacing up the line from) an existing heap ends with the picker next to it
+        table.insert(exempt, { point = goalPoint, radius = rigLength,
+                               heaps = G.getHeapsUnderRig(self.rig, goalPoint, h, heaps, heapRadius) })
+    end
+    return G.createRigNodeValidator(self.rig, {
+        field = field,
+        heaps = heaps,
+        heapRadius = heapRadius,
+        exempt = exempt,
+        maxArticulation = math.rad(C.MAX_TRUSTED_ARTICULATION_DEG),
+    })
 end
 
 --- Starts the pathfinder to a pose; target = {kind, lane | candidate}, the straight part after the goal is appended.
@@ -836,7 +954,8 @@ function AIDriveStrategyRockPicker:startPathfinding(goalPoint, h, target)
     end
     self.state = self.states.WAITING_FOR_PATHFINDER
     self.pathfinderController:registerListeners(self, self.onPathfindingFinished, nil, self.onPathfindingObstacleAtStart)
-    self.pathfinderController:findPathToGoal(self:createContext(), toState3D(goalPoint, h), 0)
+    self.pathfinderController:findPathToGoal(self:createContext(self:createNodeValidator(goalPoint, h, target)),
+            toState3D(goalPoint, h), 0)
 end
 
 function AIDriveStrategyRockPicker:startPathfindingToLane(lane)
@@ -1375,6 +1494,13 @@ function AIDriveStrategyRockPicker:updateDump(dt)
         self.numEmptyDumpsInRow = 0
         self.numDumps = self.numDumps + 1
         self.session.dumpSites[self.fieldKey] = RockPickerDumpSites.toSharedState(candidate)
+        -- the heap is an obstacle for every later path on this field (createNodeValidator); where the node
+        -- really is when it ends, and the planned point if the rig stopped somewhere else
+        self:addKnownHeap(candidate.D)
+        local actual = self:getDischargePoint()
+        if actual then
+            self:addKnownHeap(actual)
+        end
         local b = G.getRigBounds(self.rig)
         local n = self.ledger:excludeAround(candidate.D, self.heapRadius + (b.left - b.right) / 2 + 1)
         if n > 0 then

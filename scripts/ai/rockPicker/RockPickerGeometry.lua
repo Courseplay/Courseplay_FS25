@@ -339,6 +339,156 @@ function G.getRigOutlines(rig, T, u, buffer)
     return outlines
 end
 
+--- Outlines of the rig with the towed bodies turned about the hitch: the tractor box at heading u, every other
+--- box (the picker) at the picker heading uTrailer around rig.hitch (its position in the tractor frame of the
+--- straight rig). The rig is straight when uTrailer or rig.hitch is nil.
+function G.getRigOutlinesWithTrailer(rig, T, u, uTrailer, buffer)
+    buffer = buffer or 0
+    local hitch = rig.hitch
+    if not hitch or not uTrailer then
+        return G.getRigOutlines(rig, T, u, buffer)
+    end
+    local H = G.offset(T, u, hitch.forward, hitch.left)
+    local outlines = {}
+    for i, box in ipairs(rig.boxes) do
+        if i == 1 then
+            table.insert(outlines, G.makeBox(T, u, box.back - buffer, box.front + buffer,
+                    box.right - buffer, box.left + buffer))
+        else
+            -- in the hitch frame of the straight rig, then turned to the picker heading
+            table.insert(outlines, G.makeBox(H, uTrailer, box.back - hitch.forward - buffer,
+                    box.front - hitch.forward + buffer, box.right - hitch.left - buffer, box.left - hitch.left + buffer))
+        end
+    end
+    return outlines
+end
+
+--- Does the convex outline (array of points) touch the disc of radius r around c?
+function G.outlineIntersectsCircle(outline, c, r)
+    if G.isPointInPolygon(outline, c) then
+        return true
+    end
+    local n = #outline
+    for i = 1, n do
+        if G.pointToSegmentDistance(c, outline[i], outline[i % n + 1]) <= r then
+            return true
+        end
+    end
+    return false
+end
+
+--- A node validator for the pathfinder (PathfinderContext nodeValidator): a node is valid when the whole rig
+--- (tractor box, picker box turned to the node's picker heading) is inside the field and off every heap disc.
+---@param rig table measured rig
+---@param options table
+---   field          {boundary, islands} or nil: no field check
+---   heaps          array of {x, y} heap centres (pure frame)
+---   heapRadius     m, the disc of a heap (radius plus clearance)
+---   exempt         array of {point, radius, heaps, alongPath}: the heaps in the set `heaps` (heap -> true) do not
+---                  count for a node closer than radius to point (and, with alongPath, less than radius along the
+---                  path, node.d). The start of a path after a dump (the fresh heap under the back of the picker,
+---                  the rig drives away from it) and the end of a path to a dump at an existing heap.
+---   maxArticulation radians, a picker heading further than this from the tractor heading is not trusted
+---@return function (node, ignoreTrailer) -> boolean, node in the State3D frame (x, y = -z, t, tTrailer, d)
+--- Is p inside the field and farther than r from its boundary and from every island (bounding boxes first)?
+function G.isFarInsideField(field, p, r)
+    local b = field.boundary
+    if p.x - r < b.minX or p.x + r > b.maxX or p.y - r < b.minY or p.y + r > b.maxY then
+        return false
+    end
+    for _, e in ipairs(b.edges) do
+        if e.maxX >= p.x - r and e.minX <= p.x + r and e.maxY >= p.y - r and e.minY <= p.y + r and
+                G.pointToSegmentDistance(p, e.a, e.b) <= r then
+            return false
+        end
+    end
+    for _, island in ipairs(field.islands or {}) do
+        if island.maxX >= p.x - r and island.minX <= p.x + r and island.maxY >= p.y - r and island.minY <= p.y + r then
+            return false
+        end
+    end
+    return G.isPointInPolygon(b, p)
+end
+
+--- The farthest any point of the rig can be from the direction node, the picker turned about the hitch.
+function G.getRigReach(rig)
+    local reach = 0
+    local hitch = rig.hitch
+    for i, box in ipairs(rig.boxes) do
+        for _, f in ipairs({ box.front, box.back }) do
+            for _, l in ipairs({ box.left, box.right }) do
+                if i == 1 or not hitch then
+                    reach = max(reach, sqrt(f * f + l * l))
+                else
+                    local hf, hl = f - hitch.forward, l - hitch.left
+                    reach = max(reach, sqrt(hitch.forward ^ 2 + hitch.left ^ 2) + sqrt(hf * hf + hl * hl))
+                end
+            end
+        end
+    end
+    return reach
+end
+
+function G.createRigNodeValidator(rig, options)
+    local field, heaps, heapRadius = options.field, options.heaps or {}, options.heapRadius or 0
+    local exempt = options.exempt or {}
+    local maxArticulation = options.maxArticulation or math.pi / 2
+    -- most nodes are well inside the field: one point check instead of the rig outlines
+    local reach = G.getRigReach(rig)
+    local function isExempt(h, T, d)
+        for _, e in ipairs(exempt) do
+            -- the analytic nodes of the pathfinder carry d = 0: only the distance counts for them
+            if e.heaps[h] and G.distance(T, e.point) < e.radius and
+                    (not e.alongPath or not d or d <= 0 or d < e.radius) then
+                return true
+            end
+        end
+        return false
+    end
+    return function(node, ignoreTrailer)
+        local T = { x = node.x, y = node.y }
+        local u = G.fromAngle(node.t)
+        local uTrailer
+        if not ignoreTrailer and node.tTrailer then
+            local d = node.t - node.tTrailer
+            -- angle difference in -pi..pi
+            d = (d + math.pi) % (2 * math.pi) - math.pi
+            if abs(d) <= maxArticulation then
+                uTrailer = G.fromAngle(node.tTrailer)
+            end
+        end
+        local outlines = G.getRigOutlinesWithTrailer(rig, T, u, uTrailer, 0)
+        if field and not G.isFarInsideField(field, T, reach) and not G.areOutlinesInsideField(outlines, field) then
+            return false
+        end
+        for _, h in ipairs(heaps) do
+            for _, o in ipairs(outlines) do
+                if G.outlineIntersectsCircle(o, h, heapRadius) then
+                    if isExempt(h, T, node.d) then
+                        break
+                    end
+                    return false
+                end
+            end
+        end
+        return true
+    end
+end
+
+--- The heaps (set) whose disc of radius r touches the straight rig at T, u.
+function G.getHeapsUnderRig(rig, T, u, heaps, r)
+    local set = {}
+    for _, h in ipairs(heaps) do
+        for _, o in ipairs(G.getRigOutlines(rig, T, u, 0)) do
+            if G.outlineIntersectsCircle(o, h, r) then
+                set[h] = true
+                break
+            end
+        end
+    end
+    return set
+end
+
 --- Outlines covering the rig while it drives straight from T0 forward by distance d (d >= 0).
 function G.getSweptRigOutlines(rig, T0, u, d, buffer)
     buffer = buffer or 0

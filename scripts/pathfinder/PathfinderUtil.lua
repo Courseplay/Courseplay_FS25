@@ -66,9 +66,11 @@ function PathfinderUtil.VehicleData:init(vehicle, withImplements, buffer)
             self.hitchOffset = dz
             if self.towedImplement.rootNode then
                 -- for implements which are not centered on the hitch point, such as bale wrappers in the working position
+                -- or a stone picker with a swung drawbar: the box moves sideways by the hitch offset, both sides
+                -- the same way (it is not narrowed)
                 towedImplementSideOffset, _, _ = localToLocal(inputAttacherJoint.node, self.towedImplement.rootNode, 0, 0, 0)
                 dLeft = dLeft - towedImplementSideOffset
-                dRight = dRight + towedImplementSideOffset
+                dRight = dRight - towedImplementSideOffset
             end
         else
             self.hitchOffset = self.dRear
@@ -174,10 +176,11 @@ function PathfinderUtil.VehicleData:calculateOverlapBoxParams(dFront, dRear, dLe
     -- precalculate the overlap box size/offset for collision detection
     -- the box for overlapBox() is symmetric, so if our root node is not in the middle of the vehicle rectangle,
     -- we have to translate it into the middle
-    -- right/rear is negative
+    -- right/rear is negative. The same as (|dRight| + |dLeft|) / 2 while the box contains the reference point,
+    -- and still right for a box completely to one side of it (a towed implement with a side offset)
     local result = {
-        width = (math.abs(dRight) + math.abs(dLeft)) / 2,
-        length = (math.abs(dFront) + math.abs(dRear)) / 2,
+        width = math.abs(dLeft - dRight) / 2,
+        length = math.abs(dFront - dRear) / 2,
     }
     result.zOffset = dFront - result.length
     result.xOffset = dLeft - result.width

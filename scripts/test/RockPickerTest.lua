@@ -1155,4 +1155,210 @@ function TestEngineSampler:testFrameAndLitres()
     lu.assertTrue(s.accessible)
 end
 
+--- A cell read with POINT_POINT_POINT coordinates counts the pixels on its border lines too: a 2 m cell of
+--- 0.5 m pixels gives 25 pixels, not 16 (in game 2026-12-20: a 10 x 10 m square at stone value 3 read 11.03 L/m2
+--- for 10 L/m2, and the 2 m cell scan predicted 8048 L for a 4658 L square). The cell litres are scaled to the
+--- cell area, so the sum over the cells is the litres the picker really collects.
+function TestEngineSampler:testBorderPixelsAreNotCountedTwice()
+    local modifier = {
+        setParallelogramWorldCoords = function() end,
+        -- 25 pixels of the 5 x 5 raster of a 2 m cell, all at value 3 on sowable ground
+        executeGet = function(_, f1, f2)
+            return 75, 25, 25
+        end,
+    }
+    DensityMapModifier = { new = function() return modifier end }
+    DensityMapFilter = { new = function() return { setValueCompareParams = function() end } end }
+    DensityValueCompareType = { BETWEEN = 1 }
+    DensityCoordType = { POINT_POINT_POINT = 1 }
+    FieldDensityMap = { GROUND_TYPE = 1 }
+    WorkAreaType = { STONEPICKER = 11 }
+    g_terrainNode = 1
+    local oldMission = g_currentMission
+    g_currentMission = {
+        stoneSystem = {
+            getMapHasStones = function() return true end,
+            getDensityMapData = function() return 1, 0, 3 end,
+            getMinMaxValues = function() return 2, 4 end,
+            getLitersPerSqm = function() return 5 end,
+        },
+        fieldGroundSystem = {
+            getDensityMapData = function() return 2, 0, 4 end,
+            getSowableRange = function() return 1, 5 end,
+        },
+        getFruitPixelsToSqm = function() return 0.25 end,
+    }
+    local sampler = RockPickerScanner.createEngineSampler({ getIsAccessibleAtWorldPosition = function() return true end }, 1)
+    local s = sampler(0, 0, 2)
+    g_currentMission = oldMission
+    -- 4 m2 x 5 L/m2 x (3 - 2 + 1), not 25 pixels x 0.25 m2 x 5 x 2 = 62.5
+    lu.assertAlmostEquals(s.litres, 40, 1e-9)
+    lu.assertAlmostEquals(s.pickableArea, 4, 1e-9)
+end
+
+TestCellLitres = {}
+
+--- The in-game trial square: 10 x 10 m at value 3, read as one parallelogram: 21 x 21 pixels.
+function TestCellLitres:testInGameTrialSquare()
+    local pixels = 21 * 21
+    lu.assertAlmostEquals(RockPickerScanner.getCellLitres(3 * pixels, pixels, pixels, 100, 2, 5), 1000, 1e-9)
+end
+
+--- 25 cells of 2 m over the same square (each 5 x 5 pixels with the border) sum to the square, not 1.56 x it.
+function TestCellLitres:testCellsSumToTheSquare()
+    local sum = 0
+    for _ = 1, 25 do
+        sum = sum + RockPickerScanner.getCellLitres(3 * 25, 25, 25, 4, 2, 5)
+    end
+    lu.assertAlmostEquals(sum, 1000, 1e-9)
+end
+
+--- Partly pickable cell (stones on half the pixels, mean value 4 there) and empty reads.
+function TestCellLitres:testPartAndNothing()
+    -- 12 of 24 pixels at value 4: 2 m2 x 5 x 3 = 30 l
+    lu.assertAlmostEquals(RockPickerScanner.getCellLitres(48, 12, 24, 4, 2, 5), 30, 1e-9)
+    lu.assertEquals(RockPickerScanner.getCellLitres(0, 0, 25, 4, 2, 5), 0)
+    lu.assertEquals(RockPickerScanner.getCellLitres(10, 5, 0, 4, 2, 5), 0)
+    -- a map with min 3 (E12): value - min + 1
+    lu.assertAlmostEquals(RockPickerScanner.getCellLitres(4 * 25, 25, 25, 4, 3, 5), 4 * 5 * 2, 1e-9)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- The pathfinder node check of the job's paths (rig in the field, off the heaps)
+------------------------------------------------------------------------------------------------------------------------
+TestRigNodeValidator = {}
+
+--- The fixture rig with the hitch where the in-game Rig: line puts it for the Degelman (picker body 2.6 m to the
+--- right of the hitch line): the hitch on the tractor centre line, 1.5 m behind the direction node.
+local function hitchedRig()
+    local rig = degelmanRig()
+    rig.hitch = { left = 0, forward = -1.5 }
+    return rig
+end
+
+local function node(x, y, t, tTrailer)
+    return { x = x, y = y, t = t, tTrailer = tTrailer }
+end
+
+function TestRigNodeValidator:testStraightIsTheRigOutline()
+    local rig = hitchedRig()
+    local straight = G.getRigOutlines(rig, v(10, 20), v(0, 1), 0)
+    local turned = G.getRigOutlinesWithTrailer(rig, v(10, 20), v(0, 1), v(0, 1), 0)
+    for i = 1, 2 do
+        for k = 1, 4 do
+            lu.assertAlmostEquals(turned[i][k].x, straight[i][k].x, 1e-9)
+            lu.assertAlmostEquals(turned[i][k].y, straight[i][k].y, 1e-9)
+        end
+    end
+end
+
+--- The picker box turns about the hitch: every corner keeps its distance to the hitch, the tractor box stays.
+function TestRigNodeValidator:testPickerTurnsAboutTheHitch()
+    local rig = hitchedRig()
+    local T, u = v(0, 0), v(1, 0)
+    local H = G.offset(T, u, rig.hitch.forward, rig.hitch.left)
+    local straight = G.getRigOutlines(rig, T, u, 0)
+    local turned = G.getRigOutlinesWithTrailer(rig, T, u, G.fromAngle(math.rad(30)), 0)
+    for k = 1, 4 do
+        lu.assertAlmostEquals(turned[1][k].x, straight[1][k].x, 1e-9)
+        lu.assertAlmostEquals(G.distance(turned[2][k], H), G.distance(straight[2][k], H), 1e-9)
+    end
+    -- turned 30 degrees to the left: the back of the picker swings to the right (negative y for heading +x)
+    lu.assertTrue(turned[2][1].y < straight[2][1].y - 1)
+end
+
+--- Next to the west edge of a 100 x 100 field: heading north the picker (right side) is in the field, heading
+--- south it is 4.25 m out to the west. Before the fix no path had such a check (in game: 9 m outside).
+function TestRigNodeValidator:testRigOutsideTheFieldIsInvalid()
+    local f = field(rectangle(0, 0, 100, 100))
+    local isValid = G.createRigNodeValidator(hitchedRig(), { field = f })
+    lu.assertTrue(isValid(node(3, 50, math.pi / 2, math.pi / 2)), 'picker toward the field')
+    lu.assertFalse(isValid(node(3, 50, -math.pi / 2, -math.pi / 2)), 'picker over the edge')
+    lu.assertTrue(isValid(node(50, 50, 0, 0)))
+    -- the tractor itself off the field
+    lu.assertFalse(isValid(node(-2, 50, math.pi / 2, math.pi / 2)))
+    -- an island (pond) under the picker
+    local withIsland = field(rectangle(0, 0, 100, 100), { rectangle(45, 40, 55, 46) })
+    lu.assertFalse(G.createRigNodeValidator(hitchedRig(), { field = withIsland })(node(50, 49, 0, 0)))
+end
+
+--- The node's picker heading is used: a straight rig fits, the picker swung 35 degrees toward the edge does not.
+function TestRigNodeValidator:testPickerHeadingOfTheNode()
+    local f = field(rectangle(0, 0, 100, 100))
+    local isValid = G.createRigNodeValidator(hitchedRig(), { field = f, maxArticulation = math.rad(75) })
+    -- heading east along the south edge, picker (right) toward the edge, 5 m from it: straight it fits
+    lu.assertTrue(isValid(node(30, 5.5, 0, 0)))
+    -- the picker heading 35 degrees to the left of the tractor: its back swings out over the south edge
+    lu.assertFalse(isValid(node(30, 5.5, 0, math.rad(35))))
+    -- the goal check of the pathfinder ignores the trailer: straight
+    lu.assertTrue(isValid(node(30, 5.5, 0, math.rad(35)), true))
+    -- a picker heading that can not be real (the pathfinder's goal nodes carry 0) is not trusted: straight
+    lu.assertTrue(isValid(node(30, 5.5, 0, math.rad(100))))
+end
+
+--- Known heaps are discs the rig must not touch, except the heap the rig just dumped, near the start.
+function TestRigNodeValidator:testHeapsAndTheStartHeap()
+    local heap = v(50, 50)
+    local options = { heaps = { heap }, heapRadius = 2.5 }
+    local isValid = G.createRigNodeValidator(hitchedRig(), options)
+    -- the tractor on the heap
+    lu.assertFalse(isValid(node(50, 50, 0, 0)))
+    -- the picker on the heap: 2.6 m to the right and 4.5 m behind the tractor
+    lu.assertFalse(isValid(node(54.5, 52.6, 0, 0)))
+    -- clear of it
+    lu.assertTrue(isValid(node(50, 60, 0, 0)))
+    -- the same heap is the one under the picker at the start: not counted within the start radius
+    options.exempt = { { point = v(57, 52.6), radius = 10, heaps = { [heap] = true }, alongPath = true } }
+    isValid = G.createRigNodeValidator(hitchedRig(), options)
+    lu.assertTrue(isValid(node(57, 52.6, 0, 0)), 'the start over the fresh heap')
+    lu.assertTrue(isValid(node(59, 52.6, 0, 0)), 'driving away from it')
+    -- close to the start again, but after a loop of 50 m along the path: the heap counts
+    local back = node(54.5, 52.6, 0, 0)
+    back.d = 50
+    lu.assertFalse(isValid(back), 'back over the heap after a loop')
+    -- a path that comes back over the heap after more than the start radius
+    lu.assertFalse(G.createRigNodeValidator(hitchedRig(), { heaps = { heap }, heapRadius = 2.5,
+        exempt = { { point = v(80, 80), radius = 10, heaps = { [heap] = true }, alongPath = true } } })(node(50, 50, 0, 0)))
+    -- a second heap next to the exempt one still counts
+    local other = v(54.5, 47)
+    lu.assertFalse(G.createRigNodeValidator(hitchedRig(), { heaps = { heap, other }, heapRadius = 2.5,
+        exempt = { { point = v(57, 52.6), radius = 10, heaps = { [heap] = true } } } })(node(57, 52.6, 0, 0)))
+    lu.assertTrue(G.getHeapsUnderRig(hitchedRig(), v(57, 52.6), v(1, 0), { heap, other }, 2.5)[heap])
+    local far = v(80, 80)
+    lu.assertNil(G.getHeapsUnderRig(hitchedRig(), v(57, 52.6), v(1, 0), { heap, far }, 2.5)[far])
+end
+
+--- The quick check (tractor far enough inside) gives the same answer as the outline check, on a wavy field
+--- with an island, for random nodes of any picker heading.
+function TestRigNodeValidator:testQuickCheckAgreesWithTheOutlines()
+    local points = {}
+    for i = 0, 99 do
+        local a = i / 100 * 2 * math.pi
+        table.insert(points, v(60 * math.cos(a) + 4 * math.sin(7 * a), 40 * math.sin(a)))
+    end
+    local f = field(points, { rectangle(-5, -3, 5, 3) })
+    local rig = hitchedRig()
+    local isValid = G.createRigNodeValidator(rig, { field = f, maxArticulation = math.pi })
+    math.randomseed(7)
+    local valid, quick = 0, 0
+    for _ = 1, 3000 do
+        local n = node(math.random() * 140 - 70, math.random() * 100 - 50, math.random() * 2 * math.pi - math.pi,
+                math.random() * 2 * math.pi - math.pi)
+        local uT = G.fromAngle(n.tTrailer)
+        local expected = G.areOutlinesInsideField(G.getRigOutlinesWithTrailer(rig, v(n.x, n.y), G.fromAngle(n.t), uT, 0), f)
+        lu.assertEquals(isValid(n), expected, string.format('%.1f %.1f', n.x, n.y))
+        valid = valid + (expected and 1 or 0)
+        quick = quick + (G.isFarInsideField(f, v(n.x, n.y), G.getRigReach(rig)) and 1 or 0)
+    end
+    lu.assertTrue(valid > 500 and quick > 200, string.format('%d valid, %d quick', valid, quick))
+end
+
+function TestRigNodeValidator:testOutlineIntersectsCircle()
+    local box = rectangle(0, 0, 4, 2)
+    lu.assertTrue(G.outlineIntersectsCircle(box, v(2, 1), 0.1), 'centre inside')
+    lu.assertTrue(G.outlineIntersectsCircle(box, v(5, 1), 1.01))
+    lu.assertFalse(G.outlineIntersectsCircle(box, v(5, 1), 0.99))
+    lu.assertFalse(G.outlineIntersectsCircle(box, v(6, 4), 2))
+end
+
 os.exit(lu.LuaUnit.run())

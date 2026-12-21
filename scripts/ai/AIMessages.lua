@@ -86,6 +86,14 @@ function AIMessageErrorRockPickerNoPickableStones:getI18NText()
 	return g_i18n:getText("CP_ai_messageErrorRockPickerNoPickableStones")
 end
 
+--- Rock picker: the field boundary detection gave no boundary (start position off the field) or never ended.
+---@class AIMessageErrorRockPickerNoFieldBoundary
+AIMessageErrorRockPickerNoFieldBoundary = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNoFieldBoundary.name = "CP_ERROR_ROCK_PICKER_NO_FIELD_BOUNDARY"
+function AIMessageErrorRockPickerNoFieldBoundary:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNoFieldBoundary")
+end
+
 CpAIMessages = {}
 function CpAIMessages.register()
 	local function register(messageClass)
@@ -103,6 +111,7 @@ function CpAIMessages.register()
 	register(AIMessageErrorRockPickerFull)
 	register(AIMessageErrorRockPickerNoStones)
 	register(AIMessageErrorRockPickerNoPickableStones)
+	register(AIMessageErrorRockPickerNoFieldBoundary)
 end
 
 --- Another ugly hack, as the giants code to get the message index in mp isn't working ..

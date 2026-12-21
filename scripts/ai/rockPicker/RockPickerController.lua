@@ -70,6 +70,8 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 
 --- Converts a point given in the picker root frame to the tractor frame of a straight rig.
+---@return function (x, z) picker root frame -> tractor direction node frame (x left, z forward)
+---@return table|nil the hitch in the tractor frame {left, forward}, nil when the picker is not on the tractor
 function RockPickerController:createPickerToTractorTransform(directionNode)
     local implement = self.implement
     local inputJoint = implement.getActiveInputAttacherJoint and implement:getActiveInputAttacherJoint()
@@ -82,7 +84,7 @@ function RockPickerController:createPickerToTractorTransform(directionNode)
         self:debug('Hitch in tractor frame %.2f/%.2f, in picker frame %.2f/%.2f', htx, htz, hpx, hpz)
         return function(x, z)
             return htx + x - hpx, htz + z - hpz
-        end, true
+        end, { left = htx, forward = htz }
     end
     -- not attached directly to the tractor: use the current pose (the rig is assumed straight)
     self:debug('Picker not attached to the tractor directly, measuring in the current pose')
@@ -90,7 +92,7 @@ function RockPickerController:createPickerToTractorTransform(directionNode)
         local wx, wy, wz = localToWorld(implement.rootNode, x, 0, z)
         local lx, _, lz = worldToLocal(directionNode, wx, wy, wz)
         return lx, lz
-    end, false
+    end, nil
 end
 
 local function nodeToTractor(transform, node, rootNode)
@@ -103,7 +105,7 @@ end
 function RockPickerController:measureRig()
     local vehicle, implement = self.vehicle, self.implement
     local directionNode = vehicle:getAIDirectionNode()
-    local transform = self:createPickerToTractorTransform(directionNode)
+    local transform, hitch = self:createPickerToTractorTransform(directionNode)
     local workAreas = self:getWorkAreas()
     if #workAreas == 0 then
         self:info('No stone picker work area found')
@@ -179,16 +181,19 @@ function RockPickerController:measureRig()
     end
     local rig = {
         boxes = { tractorBox, box },
+        -- the picker box turns about this point in the pathfinder's node check (picker heading)
+        hitch = hitch,
         work = work,
         discharge = discharge,
         hitchToAxle = hitchToAxle,
         turningRadius = AIUtil.getTurningRadius(vehicle),
     }
     self:info('Rig: work area centre %.2f left, %.2f forward, %.2f wide; picker box front %.2f back %.2f left %.2f right %.2f; ' ..
-            'tractor box front %.2f back %.2f; discharge %s; hitch to axle %.2f; turning radius %.1f',
+            'tractor box front %.2f back %.2f; discharge %s; hitch %s; hitch to axle %.2f; turning radius %.1f',
             work.left, work.forward, work.width, box.front, box.back, box.left, box.right,
             tractorBox.front, tractorBox.back,
             discharge and string.format('%.2f left, %.2f forward, %.2f high', discharge.left, discharge.forward, discharge.height) or 'none',
+            hitch and string.format('%.2f left, %.2f forward', hitch.left, hitch.forward) or 'not on the tractor',
             hitchToAxle, rig.turningRadius)
     return rig
 end

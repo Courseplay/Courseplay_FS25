@@ -384,7 +384,7 @@ function TestRockPickerConfig:testTranslations()
             lu.assertStrContains(entry, '<Text language="en">')
         end
     end
-    lu.assertEquals(n, 9, 'rock picker keys')
+    lu.assertEquals(n, 10, 'rock picker keys')
 end
 
 --- The job parameters: drive-to start position and field position, nothing else.
@@ -412,6 +412,141 @@ function TestRockPickerConfig:testForbiddenPatterns()
         lu.assertNil(s:find('getLocalPlayer'), f .. ' uses the local player in server code')
         lu.assertNil(s:find('getEnvironment') or s:find('dayTime'), f .. ' uses game time')
     end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Shared pathfinder code the rock picker relies on (fix rows of the first in-game run, ab-1220-e/f)
+------------------------------------------------------------------------------------------------------------------------
+TestRockPickerPathfinder = {}
+
+--- Runs fn with the given globals set, then puts the old values back.
+local function withGlobals(globals, fn)
+    local saved = {}
+    for k, v in pairs(globals) do
+        saved[k] = { v = _G[k] }
+        _G[k] = v
+    end
+    local ok, err = pcall(fn)
+    for k, s in pairs(saved) do
+        _G[k] = s.v
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
+local function quietLogger()
+    local L = CpObject()
+    L.level = { error = 1, info = 3, debug = 4, trace = 5 }
+    function L:init() end
+    function L:debug() end
+    function L:info() end
+    return L
+end
+
+--- PathfinderUtil.VehicleData: a towed implement whose hitch is 2.58 m to the left of its root (the Degelman
+--- with the drawbar swung, in-game Rig: line) has its collision box 2.58 m to the right of the hitch line, as
+--- wide as the implement. Before the fix the box was narrowed instead of moved (dRight + offset): it covered
+--- -2.79..-0.93 m of the real -4.23..-0.93 m, so the pathfinder drove the picker side over heaps.
+function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBox()
+    local implement = {
+        rootNode = 'pickerRoot',
+        getActiveInputAttacherJoint = function() return { node = 'hitch' } end,
+        getName = function() return 'picker' end,
+    }
+    local vehicle = { rootNode = 'tractorRoot', getRootVehicle = function(self) return self end,
+                      getName = function() return 'tractor' end }
+    local Scanner = CpObject()
+    function Scanner:init() end
+    -- a 3.3 m wide, 5.45 m long implement around its root
+    function Scanner:scan() return 2.7, -2.75, 1.65, -1.65 end
+    function Scanner:getLength() return 5.45 end
+    withGlobals({
+        Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
+        DubinsSolver = CpObject(), ReedsSheppSolver = CpObject(),
+        VehicleSizeScanner = Scanner,
+        AIUtil = {
+            getFirstReversingImplementWithWheels = function() return implement end,
+            getDirectionNode = function() return 'direction' end,
+            getWidth = function() return 2.5 end,
+        },
+        ImplementUtil = { getDistanceToImplementNode = function() return 0 end },
+        WorkWidthUtil = { getAIMarkers = function() return nil end },
+        localToLocal = function(node, ref)
+            if node == 'hitch' and ref == 'direction' then
+                return 0, 0, -1.5
+            elseif node == 'hitch' and ref == 'pickerRoot' then
+                return 2.58, 0, 3.4
+            end
+            return 0, 0, 0
+        end,
+    }, function()
+        vehicle.size = { length = 4.9, lengthOffset = 0, width = 2.5 }
+        dofile('../pathfinder/PathfinderUtil.lua')
+        local data = PathfinderUtil.VehicleData(vehicle, false, 0)
+        local p = data:getTowedImplementOverlapBoxParams()
+        -- half width and centre: the implement width, moved 2.58 m to the right of the hitch line
+        lu.assertAlmostEquals(p.width, 1.65, 1e-9)
+        lu.assertAlmostEquals(p.xOffset, -2.58, 1e-9)
+        lu.assertAlmostEquals(data:getHitchOffset(), -1.5, 1e-9)
+        -- a box around its reference point is unchanged by the signed width (the tractor here)
+        local t = data:getVehicleOverlapBoxParams()
+        lu.assertAlmostEquals(t.width, 1.25, 1e-9)
+        lu.assertAlmostEquals(t.xOffset, 0, 1e-9)
+    end)
+end
+
+--- PathfinderConstraints:isValidNode asks the context's node validator (the rock picker keeps its rig in the
+--- field and off its heaps with it), after the collision check, with the ignoreTrailer flag. Without a
+--- validator nothing changes.
+function TestRockPickerPathfinder:testConstraintsAskTheNodeValidator()
+    local calls = {}
+    local vehicleData = {
+        getVehicle = function() return 'tractor' end,
+        getVehicleOverlapBoxParams = function() return {} end,
+        getTowedImplement = function() return nil end,
+    }
+    local Detector = CpObject()
+    function Detector:init() end
+    function Detector:findCollidingShapes() return calls.collide and 1 or 0 end
+    withGlobals({
+        Logger = quietLogger(), CpDebug = { DBG_PATHFINDER = 1 },
+        PathfinderConstraintInterface = CpObject(),
+        AIUtil = { getTurningRadius = function() return 8 end, getTowBarLength = function() return 3.9 end },
+        PathfinderUtil = { VehicleData = function() return vehicleData end,
+                           setWorldPositionAndRotationOnTerrain = function() end },
+        PathfinderCollisionDetector = Detector,
+        PathfinderContext = { preferredPathAffinity = 10 },
+        CpUtil = { createNode = function() return 'helper' end },
+        CpMathUtil = { angleToGame = function(t) return t end },
+        CpFieldUtil = { isOnField = function() return true end },
+    }, function()
+        dofile('../pathfinder/PathfinderConstraints.lua')
+        local function context(validator)
+            return { _vehicle = { getCpSettings = function() return { penaltyFactor = { getValue = function() return 1 end } } end },
+                     _nodeValidator = validator, _maxFruitPercent = 50, _offFieldPenalty = 7.5, _useFieldNum = 0 }
+        end
+        local node = { x = 1, y = 2, t = 0, d = 5 }
+        -- no validator: valid
+        lu.assertTrue(PathfinderConstraints(context(nil)):isValidNode(node))
+        local constraints = PathfinderConstraints(context(function(n, ignoreTrailer)
+            table.insert(calls, { n = n, ignoreTrailer = ignoreTrailer })
+            return n.x < 10
+        end))
+        lu.assertTrue(constraints:isValidNode(node, true))
+        lu.assertEquals(calls[1].n, node)
+        lu.assertTrue(calls[1].ignoreTrailer)
+        lu.assertFalse(constraints:isValidNode({ x = 20, y = 2, t = 0, d = 5 }), 'the validator rejects it')
+        lu.assertEquals(constraints.nodeValidatorRejectCount, 1)
+        -- the analytic solution nodes go through it too (isValidAnalyticSolutionNode -> isValidNode)
+        PathfinderUtil.hasFruit = function() return false end
+        lu.assertFalse(constraints:isValidAnalyticSolutionNode({ x = 20, y = 2, t = 0, d = 0 }))
+        -- a colliding node is invalid without asking
+        calls.collide = true
+        local n = #calls
+        lu.assertFalse(constraints:isValidNode({ x = 1, y = 2, t = 0, d = 5 }))
+        lu.assertEquals(#calls, n)
+    end)
 end
 
 os.exit(lu.LuaUnit.run())

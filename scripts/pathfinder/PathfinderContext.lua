@@ -105,7 +105,10 @@ PathfinderContext.attributesToDefaultValue = {
     -- for normal sized fields, on bigger maps with huge fields you may want to double or triple this
     ["maxIterations"] = HybridAStar.defaultMaxIterations,
     -- Collision mask to use, to disable collisions completely, set to 0objectsToIgnore
-    ["collisionMask"] = CpUtil.getDefaultCollisionFlags() + CollisionFlag.TERRAIN_DELTA
+    ["collisionMask"] = CpUtil.getDefaultCollisionFlags() + CollisionFlag.TERRAIN_DELTA,
+    -- A function(node, ignoreTrailer) returning false for a node the vehicle must not use, checked after the
+    -- collision check (for instance the rock picker keeps its whole rig in the field polygon). nil: no extra check.
+    ["nodeValidator"] = CpObjectUtil.BUILDER_API_NIL,
 }
 
 function PathfinderContext:init(vehicle)

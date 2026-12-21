@@ -100,6 +100,18 @@ RockPickerConstants = {
     MAX_DUMP_ROWS = 3,
     --- Longest wait for the picker to unfold and turn on, and to fold at the end, ms of update time.
     PREPARE_TIMEOUT_MS = 60000,
+    --- Longest wait for the field boundary detection, ms of update time. The detection runs over several
+    --- update loops (FieldBoundaryDetector); this only bounds a detection that never ends.
+    FIELD_BOUNDARY_TIMEOUT_MS = 60000,
+    --- A field boundary detection that is not running and gave no boundary is given this long before the job
+    --- stops, ms of update time (it ended without a polygon, for instance with the start position off the field).
+    FIELD_BOUNDARY_GRACE_MS = 1000,
+    --- The path to a lane, to a dump point and to the finish position keeps the rig boxes in the field and off
+    --- the job's own heaps (pathfinder node validator). A heap counts as a disc of the heap radius plus this, m.
+    PATH_HEAP_CLEARANCE = 0.5,
+    --- A node articulation (tractor heading minus picker heading) larger than this is not a real picker heading
+    --- (the pathfinder's goal nodes carry 0): the rig is checked straight then, degrees.
+    MAX_TRUSTED_ARTICULATION_DEG = 75,
     --- A cell belongs to a lane when the lane's work width covers at least this share of its width.
     MIN_CELL_COVER_SHARE = 0.1,
     --- A cell counts as covered by the plan when the lanes cover at least this share of it (summed).

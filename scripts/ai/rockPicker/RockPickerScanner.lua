@@ -182,6 +182,34 @@ function RockPickerScanner:rescanCells(cells)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
+--- Litres of a cell
+------------------------------------------------------------------------------------------------------------------------
+
+--- The litres the picker collects from one cell, from the stats of a DensityMapModifier:executeGet over the cell.
+---
+--- The engine adds litres = pixels x getFruitPixelsToSqm() x litersPerSqm x (mean value - min + 1) for the pixels
+--- the work area changes (FSDensityMapUtil.updateStonePickerArea, StonePicker:processStonePickerArea). A cell
+--- read with POINT_POINT_POINT coordinates also counts the pixels on its border lines, and the next cell counts
+--- them again: a 2 m cell of 0.5 m pixels gives 5 x 5 = 25 pixels, not 16 (in game: a 10 x 10 m square read as
+--- one parallelogram gives 11.03 L/m2 for 10 L/m2 of stones, 441 of 400 pixels; 2 m cells summed over a field
+--- gave 8048 L for 4658 L of stones). So the stats are scaled to the cell: the mean stone factor of the
+--- counted pixels times the cell area, never the raw pixel count.
+---@param density number sum of the stone values of the pickable pixels (stone and sowable filters)
+---@param pickablePixels number number of those pixels
+---@param totalPixels number all pixels of the read parallelogram
+---@param cellArea number m2
+---@param minValue number StoneSystem min value
+---@param litersPerSqm number StoneSystem litres per m2
+---@return number litres
+function RockPickerScanner.getCellLitres(density, pickablePixels, totalPixels, cellArea, minValue, litersPerSqm)
+    if not totalPixels or totalPixels <= 0 or not pickablePixels or pickablePixels <= 0 then
+        return 0
+    end
+    local stoneFactorSum = math.max(0, (density or 0) - pickablePixels * (minValue - 1))
+    return cellArea * stoneFactorSum / totalPixels * litersPerSqm
+end
+
+------------------------------------------------------------------------------------------------------------------------
 --- Engine sampler (not used in the unit tests)
 ------------------------------------------------------------------------------------------------------------------------
 
@@ -206,8 +234,6 @@ function RockPickerScanner.createEngineSampler(picker, farmId)
     stoneFilter:setValueCompareParams(DensityValueCompareType.BETWEEN, minValue, maxValue)
     local sowableFilter = DensityMapFilter.new(groundMapId, groundFirstChannel, groundNumChannels)
     sowableFilter:setValueCompareParams(DensityValueCompareType.BETWEEN, firstSowable, lastSowable)
-    -- the engine converts the picked pixels with this factor (StonePicker.lua:149-152)
-    local pixelsToSqm = g_currentMission:getFruitPixelsToSqm()
     return function(x0, y0, size)
         -- pure frame y is -world z
         local sx, sz = x0, -y0
@@ -223,8 +249,9 @@ function RockPickerScanner.createEngineSampler(picker, farmId)
         return {
             stoneArea = cellArea * area / totalArea,
             pickableArea = cellArea * (pickablePixels or 0) / totalArea,
-            -- the litres the engine adds for these pixels: density - area * (min - 1), FSDensityMapUtil.lua:587
-            litres = math.max(0, (density or 0) - (pickablePixels or 0) * (minValue - 1)) * pixelsToSqm * litersPerSqm,
+            -- the litres the engine adds for this cell (density - area * (min - 1), FSDensityMapUtil.lua:587),
+            -- scaled to the cell area: the read counts the border pixels of the cell too (getCellLitres)
+            litres = RockPickerScanner.getCellLitres(density, pickablePixels, totalArea, cellArea, minValue, litersPerSqm),
             accessible = accessible == true,
         }
     end
