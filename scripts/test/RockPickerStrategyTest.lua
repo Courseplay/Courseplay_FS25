@@ -2412,6 +2412,56 @@ function TestRockPickerStrategy:testBoxedInFinishesAfterTheSearchesInARow()
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
 end
 
+--- A search fails where the rig can not turn back (scatter-1221-f field 42: the rig 13 m from the west end, "No
+--- lane reached in 20 searches in a row, 492 cells left over as out of reach ... no room to turn back there"). The
+--- failure is the pose's: with a reverser node the rig backs out, the picker raised, until a U-turn fits and searches
+--- again; no lane try is counted for it and no stone is left.
+function TestRockPickerStrategy:testBoxedInRigBacksOutAndSearchesAgain()
+    newSim(120, 60, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    sim.x, sim.z, sim.dx, sim.dz = 9, -30, -1, 0
+    scatterStones(50, 15, 90, 45, 0.03, 6)
+    local before = countStones()
+    sim.directBlocked = true
+    -- a forward path is found from where the rig can turn back, none where it can not
+    sim.noPathTo = function() return sim.s:isBoxedIn() end
+    local boxedAtStart
+    run(200000, function()
+        if boxedAtStart == nil and sim.s.rig then
+            boxedAtStart = sim.s:isBoxedIn()
+        end
+        return false
+    end)
+    lu.assertTrue(boxedAtStart, 'the case needs a rig that can not turn back at the start')
+    lu.assertTrue(before > 10)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0, 'stones left after the rig backed out')
+    lu.assertTrue((sim.reverseMoves or 0) > 0, 'the rig reversed')
+    lu.assertEquals(sim.movedLoweredInReverse or 0, 0, 'reversed with the picker lowered')
+    lu.assertTrue((sim.numNoPath or 0) <= C.MAX_BACK_OUTS_IN_ROW, tostring(sim.numNoPath) .. ' failed searches')
+end
+
+--- Every lane had a failed try, but a cluster still has tries and a heading not searched: hasUntriedLane, so its
+--- lanes are not given up after MAX_FAILED_SEARCHES_IN_ROW (before: every lane tried once ended the job).
+function TestRockPickerStrategy:testAClusterWithAnOpenHeadingIsNotGivenUp()
+    newSim(120, 60, { capacity = 4000 })
+    addStones(40, 30, 41, 31)
+    addStones(80, 20, 81, 21)
+    run(4000, function() return sim.s.lanes ~= nil and #sim.s.lanes > 0 and sim.s.state == sim.s.states.SELECTING_LANE end)
+    local st = sim.s
+    lu.assertTrue(#st.lanes >= 2)
+    for _, l in ipairs(st.lanes) do
+        lu.assertTrue(l.isCluster)
+        st:countFailedTry(l)
+    end
+    lu.assertTrue(st:hasUntriedLane(), 'clusters with tries and headings left')
+    for _, l in ipairs(st.lanes) do
+        for _ = 2, st:getMaxTries(l) do
+            st:countFailedTry(l)
+        end
+    end
+    lu.assertFalse(st:hasUntriedLane(), 'every cluster at its last try')
+end
+
 --- The finish goal 1.5 vehicle lengths before the start marker would put the picker off the field (scatter-1221-c
 --- field 44: the path to the finish was then searched without the field rule and took the rig 2.5 m outside). A
 --- closer goal keeps the rig in the field and the path keeps the field rule.

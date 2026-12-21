@@ -2062,14 +2062,71 @@ function AIDriveStrategyRockPicker:isBoxedIn()
     return not G.canTurnBack(self.rig, p, u, self:getPlanningField(), 0)
 end
 
---- Is a planned lane left whose cells have not had a failed try yet?
+--- Is a planned lane left whose cells have not had a failed try yet, or a cluster with tries left and a heading
+--- whose search has not failed yet (a reachable heading may be left: its lanes are not given up)?
 function AIDriveStrategyRockPicker:hasUntriedLane()
+    local p, u
     for _, l in ipairs(self.lanes) do
-        if (self.laneTries[getCellSetKey(l)] or 0) == 0 then
+        local tries = self.laneTries[getCellSetKey(l)] or 0
+        if tries == 0 then
             return true
+        end
+        if l.isCluster and tries < self:getMaxTries(l) then
+            if not p then
+                p, u = self:getPose()
+            end
+            if #self:getOpenSweeps(l, p, u) > 0 then
+                return true
+            end
         end
     end
     return false
+end
+
+--- m to back straight out from here to a pose where a U-turn fits, the swept rig in the field and clear; nil when
+--- the rig can not reverse (no reverser node) or no such pose is within BACK_OUT_MAX_LENGTH.
+function AIDriveStrategyRockPicker:findBackOutLength()
+    if not self.rig or not self.rig.canReverseOut then
+        return nil
+    end
+    local p, u = self:getPose()
+    local field = self:getPlanningField()
+    for d = C.BACK_OUT_STEP, C.BACK_OUT_MAX_LENGTH, C.BACK_OUT_STEP do
+        local T = G.offset(p, u, -d, 0)
+        local swept = G.getSweptRigOutlines(self.rig, T, u, d, C.RIG_BOX_BUFFER)
+        if not G.areOutlinesInsideField(swept, field) or not self:isSweepClear(swept) then
+            return nil
+        end
+        if G.canTurnBack(self.rig, T, u, field, 0) then
+            return d
+        end
+    end
+    return nil
+end
+
+--- A search failed where the rig can not turn back: the failure is the pose's, not the lane's. Back out (picker
+--- raised) and search again, the lane's try not counted. False when the rig can not back out.
+function AIDriveStrategyRockPicker:startBackingOut()
+    if (self.backOutsInRow or 0) >= C.MAX_BACK_OUTS_IN_ROW or not self:isBoxedIn() then
+        return false
+    end
+    local d = self:findBackOutLength()
+    if not d then
+        return false
+    end
+    self.backOutsInRow = (self.backOutsInRow or 0) + 1
+    self:info('No room to turn back here: backing out %d m, then the lanes are searched again', d)
+    if self.isLowered then
+        self:raiseImplements()
+        self.isLowered = false
+    end
+    self:discardPrepared()
+    self.failedSearchesInRow = 0
+    self.failedEnds = {}
+    self.course = Course.createStraightReverseCourse(self.vehicle, d)
+    self:startCourse(self.course, 1)
+    self.state = self.states.REVERSING_OUT
+    return true
 end
 
 --- Nothing was reached in MAX_FAILED_SEARCHES_IN_ROW searches and either the rig can not turn back where it stands
@@ -2101,6 +2158,9 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
     if target.kind == 'lane' then
         local lane = target.lane
         self.lockTable:releaseCells(self)
+        if self:startBackingOut() then
+            return
+        end
         self.failedSearchesInRow = self.failedSearchesInRow + 1
         local tries = self:countFailedTry(lane)
         local key = getCellSetKey(lane)
@@ -2612,6 +2672,7 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
     end
     self.recovery:onLaneCompleted()
     self.failedSearchesInRow = 0
+    self.backOutsInRow = 0
     self.movedForward = false
     self.replannedWithoutProgress = false
     -- the lanes skipped so far get another chance, except those whose search failed during this pass: they wait

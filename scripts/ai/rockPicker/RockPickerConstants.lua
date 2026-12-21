@@ -163,6 +163,13 @@ RockPickerConstants = {
     --- has a reverser node and a U-turn fits after reversing straight back along its own track this far, m. The
     --- picker is raised first (the reverse guard). No source; MAX_REVERSE_SEGMENT.
     REVERSE_OUT_LENGTH = 12,
+    --- A search failed where the rig can not turn back (no U-turn fits to either side): the rig backs straight out,
+    --- the picker raised, to the first pose up to BACK_OUT_MAX_LENGTH back, in BACK_OUT_STEP steps, where a U-turn
+    --- fits, and the lanes are searched again from there (scatter-1221-f field 42: 492 cells given up 13 m from the
+    --- west end). At most MAX_BACK_OUTS_IN_ROW without a lane driven in between. No source; design values.
+    BACK_OUT_STEP = 2,
+    BACK_OUT_MAX_LENGTH = 30,
+    MAX_BACK_OUTS_IN_ROW = 2,
     --- Added to the cheap cost of such a sweep, so the choice takes it only when no other sweep is near, m. No source.
     REVERSE_OUT_PENALTY = 30,
     --- Lanes whose exact approach length (Dubins) is computed when the next lane is chosen; the others are
