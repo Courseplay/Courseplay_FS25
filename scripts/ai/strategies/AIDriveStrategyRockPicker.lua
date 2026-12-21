@@ -418,6 +418,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     local gx, gz
     if moveForwards then
         gx, _, gz = self.ppc:getGoalPointPosition()
+        self.reverseRaiseWaitSince = nil
     else
         -- the reverse fallback (startReverseSearch): never with the picker lowered or the tip open
         local lowered = self.isLowered or (self.picker and self.picker.getIsLowered and self.picker:getIsLowered())
@@ -429,6 +430,16 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
                 self.pickerController:stopDischarge()
             end
             self:setMaxSpeed(0)
+        end
+        -- getIsLowered is the commanded state (Attachable.lua:1596-1603, jointDesc.moveDown), false as soon as the
+        -- raise is commanded: stand until the picker is really up (isRaised), at most RAISE_WAIT_MAX_MS
+        if self.pickerController and not self.pickerController:isRaised() then
+            self.reverseRaiseWaitSince = self.reverseRaiseWaitSince or g_time
+            if g_time - self.reverseRaiseWaitSince <= C.RAISE_WAIT_MAX_MS then
+                self:setMaxSpeed(0)
+            end
+        else
+            self.reverseRaiseWaitSince = nil
         end
         local maxSpeed
         gx, gz, maxSpeed = self:getReverseDriveData()

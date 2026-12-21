@@ -807,6 +807,9 @@ local function move(speed)
             sim.reverseMoves = (sim.reverseMoves or 0) + 1
             if sim.lowered then
                 sim.movedLoweredInReverse = (sim.movedLoweredInReverse or 0) + 1
+            elseif g_time - (sim.raisedAtMs or 0) < (sim.raiseMs or 0) then
+                -- raise commanded, the picker not up yet (the engine's getIsLowered is already false)
+                sim.movedRisingInReverse = (sim.movedRisingInReverse or 0) + 1
             end
         end
     end
@@ -2749,6 +2752,24 @@ function TestRockPickerStrategy:testNoReversingWithThePickerLowered()
     sim.reversePathTo = function() return true end
     run(60000)
     lu.assertEquals(sim.numReverseSearches or 0, 0, 'no reverser node: forward only')
+end
+
+--- The picker takes 1.5 s to rise (sim.raiseMs): the engine's getIsLowered is the commanded state
+--- (Attachable.lua:1596-1603, jointDesc.moveDown), false at once, so the reverse part waits for the real raised state
+--- (RockPickerController:isRaised), not one update. Bounded by RAISE_WAIT_MAX_MS.
+function TestRockPickerStrategy:testNoReversingUntilThePickerIsUp()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    sim.raiseMs = 1500
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    sim.lowerOnReverse = true
+    run(60000)
+    lu.assertTrue(sim.loweredOnReverse == true, 'the sim lowered the picker in reverse')
+    lu.assertTrue((sim.reverseMoves or 0) > 0)
+    lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed while the picker was still rising')
+    lu.assertEquals(countStones(), 0)
 end
 
 --- A path with a reverse part longer than MAX_REVERSE_SEGMENT is not driven (no source for the cap: a design
