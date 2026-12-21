@@ -481,7 +481,12 @@ function AIDriveStrategyRockPicker:measure()
     rig.canReverseOut = C.ALLOW_REVERSE_FALLBACK and self:hasReverserNode()
     self.cellSize = rig.work.width
     self.laneSpacing = math.max(0.5, rig.work.width - C.LANE_SPACING_REDUCTION)
-    self.leadIn = G.getLeadInLength(rig.hitchToAxle)
+    -- the picker lowers on the lead-in: it is at least as long as the distance driven at picking speed meanwhile
+    self.loweringTime = self:getPickerLoweringTime()
+    rig.loweringDistance = self:getLoweringDistance(self:getPickingSpeed())
+    self.leadIn = G.getLeadInLength(rig.hitchToAxle, rig.loweringDistance)
+    self:debug('Lowering time %.2f s, lowering distance %.1f m, lead-in %.1f m', self.loweringTime,
+            rig.loweringDistance, self.leadIn)
     local sampler = RockPickerScanner.createEngineSampler(self.picker, self.farmId)
     if not sampler then
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
@@ -807,8 +812,9 @@ end
 function AIDriveStrategyRockPicker:findAnalyticApproach(start, lane, T0, h, from, fromU)
     local target = { kind = 'lane', lane = lane }
     for _, share in ipairs(C.LEAD_IN_SHARES) do
-        -- never shorter than MIN_LEAD_IN: the picker is lowered on the lead-in
-        local goal = G.offset(T0, h, -math.max(share * self.leadIn, math.min(C.MIN_LEAD_IN, self.leadIn)), 0)
+        -- never shorter than MIN_LEAD_IN or the lowering distance: the picker is lowered on the lead-in
+        local minLeadIn = math.min(math.max(C.MIN_LEAD_IN, self.rig.loweringDistance or 0), self.leadIn)
+        local goal = G.offset(T0, h, -math.max(share * self.leadIn, minLeadIn), 0)
         local validator, fieldChecked = self:createNodeValidator(goal, h, target, from, fromU)
         if fieldChecked then
             local accept
@@ -2273,6 +2279,39 @@ function AIDriveStrategyRockPicker:isNearTheLeadIn()
             course:getDistanceBetweenWaypoints(ix, leadInIx) <= C.PICKING_SPEED_APPROACH_DISTANCE
 end
 
+--- s from the lowering command to the picker at work: the fold-middle animation from the middle to the turn-on end
+--- (Foldable.lua:314 foldMiddleAnimTime, :360 maxFoldAnimDuration in ms, :552 speedScale; the Degelman: 0.3125 x
+--- 3200 ms = 1.0 s), else DEFAULT_LOWERING_TIME.
+function AIDriveStrategyRockPicker:getPickerLoweringTime()
+    local spec = self.picker and self.picker.spec_foldable
+    local middle, duration = spec and spec.foldMiddleAnimTime, spec and spec.maxFoldAnimDuration
+    if type(middle) == 'number' and type(duration) == 'number' and duration > 1 then
+        local part = spec.foldingParts and spec.foldingParts[1]
+        local speedScale = part and part.speedScale or 1
+        -- the lowered end is fold time 0 when turnOnFoldDirection < 0, else 1 (Foldable.lua:294-298: the Degelman
+        -- startMoveDirection 1 gives -1)
+        local span = (spec.turnOnFoldDirection or -1) < 0 and middle or 1 - middle
+        local t = span * duration / 1000 / math.max(speedScale, 0.01)
+        if t > 0 and t < 30 then
+            return t
+        end
+    end
+    return C.DEFAULT_LOWERING_TIME
+end
+
+--- m the rig drives at speedKmh from the lowering command until the picker works, plus LOWER_BEFORE_FIRST_CELL:
+--- the work-area centre is this far before the first stone cell when the picker is lowered.
+function AIDriveStrategyRockPicker:getLoweringDistance(speedKmh)
+    local t = (self.loweringTime or C.DEFAULT_LOWERING_TIME) + C.LOWERING_TIME_MARGIN
+    return math.max(0, speedKmh or 0) / 3.6 * t + C.LOWER_BEFORE_FIRST_CELL
+end
+
+--- km/h, the rig's speed now (0 when the vehicle cannot tell).
+function AIDriveStrategyRockPicker:getCurrentSpeed()
+    local v = self.vehicle.getLastSpeed and self.vehicle:getLastSpeed()
+    return type(v) == 'number' and v or 0
+end
+
 function AIDriveStrategyRockPicker:updatePass()
     local lane = self.currentLane
     local onLane = self.ppc:getCurrentWaypointIx() >= (self.laneStartIx or 1)
@@ -2292,7 +2331,7 @@ function AIDriveStrategyRockPicker:updatePass()
     end
     local s = self:getWorkCentreAlongLane(lane)
     if not self.isLowered then
-        if onLane and s >= -C.LOWER_BEFORE_FIRST_CELL then
+        if onLane and s >= -self:getLoweringDistance(math.max(self:getCurrentSpeed(), self:getPickingSpeed())) then
             if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
                 self:endPassEarly('full')
                 return

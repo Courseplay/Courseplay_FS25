@@ -549,8 +549,18 @@ function AIDriveStrategyCourse:lowerImplements()
     end
     sim.lowered = true
     sim.numLowered = sim.numLowered + 1
+    -- sim.loweringLag: metres driven after the command before the picker picks (the lowering animation)
+    sim.sinceLowered = 0
+    local lane = sim.s and sim.s.currentLane
+    if lane then
+        table.insert(sim.lowerings, { s = sim.s:getWorkCentreAlongLane(lane), lane = lane })
+    end
 end
 function AIDriveStrategyCourse:raiseImplements()
+    local lane = sim.s and sim.s.currentLane
+    if sim.lowered and lane and sim.s.state == sim.s.states.PICKING then
+        table.insert(sim.raises, { s = sim.s:getWorkCentreAlongLane(lane), lane = lane })
+    end
     sim.lowered = false
 end
 function AIDriveStrategyCourse:onFinished()
@@ -633,6 +643,20 @@ local function countStones()
     local n = 0
     for _ in pairs(sim.stones) do
         n = n + 1
+    end
+    return n
+end
+
+--- Stones left in cells the ledger does not report as out of reach (or with another reason): silent misses. A cell
+--- reports the area of its scan, so a cell that was picked in part still counts its stones by cell, not by area.
+local function countUnreportedStones()
+    local size, n = sim.s.cellSize, 0
+    for _, st in pairs(sim.stones) do
+        local key = RockPickerPlanner.createCell(math.floor(st.x / size), math.floor(st.y / size), size, 0, 0).key
+        local e = sim.s.ledger.entries[key]
+        if not (e and e.excluded) then
+            n = n + 1
+        end
     end
     return n
 end
@@ -758,6 +782,7 @@ local function move(speed)
         end
         if d <= budget then
             sim.x, sim.z = wp.x, wp.z
+            sim.sinceLowered = (sim.sinceLowered or 0) + d
             budget = budget - d
             local ix = sim.ix
             local next = course.points[ix + 1]
@@ -778,9 +803,10 @@ local function move(speed)
             sim.ix = ix + 1
         else
             sim.x, sim.z = sim.x + sim.dx * budget, sim.z + sim.dz * budget
+            sim.sinceLowered = (sim.sinceLowered or 0) + budget
             budget = 0
         end
-        if sim.lowered then
+        if sim.lowered and (sim.sinceLowered or 0) >= (sim.loweringLag or 0) then
             pick()
         end
     end
@@ -818,7 +844,7 @@ local function newSim(w, h, options)
         x = 10, z = -10, dx = 1, dz = 0,
         fill = 0, capacity = options.capacity or 400, destroyedLitres = 0,
         dischargeState = 0, tipTime = 0, heapLimit = options.heapLimit or math.huge,
-        lowered = false, numLowered = 0, loweredWithTipOpen = 0, movedWhileDischarging = 0,
+        lowered = false, numLowered = 0, lowerings = {}, raises = {}, loweredWithTipOpen = 0, movedWhileDischarging = 0,
         sweepBoxes = 0, stopped = false, rig = rig(), proximityChecks = 0, driveDataCalls = 0,
         mapHasStones = options.mapHasStones ~= false, sowable = options.sowable ~= false,
         accessible = options.accessible ~= false,
@@ -837,7 +863,9 @@ local function newSim(w, h, options)
     -- options.pickerSpeedLimit: the picker's vehicle.base.speedLimit (Vehicle:getRawSpeedLimit)
     sim.picker = { name = 'picker', getIsAccessibleAtWorldPosition = function() return sim.accessible end,
                    getIsLowered = function() return sim.lowered end,
-                   getRawSpeedLimit = function() return options.pickerSpeedLimit or math.huge end }
+                   getRawSpeedLimit = function() return options.pickerSpeedLimit or math.huge end,
+                   -- options.foldable: the picker's spec_foldable (fold-middle lowering)
+                   spec_foldable = options.foldable }
     sim.controller = FakeController()
     sim.pathfinderController = {
         registerListeners = function(ctrl, object, success, failed, obstacleAtStart)
@@ -1561,7 +1589,8 @@ function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
         local s = sim.s
         if not opened and s.state == s.states.DRIVING_TO_LANE and s.currentLane and
                 s.ppc:getCurrentWaypointIx() >= (s.laneStartIx or 1) and
-                s:getWorkCentreAlongLane(s.currentLane) >= -C.LOWER_BEFORE_FIRST_CELL - 1 then
+                s:getWorkCentreAlongLane(s.currentLane) >= -(s.getLoweringDistance and
+                s:getLoweringDistance(s:getPickingSpeed()) or C.LOWER_BEFORE_FIRST_CELL) - 1 then
             opened = true
             sim.dischargeState, sim.tipTime = 2, 1
         end
@@ -2498,8 +2527,7 @@ function TestRockPickerStrategy:testLaneChoiceAvoidsApproachesThatNeedAReversal(
     -- lies in the corner, 4.5 m from the north edge and 17 m from the east edge: no sweep has the room to arrive
     -- at its lead-in start there, and the reverse paths that were to reach it were rejected in game every time
     -- (scatter-1221-e). Those cells are reported out of reach at the plan, never dropped.
-    local _, byReason = sim.s.ledger:getAreas()
-    lu.assertEquals(countStones(), byReason[RockPickerLedger.UNREACHABLE] or 0, 'every stone left is reported')
+    lu.assertEquals(countUnreportedStones(), 0, 'every stone left is reported')
     lu.assertTrue(countStones() <= 4, countStones() .. ' stones left')
 end
 
@@ -3028,6 +3056,108 @@ function TestRockPickerStrategy:testStatusCountsClustersAndTheShareCleared()
     lu.assertEquals(status.n, 2)
     lu.assertEquals(status.area, 2)
     lu.assertEquals(status.p, 50)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Lowering in time (the user, 2026-12-21: "you're missing rocks because you're not dropping the implement early
+--- enough"). The Degelman lowers by its fold-middle animation: foldMiddleAnimTime 0.3125 of a 3.2 s animation, 1.0 s
+--- (rockPicker.xml in FS25_degelmanPack). At 8 km/h that is 2.2 m; the picker was lowered 1 m before the first cell,
+--- so it worked from about 1.2 m into the first cell on.
+------------------------------------------------------------------------------------------------------------------------
+--- The Degelman's spec_foldable as the engine loads it (Foldable.lua:314, :360, :552; durations in ms)
+local function degelmanFoldable(speedScale)
+    return { foldMiddleAnimTime = 0.3125, maxFoldAnimDuration = 3200, turnOnFoldDirection = -1,
+             foldingParts = { { animationName = 'folding', speedScale = speedScale or 1 } } }
+end
+
+--- Stones in the first and the last 1 m of short lanes, the picker works 1.0 s after the command at 8 km/h.
+function TestRockPickerStrategy:testStonesAtTheLaneStartArePickedWithTheLoweringTime()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    sim.loweringLag = 8 / 3.6 * 1.0
+    -- four separate short rows, each one lane: the stones lie at both ends
+    for _, y in ipairs({ 20, 30, 40, 50 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0, 'stones at the lane ends were left')
+    lu.assertTrue(#sim.lowerings >= 4)
+    local d = sim.s:getLoweringDistance(sim.s:getPickingSpeed())
+    for _, l in ipairs(sim.lowerings) do
+        -- one simulated update moves 1 m
+        lu.assertTrue(l.s <= -d + 1 + 1e-6, string.format('lowered at %.2f m, the lowering distance is %.2f m', l.s, d))
+    end
+end
+
+--- The lowering time is read from the picker's fold-middle animation and scaled by its speed; the default without.
+function TestRockPickerStrategy:testLoweringTimeIsReadFromThePicker()
+    newSim(60, 40, { foldable = degelmanFoldable() })
+    startStrategy()
+    lu.assertAlmostEquals(sim.s:getPickerLoweringTime(), 1.0, 1e-9)
+    sim.picker.spec_foldable = degelmanFoldable(0.5)
+    lu.assertAlmostEquals(sim.s:getPickerLoweringTime(), 2.0, 1e-9)
+    -- turnOnFoldDirection 1: lowered at fold time 1, from the middle 0.6875 of the animation
+    sim.picker.spec_foldable = degelmanFoldable()
+    sim.picker.spec_foldable.turnOnFoldDirection = 1
+    lu.assertAlmostEquals(sim.s:getPickerLoweringTime(), 2.2, 1e-9)
+    sim.picker.spec_foldable = nil
+    lu.assertEquals(sim.s:getPickerLoweringTime(), C.DEFAULT_LOWERING_TIME)
+    lu.assertEquals(C.DEFAULT_LOWERING_TIME, 1.0)
+    -- 8 km/h x (1.0 s + the margin) + LOWER_BEFORE_FIRST_CELL
+    sim.s.loweringTime = 1.0
+    lu.assertAlmostEquals(sim.s:getLoweringDistance(8), 8 / 3.6 * (1.0 + C.LOWERING_TIME_MARGIN) +
+            C.LOWER_BEFORE_FIRST_CELL, 1e-9)
+end
+
+--- The lead-in leaves room to lower: never shorter than the lowering distance at the job's picking speed, also for a
+--- short hitch (MIN_LEAD_IN 4 m was less than the 4.3 m needed at 8 km/h) and the shortest lead-in share.
+function TestRockPickerStrategy:testLeadInLeavesRoomToLower()
+    for _, v in ipairs({ 8, 15 }) do
+        newSim(120, 80, { foldable = degelmanFoldable() })
+        sim.rig.hitchToAxle = 1
+        sim.jobSpeeds = { pickingSpeed = v }
+        addStones(40, 30, 46, 31)
+        run(2000, function() return sim.s.leadIn ~= nil end)
+        local d = sim.s:getLoweringDistance(v)
+        lu.assertTrue(d > C.MIN_LEAD_IN, 'the case needs a lowering distance above MIN_LEAD_IN')
+        lu.assertTrue(sim.s.leadIn >= d - 1e-9, string.format('%d km/h: lead-in %.2f m, lowering %.2f m', v,
+                sim.s.leadIn, d))
+        lu.assertTrue(G.getLeadInLength(1, d) >= d - 1e-9)
+    end
+end
+
+--- The shorter lead-ins of LEAD_IN_SHARES (a manoeuvre that lines up the picker) still leave the lowering distance.
+function TestRockPickerStrategy:testShortLeadInsLeaveRoomToLower()
+    newSim(120, 80, { foldable = degelmanFoldable() })
+    addStones(40, 30, 46, 31)
+    run(2000, function() return sim.s.leadIn ~= nil end)
+    local st = sim.s
+    local T0, h, goals = { x = 60, y = 40 }, { x = 1, y = 0 }, {}
+    st.createNodeValidator = function() return function() return true end, true end
+    st.findDirectCourse = function(_, _, goal) table.insert(goals, goal) end
+    st:findAnalyticApproach({}, { id = 1 }, T0, h)
+    lu.assertEquals(#goals, #C.LEAD_IN_SHARES)
+    local d = st:getLoweringDistance(st:getPickingSpeed())
+    lu.assertTrue(d > C.MIN_LEAD_IN and d < st.leadIn, 'the case needs MIN_LEAD_IN < lowering distance < lead-in')
+    for _, goal in ipairs(goals) do
+        local length = G.dot(G.sub(T0, goal), h)
+        lu.assertTrue(length >= d - 1e-9, string.format('lead-in %.2f m, lowering %.2f m', length, d))
+    end
+end
+
+--- Guard (passes on the base): the picker is raised only after the work-area centre has passed the last cell.
+function TestRockPickerStrategy:testPickerIsRaisedAfterTheLastCell()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
+    for _, y in ipairs({ 20, 30, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(#sim.raises >= 3)
+    for _, r in ipairs(sim.raises) do
+        lu.assertTrue(r.s >= r.lane.sEnd - r.lane.sStart - 1e-6, string.format('raised at %.2f of %.2f m', r.s,
+                r.lane.sEnd - r.lane.sStart))
+    end
 end
 
 os.exit(lu.LuaUnit.run())

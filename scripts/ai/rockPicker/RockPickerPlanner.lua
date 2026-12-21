@@ -808,7 +808,7 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
     self.spacing = laneSpacing
     self.size = cellSize
     self.workWidth = rig.work.width or (laneSpacing + RockPickerConstants.LANE_SPACING_REDUCTION)
-    self.leadIn = G.getLeadInLength(rig.hitchToAxle)
+    self.leadIn = G.getLeadInLength(rig.hitchToAxle, rig.loweringDistance)
     self.buffer = RockPickerConstants.RIG_BOX_BUFFER
     self.cells = cells
     self.lanes = {}

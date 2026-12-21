@@ -48,8 +48,16 @@ RockPickerConstants = {
     MIN_LEAD_IN = 4,
     --- Lead-in = this factor x the hitch to axle distance of the picker (E6).
     LEAD_IN_HITCH_FACTOR = 2.5,
-    --- Lower the picker this far before the first stone cell, m (F18).
+    --- Lower the picker this far before the first stone cell, m (F18), on top of the distance the rig drives while
+    --- the picker lowers (getLoweringDistance).
     LOWER_BEFORE_FIRST_CELL = 1,
+    --- s; the lowering time of a picker with no fold-middle animation to read it from. The Degelman rockPicker.xml
+    --- (FS25_degelmanPack): foldMiddleAnimTime 0.3125 of the 3.2 s "folding" animation is 1.0 s (its stoneCatcher
+    --- part runs from 0 to 1 s); the strategy reads the same figure from the picker (getPickerLoweringTime).
+    DEFAULT_LOWERING_TIME = 1.0,
+    --- s added to the lowering time: the ground reference node check, physics and the network. No source; a design
+    --- value.
+    LOWERING_TIME_MARGIN = 0.5,
     --- Completed passes after which a cell that still holds stones is blacklisted (D10).
     BLACKLIST_PASSES = 2,
     --- Lane spacing = work width minus this, m (E6).

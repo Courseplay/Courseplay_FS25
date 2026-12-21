@@ -788,8 +788,12 @@ function G.getTractorPositionForDischargePoint(D, u, discharge)
 end
 
 --- Lead-in length: max(4 m, 2.5 x hitch to axle distance) (E6).
-function G.getLeadInLength(hitchToAxle)
-    return max(RockPickerConstants.MIN_LEAD_IN, RockPickerConstants.LEAD_IN_HITCH_FACTOR * (hitchToAxle or 0))
+--- The lead-in is never shorter than the lowering distance: the picker is lowered on the lead-in and must be down
+--- at the first stone cell.
+---@param loweringDistance number|nil m, see AIDriveStrategyRockPicker:getLoweringDistance
+function G.getLeadInLength(hitchToAxle, loweringDistance)
+    return max(RockPickerConstants.MIN_LEAD_IN, RockPickerConstants.LEAD_IN_HITCH_FACTOR * (hitchToAxle or 0),
+            loweringDistance or 0)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
