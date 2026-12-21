@@ -146,7 +146,8 @@ function TestPose:testLanePosesLeadInStart()
     -- the pathfinder goal (TL) is lead-in before the lane start pose (E6)
     assertAlmost(T0.x - TL.x, 10)
     assertAlmost(T0.y, TL.y)
-    assertAlmost(TE.x - T0.x, 2)
+    -- the cell, then LANE_END_PAST_LAST_CELL
+    assertAlmost(TE.x - T0.x, 2 + RockPickerConstants.LANE_END_PAST_LAST_CELL)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -249,7 +250,7 @@ function TestLanes:testNarrowPatchIsOneLane()
     lu.assertEquals(#lanes, 1)
     lu.assertEquals(#lanes[1].cells, 20)
     lu.assertEquals(#unreachable, 0)
-    assertAlmost(lanes[1].length, 40, 1e-6)
+    assertAlmost(lanes[1].length, 40 + RockPickerConstants.LANE_END_PAST_LAST_CELL, 1e-6)
     lu.assertTrue(lanes[1].isSingleLanePatch)
 end
 
@@ -558,7 +559,7 @@ function TestHopper:testShortenToFit()
     lu.assertEquals(P.getNumberOfCellsThatFit(lane, 5000), 10)
     local short = P.subLane(lane, 1, 3)
     lu.assertEquals(short.litres, 300)
-    assertAlmost(short.length, 6)
+    assertAlmost(short.length, 6 + RockPickerConstants.LANE_END_PAST_LAST_CELL)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

@@ -2119,11 +2119,23 @@ function TestRockPickerStrategy:testPreparedApproachIsUsed()
     addStones(30, 30, 45, 31)
     -- 55 m from the first row: a lane of its own
     addStones(100, 30, 115, 31)
-    run(40000)
+    -- a discard is right only when the lane's stones were picked on the way (by the pass before, which runs on
+    -- LANE_END_PAST_LAST_CELL past its last cell)
+    local reasons = {}
+    local discarded = AIDriveStrategyRockPicker.onPreparedDiscarded
+    AIDriveStrategyRockPicker.onPreparedDiscarded = function(self, reason)
+        table.insert(reasons, reason)
+        return discarded(self, reason)
+    end
+    local ok, err = pcall(run, 40000)
+    AIDriveStrategyRockPicker.onPreparedDiscarded = discarded
+    lu.assertTrue(ok, err)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
     lu.assertTrue(sim.s.stats.preparedHits >= 1, 'prepared approaches used')
-    lu.assertEquals(sim.s.stats.preparedDiscards, 0)
+    for _, r in ipairs(reasons) do
+        lu.assertEquals(r, 'cells of the lane were picked meanwhile')
+    end
     lu.assertEquals(sim.numPaths or 0, 0)
 end
 
@@ -3435,6 +3447,28 @@ function TestRockPickerStrategy:testPickerIsRaisedAfterTheLastCell()
     for _, r in ipairs(sim.raises) do
         lu.assertTrue(r.s >= r.lane.sEnd - r.lane.sStart - 1e-6, string.format('raised at %.2f of %.2f m', r.s,
                 r.lane.sEnd - r.lane.sStart))
+    end
+end
+
+--- The picker is raised LANE_END_PAST_LAST_CELL past the far edge of the last cell (the audit of 2026-12-21): the
+--- engine stops picking at once when the raise starts (Foldable:getIsLowered, Foldable.lua 1105-1108), so the raise
+--- at the cell edge itself left no room for any error in the work-area position. Fails on a5bf7d34 (raised at the
+--- edge).
+function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
+    newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
+    for _, y in ipairs({ 20, 30, 40 }) do
+        addStones(40, y, 46, y + 1)
+    end
+    run(80000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(#sim.raises >= 3)
+    local past = C.LANE_END_PAST_LAST_CELL or 0.5
+    lu.assertEquals(past, 0.5)
+    for _, r in ipairs(sim.raises) do
+        local lane = r.lane
+        local edge = lane.s[#lane.cells] + RockPickerPlanner.getProjectedHalfExtent(lane.size, lane.h) - lane.sStart
+        lu.assertTrue(r.s >= edge + past - 1e-6, string.format('raised %.2f m past the last cell', r.s - edge))
     end
 end
 

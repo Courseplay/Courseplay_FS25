@@ -251,6 +251,11 @@ RockPickerConstants = {
     --- The engine picks while lowered and moving forward, in curves too (WorkArea:getIsWorkAreaActive). No source
     --- for the value: about two such passes at the picking speed. 0 turns it off.
     KEEP_LOWERED_MAX_HOP = 15,
+    --- m: a lane ends this far past the far edge of its last cell, and the picker is raised there. The engine stops
+    --- picking at once when the raise starts (Foldable:getIsLowered is false while it moves up, Foldable.lua
+    --- 1105-1108), and the end waypoint counts as passed a little before the rig is on it. No source for the value
+    --- (the audit of 2026-12-21).
+    LANE_END_PAST_LAST_CELL = 0.5,
     --- m: the lowered work strip on such an approach stays this far inside the field and away from heaps (the
     --- trailer model of the picker in the curve, its error); no source.
     KEEP_LOWERED_BUFFER = 0.5,

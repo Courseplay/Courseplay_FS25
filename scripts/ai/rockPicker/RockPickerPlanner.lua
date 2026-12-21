@@ -166,7 +166,9 @@ function RockPickerPlanner.createLane(cells, h, origin, size, attributes, cover)
     local e = RockPickerPlanner.getProjectedHalfExtent(size, h)
     lane.litres = litres
     lane.sStart = lane.s[1] - e
-    lane.sEnd = lane.s[#cells] + e
+    -- past the last cell (LANE_END_PAST_LAST_CELL): the picker is raised at the lane end and picks nothing from then on
+    lane.endPast = RockPickerConstants.LANE_END_PAST_LAST_CELL
+    lane.sEnd = lane.s[#cells] + e + lane.endPast
     lane.start = G.add(origin, G.scale(h, lane.sStart))
     lane.finish = G.add(origin, G.scale(h, lane.sEnd))
     lane.length = lane.sEnd - lane.sStart
@@ -646,9 +648,11 @@ function RockPickerPlanner.isPassInsideField(lane, field)
     if not field.outside then
         return true
     end
-    local k = math.max(1, math.ceil(lane.length / RockPickerConstants.OUTSIDE_SAMPLE_SPACING))
+    -- the cells only: the run on past the last cell (lane.endPast) picks nothing
+    local length = lane.length - (lane.endPast or 0)
+    local k = math.max(1, math.ceil(length / RockPickerConstants.OUTSIDE_SAMPLE_SPACING))
     for j = 0, k do
-        if not G.isPointInPolygon(field.boundary, G.add(lane.start, G.scale(lane.h, lane.length * j / k))) then
+        if not G.isPointInPolygon(field.boundary, G.add(lane.start, G.scale(lane.h, length * j / k))) then
             return false
         end
     end
