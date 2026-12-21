@@ -122,17 +122,11 @@ function CpAIRockPicker:getCpStartableJob(superFunc, isStartedByHud)
     return superFunc(self, isStartedByHud)
 end
 
---- The farm that starts the job from this client: the local player's, else the vehicle owner's.
-function CpAIRockPicker.getStartFarmId(vehicle)
-    local player = g_currentMission.playerSystem and g_currentMission.playerSystem:getLocalPlayer()
-    if player ~= nil and player.farmId ~= nil and player.farmId ~= FarmManager.SPECTATOR_FARM_ID then
-        return player.farmId
-    end
-    return vehicle:getOwnerFarmId()
-end
-
+--- Key bind and AutoDrive start. The job farm is the vehicle owner's, as for the HUD start (CpAIWorker.lua:288)
+--- and every other CP job (CpAIBaleFinder.lua:152); never the local player's (spec E1): AutoDrive starts this
+--- on the server, where the local player is the host or nobody.
 local function startJob(vehicle, job)
-    local farmId = CpAIRockPicker.getStartFarmId(vehicle)
+    local farmId = vehicle:getOwnerFarmId()
     job:applyCurrentState(vehicle, g_currentMission, farmId, true)
     job:setValues()
     local success = job:validate(false)

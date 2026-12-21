@@ -228,6 +228,9 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     self:updateLowFrequencyImplementControllers()
     self:updateLowFrequencyPathfinder()
     dt = dt or 0
+    if (self.blockCooldownMs or 0) > 0 then
+        self.blockCooldownMs = self.blockCooldownMs - dt
+    end
     local state = self.state
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
@@ -313,6 +316,13 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     elseif state == self.states.FINISHED then
         self:setMaxSpeed(0)
     end
+    if (state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
+            state == self.states.DRIVING_TO_FINISH) and self.pickerController and
+            not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
+        -- E8: the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass)
+        self.pickerController:stopDischarge()
+        self:setMaxSpeed(0)
+    end
 
     local moveForwards = not self.ppc:isReversing()
     local gx, _, gz = self.ppc:getGoalPointPosition()
@@ -369,6 +379,11 @@ function AIDriveStrategyRockPicker:onScanFinished()
             areas.stone, areas.pickable, #cells, areas.unpickable, areas.inaccessible, areas.sparse)
     self.ledger:updateOccupancy(self.scanner:getScannedCells(), self.scanner.occupied)
     if areas.stone <= 0 then
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
+        return
+    elseif #cells == 0 and (areas.unpickable or 0) <= 0 then
+        -- only cells with 20 % stone cover or less (E6): no stones worth a pass, not a land or ground problem.
+        -- The finish report (onFinished) gives the thin area.
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
         return
     elseif #cells == 0 then
@@ -447,8 +462,11 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines)
     if not self.sweepNode then
         self.sweepNode = CpUtil.createNode('rockPickerSweep', 0, 0, 0)
     end
-    -- never ignore fruit heaps: STONE heaps are obstacles (E2)
-    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false, nil)
+    -- never ignore fruit heaps: STONE heaps are obstacles (E2). The overlap box hits a heap only with the
+    -- TERRAIN_DELTA bit ("Tip anything", CollisionFlag.lua:193), as in the pathfinder context default
+    -- (PathfinderContext.lua:108); the default flags alone do not have it.
+    local detector = PathfinderCollisionDetector(self.vehicle, nil, nil, false,
+            CpUtil.getDefaultCollisionFlags() + CollisionFlag.TERRAIN_DELTA)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         local u = G.sub(o[2], o[1])
@@ -868,6 +886,10 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         self.course = Course.createStraightForwardCourse(self.vehicle, C.START_FORWARD_MOVE)
         self:startCourse(self.course, 1)
         self.state = self.states.MOVING_FORWARD
+    elseif self.pathTarget and self.pathTarget.kind == 'finish' then
+        -- the drive to the finish position is optional, as on a failed path to it: the work is done
+        self:info('Obstacle at start on the way to the finish position, finishing here')
+        self:finish()
     else
         self:info('Obstacle at start and no room to move forward')
         self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
@@ -1029,6 +1051,11 @@ function AIDriveStrategyRockPicker:onBlocked(what)
             state ~= self.states.DRIVING_TO_FINISH then
         return
     end
+    if (self.blockCooldownMs or 0) > 0 then
+        -- the same encounter, reported again on this update (the proximity controller holds the rig meanwhile)
+        return
+    end
+    self.blockCooldownMs = C.BLOCK_COOLDOWN_MS
     self:info('Blocked by %s', what)
     local action = self.recovery:onBlocked()
     if state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
@@ -1120,6 +1147,11 @@ function AIDriveStrategyRockPicker:startDump()
         self.isLowered = false
     end
     self.nextDumpCandidate = nil
+    -- every dump starts from the session's next point (F16): the point after the last dump of any picker
+    -- on this field, so a dump that emptied the hopper is not followed by one on the same heap
+    self.triedSharedState = false
+    self.skipDumpLines = {}
+    self.numDumpSiteWaits = 0
     self.state = self.states.SELECTING_DUMP
 end
 
@@ -1149,11 +1181,17 @@ function AIDriveStrategyRockPicker:selectDumpSite()
         local candidate = self.nextDumpCandidate
         self.nextDumpCandidate = nil
         if not candidate and not self.triedSharedState then
-            -- another picker already dumped on this field (F16)
+            -- the point after the last dump on this field, by this or another picker (F16)
             self.triedSharedState = true
-            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState())
+            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState(), self.skipDumpLines)
         end
-        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe())
+        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe(), self.skipDumpLines)
+        if not candidate and next(self.skipDumpLines or {}) then
+            -- only lines another picker held are left: wait for them again (bounded by DUMP_SITE_MAX_WAITS)
+            self.skipDumpLines = {}
+            self.triedSharedState = false
+            return
+        end
         if not candidate then
             self:stopFull('no dump point passes the checks')
             return
@@ -1165,9 +1203,10 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             self:debug('Dump candidate %s: land not accessible for farm %d', candidate.key, self.farmId)
             self.dumpSites:markFailed(candidate)
         elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate)) then
-            -- (c)
+            -- (c) for instance the last heap in the exit zone: go on from this point
             self:debug('Dump candidate %s: blocked', candidate.key)
             self.dumpSites:markFailed(candidate)
+            self.nextDumpCandidate = self.dumpSites:getPointAfterFailed(candidate)
         else
             self.dumpCandidate = candidate
             self.waitMs = 0
@@ -1199,8 +1238,16 @@ function AIDriveStrategyRockPicker:waitForDumpSite(dt)
         self.lockTable:releaseDumpSite(self)
         self:tryToGoToDumpSite()
     elseif self.waitMs > C.DUMP_SITE_WAIT_MS then
+        -- E5: the next candidate. The line is skipped for this dump only: the other picker leaves it again.
+        self.numDumpSiteWaits = (self.numDumpSiteWaits or 0) + 1
+        if self.numDumpSiteWaits >= C.DUMP_SITE_MAX_WAITS then
+            self:stopFull(string.format('waited %d times for a dump line another picker uses', self.numDumpSiteWaits))
+            return
+        end
         self:debug('Waited %d s for the dump line, trying another one', C.DUMP_SITE_WAIT_MS / 1000)
-        self.dumpSites:markLineFailed(self.dumpCandidate)
+        self.skipDumpLines = self.skipDumpLines or {}
+        self.skipDumpLines[self.dumpCandidate.line.key] = true
+        self.triedSharedState = false
         self.state = self.states.SELECTING_DUMP
     end
 end
@@ -1233,6 +1280,7 @@ function AIDriveStrategyRockPicker:updateDump(dt)
     end
     self.lockTable:releaseDumpSite(self)
     if discharged > 0 then
+        self.numEmptyDumpsInRow = 0
         self.numDumps = self.numDumps + 1
         self.session.dumpSites[self.fieldKey] = RockPickerDumpSites.toSharedState(candidate)
         local b = G.getRigBounds(self.rig)
@@ -1242,6 +1290,12 @@ function AIDriveStrategyRockPicker:updateDump(dt)
         end
     else
         self.dumpSites:markFailed(candidate)
+        self.numEmptyDumpsInRow = (self.numEmptyDumpsInRow or 0) + 1
+        if self.numEmptyDumpsInRow >= C.MAX_EMPTY_DUMPS_IN_ROW then
+            self:stopFull(string.format('nothing discharged at %d dump points in a row (%s)', self.numEmptyDumpsInRow,
+                    tostring(result)))
+            return
+        end
     end
     local fill, capacity = self.pickerController:getFillLevel(), self.pickerController:getCapacity()
     if result == RockPickerDischargeMonitor.EMPTY or fill <= C.SHORTEN_MIN_FREE_SHARE * capacity then
@@ -1333,7 +1387,7 @@ function AIDriveStrategyRockPicker:reportAreas()
     local total, byReason = self.ledger:getAreas()
     local text = string.format(g_i18n:getText('CP_rockPicker_finishReport'), total,
             self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
-            byReason[RockPickerLedger.UNDER_PILE] or 0)
+            byReason[RockPickerLedger.UNDER_PILE] or 0, self.areas.sparse or 0)
     self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,
             byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
             self.numPasses, self.numDumps)

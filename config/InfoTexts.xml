@@ -25,10 +25,6 @@
 	<InfoText name="ERROR_PALLETS_ARE_FULL" 				text="errorPalletsAreFull" class="pdlc_premiumExpansion.AIMessageErrorPalletsFull"/>
 	<InfoText name="ERROR_PALLETS_ARE_EMPTY" 				text="errorPalletsAreEmpty" class="pdlc_premiumExpansion.AIMessageErrorNoPalletsLoaded"/>
 	<InfoText name="ERROR_TOO_FAR_FROM_FIELD"				text="errorTooFarFromField" class="AIMessageErrorTooFarFromField"/>
-	<!-- Rock picker: no event attribute, AutoDrive must not react (rock picker spec E4).
-		 This is entry 31 of InfoTextManager.NUM_BITS = 31: the two rock picker start errors
-		 (no stones, no pickable stones) use the Giants notification instead. -->
-	<InfoText name="ERROR_ROCK_PICKER_FULL"					text="errorRockPickerFull" class="AIMessageErrorRockPickerFull"/>
 
 	<InfoText name="IS_STUCK"								text="isStuck"/>
 	<InfoText name="BLOCKED_BY_OBJECT"  					text="blockedByObject" class="AIMessageErrorBlockedByObject"/>
@@ -51,4 +47,8 @@
     <InfoText name="WAITING_FOR_HOSE_TOOL" text="waitingForHoseTool"/>
     <InfoText name="MANUAL_CHOPPER_WAITING" text="manualChopperWaiting"/>
     <InfoText name="WAITING_FOR_TPS_POSITIONS" text="waitingForTpsPositions"/>
+    <!-- Rock picker: no event attribute, AutoDrive must not react (rock picker spec E4).
+         This is entry 31 of InfoTextManager.NUM_BITS = 31, the last free bit: the two rock picker start
+         errors (no stones, no pickable stones) use the Giants notification instead. -->
+    <InfoText name="ERROR_ROCK_PICKER_FULL" text="errorRockPickerFull" class="AIMessageErrorRockPickerFull"/>
 </InfoTexts>

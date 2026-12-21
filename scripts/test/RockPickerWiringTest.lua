@@ -172,14 +172,15 @@ function TestRockPickerSpec:testStartableOnlyWhenSelectedInHud()
     lu.assertFalse(CpAIRockPicker.getCpStartableJob(vehicle, super, true))
 end
 
---- Key bind and AutoDrive start: the local player's farm, the owner's farm on a client without a player.
+--- Key bind and AutoDrive start: the owner's farm (5) as the HUD start and the other CP jobs, never the local
+--- player's farm (2), spec E1.
 function TestRockPickerSpec:testStartFarm()
     local log = {}
     sentEvents = {}
     local vehicle = newVehicle(log, { hudRockPicker = true, player = { farmId = 2 } })
     lu.assertTrue(CpAIRockPicker.startCpAtFirstWp(vehicle, function() return false end))
-    lu.assertEquals(sentEvents[1].farmId, 2)
-    lu.assertEquals(log[#log], 'apply cpJob farm 2')
+    lu.assertEquals(sentEvents[1].farmId, 5)
+    lu.assertEquals(log[#log], 'apply cpJob farm 5')
     vehicle = newVehicle(log, { hudRockPicker = true, player = nil })
     lu.assertTrue(CpAIRockPicker.startCpAtLastWp(vehicle, function() return false end))
     lu.assertEquals(sentEvents[2].farmId, 5)
@@ -398,7 +399,11 @@ end
 
 --- Rules that must hold in the shipped code (spec "rules that bite").
 function TestRockPickerConfig:testForbiddenPatterns()
+    local files = { 'scripts/specializations/CpAIRockPicker.lua' }
     for _, f in ipairs(newFiles) do
+        table.insert(files, f)
+    end
+    for _, f in ipairs(files) do
         local s = readFile(f):gsub('%-%-[^\n]*', '')
         lu.assertNil(s:find('ignoreFruitHeaps%('), f .. ' sets ignoreFruitHeaps')
         lu.assertNil(s:find('toolOffsetX'), f .. ' touches the tool offset')

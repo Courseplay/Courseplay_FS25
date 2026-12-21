@@ -38,6 +38,12 @@ RockPickerConstants = {
     TIP_STATE_TIMEOUT_MS = 30000,
     --- Longest wait for a dump site that another picker uses, ms of accumulated update dt (E5).
     DUMP_SITE_WAIT_MS = 60000,
+    --- Waits of DUMP_SITE_WAIT_MS for one dump before the job stops full. A wait that runs out skips the line
+    --- for this dump only, it is not given up for the job.
+    DUMP_SITE_MAX_WAITS = 5,
+    --- Dumps in a row that discharge nothing (the tip does not open, the engine refuses the ground) before the
+    --- job stops full. Without it every point of every dump line is tried, each with a pathfinder run.
+    MAX_EMPTY_DUMPS_IN_ROW = 3,
     --- Minimum lead-in length before the first stone, m (C8, E6).
     MIN_LEAD_IN = 4,
     --- Lead-in = this factor x the hitch to axle distance of the picker (E6).
@@ -54,6 +60,10 @@ RockPickerConstants = {
     MAX_PATH_FAILURES_IN_ROW = 3,
     --- Proximity blocks in a row without a completed lane before the job stops (E5).
     MAX_BLOCKS_IN_ROW = 3,
+    --- A block counts at most once in this time, ms of accumulated update dt. The ProximityController reports a
+    --- blocking vehicle on every update once it has blocked for 7 s (ProximityController.lua:193-203), so
+    --- without this one parked vehicle used up MAX_BLOCKS_IN_ROW in three updates. Same 7 s as there.
+    BLOCK_COOLDOWN_MS = 7000,
     --- A lane is split where it crosses more than this many empty cells (E3).
     MAX_EMPTY_CELLS_IN_LANE = 2,
     --- Below this ratio of the two patch axes, the lane heading follows the field's longest edge (E3).

@@ -239,10 +239,11 @@ end
 --- the given position to the downstream end (F15).
 ---@param position table {x, y} of the picker
 ---@param heapProbe function|nil (point) -> true if a STONE heap is at the point
-function RockPickerDumpSites:getOrderedLines(position, heapProbe)
+---@param skipLines table|nil line key -> true for lines to leave out this time
+function RockPickerDumpSites:getOrderedLines(position, heapProbe, skipLines)
     local ordered = {}
     for _, line in ipairs(self.lines) do
-        if not line.exhausted then
+        if not line.exhausted and not (skipLines and skipLines[line.key]) then
             local _, down = RockPickerDumpSites.getLineEnds(line)
             if heapProbe and line.heapS == nil then
                 line.heapS = false
@@ -280,9 +281,10 @@ end
 --- The next candidate that passes the geometry check (a), skipping cached failures.
 ---@param position table picker position {x, y}
 ---@param heapProbe function|nil
+---@param skipLines table|nil line key -> true for lines to leave out this time (not exhausted)
 ---@return table|nil candidate
-function RockPickerDumpSites:getNextCandidate(position, heapProbe)
-    for _, line in ipairs(self:getOrderedLines(position, heapProbe)) do
+function RockPickerDumpSites:getNextCandidate(position, heapProbe, skipLines)
+    for _, line in ipairs(self:getOrderedLines(position, heapProbe, skipLines)) do
         for row = 0, RockPickerConstants.MAX_DUMP_ROWS - 1 do
             local maxS
             if row == 0 and line.heapS then
@@ -303,8 +305,19 @@ end
 --- The point after a dump at the candidate: one spacing before it on the same row, else the next row.
 ---@return table|nil candidate on the same line, nil if the line is used up
 function RockPickerDumpSites:getNextPointOnLine(candidate)
+    return self:getPointOnLineBefore(candidate, self.params.spacing)
+end
+
+--- The point after a failed candidate: one step before it on the same row, else the next row. So a point the
+--- sweep rejects (the last heap is in its exit zone) moves on from there, not from the downstream end again.
+---@return table|nil candidate on the same line, nil if the line is used up
+function RockPickerDumpSites:getPointAfterFailed(candidate)
+    return self:getPointOnLineBefore(candidate, RockPickerConstants.DUMP_POINT_STEP)
+end
+
+function RockPickerDumpSites:getPointOnLineBefore(candidate, distance)
     local line = candidate.line
-    local row, maxS = candidate.row, candidate.s - self.params.spacing
+    local row, maxS = candidate.row, candidate.s - distance
     while row < RockPickerConstants.MAX_DUMP_ROWS do
         if maxS == nil or maxS >= 0 then
             local s = self:findDumpPointOnRow(line, row, maxS)
@@ -384,13 +397,14 @@ function RockPickerDumpSites.toSharedState(candidate)
 end
 
 --- The point after the shared one, for a picker that joins a field where another picker already dumped.
+---@param skipLines table|nil line key -> true for lines to leave out this time
 ---@return table|nil candidate
-function RockPickerDumpSites:getCandidateAfterSharedState(shared)
+function RockPickerDumpSites:getCandidateAfterSharedState(shared, skipLines)
     if not shared then
         return nil
     end
     for _, line in ipairs(self.lines) do
-        if line.key == shared.lineKey and not line.exhausted then
+        if line.key == shared.lineKey and not line.exhausted and not (skipLines and skipLines[line.key]) then
             return self:getNextPointOnLine({ line = line, row = shared.row, s = shared.s })
         end
     end

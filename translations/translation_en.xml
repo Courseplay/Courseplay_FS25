@@ -67,7 +67,7 @@
     <text name="CP_baleFinderJobParameters_baleWrapType_only_not_wrapped_bales" text="only not wrapped"/>
     <text name="CP_baleFinder_balesLeftover" text="Bales left:"/>
     <text name="CP_rockPicker_rocksLeft" text="Rocks left, m2:"/>
-    <text name="CP_rockPicker_finishReport" text="Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2)"/>
+    <text name="CP_rockPicker_finishReport" text="Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)"/>
     <!---->
     <!--AI combine unloader job parameters-->
     <!---->

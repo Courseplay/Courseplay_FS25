@@ -200,6 +200,11 @@ end
 --- What the discharge monitor needs, read from the engine.
 function RockPickerController:getDischargeObservation()
     local implement = self.implement
+    if implement.getDischargeState == nil then
+        -- a stone picker without Dischargeable: it never tips (the job has no dump sites then)
+        return { fillLevel = self:getFillLevel(), isGround = false, isOff = true, isTipPastStart = false,
+                 isTipClosed = true }
+    end
     local state = implement:getDischargeState()
     local obs = {
         fillLevel = self:getFillLevel(),

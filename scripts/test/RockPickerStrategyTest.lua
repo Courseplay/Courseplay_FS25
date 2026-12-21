@@ -230,9 +230,19 @@ function PathfinderContext:ignoreTrailerAtStartRange(v)
 end
 
 --- Obstacles are circles in the pure frame; the detector box is the overlap box of the real detector.
+--- Engine values (CollisionFlag.lua:185-201: flag = 2 ^ bit) and CpUtil.getDefaultCollisionFlags (CpUtil.lua:494).
+CollisionFlag = { DEFAULT = 2 ^ 0, STATIC_OBJECT = 2 ^ 1, TERRAIN = 2 ^ 8, TERRAIN_DELTA = 2 ^ 9, TREE = 2 ^ 11,
+                  BUILDING = 2 ^ 12, VEHICLE = 2 ^ 16, DYNAMIC_OBJECT = 2 ^ 18 }
+CpUtil.getDefaultCollisionFlags = function()
+    return CollisionFlag.DEFAULT + CollisionFlag.TREE + CollisionFlag.DYNAMIC_OBJECT + CollisionFlag.VEHICLE +
+            CollisionFlag.BUILDING + CollisionFlag.STATIC_OBJECT
+end
 PathfinderCollisionDetector = CpObject()
-function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIgnore, ignoreFruitHeaps)
+function PathfinderCollisionDetector:init(vehicle, vehiclesToIgnore, objectsToIgnore, ignoreFruitHeaps, collisionMask)
     sim.detectorIgnoresHeaps = sim.detectorIgnoresHeaps or ignoreFruitHeaps
+    -- PathfinderCollisionDetector.lua:35: nil means the default flags, without TERRAIN_DELTA
+    self.seesHeaps = bit32.band(collisionMask or CpUtil.getDefaultCollisionFlags(), CollisionFlag.TERRAIN_DELTA) ~= 0
+    sim.detectorMissesHeaps = sim.detectorMissesHeaps or not self.seesHeaps
 end
 function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
     sim.sweepBoxes = sim.sweepBoxes + 1
@@ -247,7 +257,7 @@ function PathfinderCollisionDetector:findCollidingShapes(node, vehicle, params)
             return 1
         end
     end
-    for _, h in ipairs(sim.heaps) do
+    for _, h in ipairs(self.seesHeaps and sim.heaps or {}) do
         if inBox({ x = h.x, y = -h.z }, 1) then
             return 1
         end
@@ -470,7 +480,9 @@ local function sampler(x0, y0, size)
     if area == 0 then
         return nil
     end
-    return { stoneArea = area, pickableArea = sim.sowable and area or 0, litres = area * LITRES_PER_SQM,
+    -- sim.predictFactor < 1: the scan predicts fewer litres than the work area picks (thin stones next to a lane)
+    return { stoneArea = area, pickableArea = sim.sowable and area or 0,
+             litres = area * LITRES_PER_SQM * (sim.predictFactor or 1),
              accessible = sim.accessible }
 end
 
@@ -642,6 +654,12 @@ local function newSim(w, h, options)
         findPathToGoal = function(ctrl, context, goal)
             sim.numPaths = (sim.numPaths or 0) + 1
             sim.lastContext = context
+            if sim.obstacleAtStartFor and sim.obstacleAtStartFor(ctrl.object) then
+                -- PathfinderController: obstacle at start, not only the trailer (maxDistance, trailerCollisionsOnly)
+                sim.numObstaclesAtStart = (sim.numObstaclesAtStart or 0) + 1
+                ctrl.obstacleAtStart(ctrl.object, ctrl, context, 0, false)
+                return
+            end
             -- synchronous like the FS25 pathfinder (no coroutines): the callback runs inside this call
             local course = Course.createFromTwoWorldPositions(nil, sim.x, sim.z, goal.x, -goal.y, 0, 0, 0, 3)
             ctrl.success(ctrl.object, ctrl, true, course)
@@ -672,7 +690,10 @@ local function newSim(w, h, options)
 end
 
 local function startStrategy()
-    local jobParameters = { startPosition = { getPosition = function() return nil end, getAngle = function() return nil end } }
+    -- sim.startPosition = {x, z, angle}: the start marker of the AI menu, the job ends there (turned around)
+    local p = sim.startPosition or {}
+    local jobParameters = { startPosition = { getPosition = function() return p[1], p[2] end,
+                                              getAngle = function() return p[3] end } }
     sim.s = AIDriveStrategyRockPicker({}, {})
     sim.s:setAIVehicle(sim.vehicle, jobParameters)
 end
@@ -757,13 +778,162 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
         lu.assertTrue(d >= C.DUMP_RING_INSET - 0.5, string.format('heap %.1f m from the edge', d))
     end
     lu.assertEquals(dumped + sim.fill, total * LITRES_PER_SQM)
+    -- a dump that empties the hopper is not followed by a dump on top of the same heap
+    for i = 1, #sim.heaps do
+        for j = i + 1, #sim.heaps do
+            local a, b = sim.heaps[i], sim.heaps[j]
+            local d = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+            lu.assertTrue(d >= 2 * sim.s.heapRadius, string.format('heaps %d and %d %.1f m apart', i, j, d))
+        end
+    end
     lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s), 'locks released')
     lu.assertEquals(sim.samplerFarmId, 3, 'scans for the job farm')
     lu.assertEquals(sim.lastContext._allowReverse, false)
     lu.assertFalse(sim.detectorIgnoresHeaps, 'the sweep sees heaps')
+    lu.assertFalse(sim.detectorMissesHeaps, 'the sweep mask has TERRAIN_DELTA')
     lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
     lu.assertEquals(#sim.notifications, 1, 'one end notification')
     lu.assertEquals(sim.proximityChecks, sim.driveDataCalls, 'proximity sensors every update (E5)')
+end
+
+--- Many loads from one patch: every dump that empties the hopper goes to a new point, never on top of
+--- the heap before it (the heap position is not cached from before the first dump).
+function TestRockPickerStrategy:testEveryDumpGoesToANewPoint()
+    newSim(120, 80, { capacity = 100 })
+    addStones(30, 30, 50, 36)
+    local dumps = {}
+    local failedCandidates = 0
+    local markFailed = RockPickerDumpSites.markFailed
+    RockPickerDumpSites.markFailed = function(self, candidate)
+        failedCandidates = failedCandidates + 1
+        return markFailed(self, candidate)
+    end
+    local startDischarge = AIDriveStrategyRockPicker.startDischarge
+    AIDriveStrategyRockPicker.startDischarge = function(self)
+        table.insert(dumps, self.dumpCandidate)
+        return startDischarge(self)
+    end
+    run(60000)
+    AIDriveStrategyRockPicker.startDischarge = startDischarge
+    RockPickerDumpSites.markFailed = markFailed
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(#sim.heaps >= 5, string.format('%d heaps', #sim.heaps))
+    -- the next point comes from the session's last dump, not from walking back over the last heap
+    -- (the E3 exit zone is longer than the E2 spacing, so the sweep rejects a few points after each heap)
+    lu.assertTrue(failedCandidates <= 4 * #dumps, string.format('%d dump candidates rejected for %d dumps',
+            failedCandidates, #dumps))
+    -- on one row of one line, each dump point is a full spacing (E2) before the one before it
+    local spacing = sim.s.dumpSites.params.spacing
+    for i = 2, #dumps do
+        local a, b = dumps[i - 1], dumps[i]
+        if a.line == b.line and a.row == b.row then
+            lu.assertTrue(a.s - b.s >= spacing - 1e-6, string.format('dump %d at s %.1f after s %.1f, spacing %.1f',
+                    i, b.s, a.s, spacing))
+        end
+    end
+    for i = 1, #sim.heaps do
+        for j = i + 1, #sim.heaps do
+            local a, b = sim.heaps[i], sim.heaps[j]
+            local d = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+            lu.assertTrue(d >= 2 * sim.s.heapRadius, string.format('heaps %d and %d %.1f m apart', i, j, d))
+        end
+    end
+end
+
+--- Another picker holds every dump line for longer than four waits: the lines are not given up for the job,
+--- the picker dumps once they are free and finishes (E5: bounded wait, then the next candidate).
+local function holdDumpLines(seconds)
+    local other = { name = 'other picker' }
+    local heldTicks = 0
+    return function(sim)
+        local s = sim.s
+        if s.dumpSites and s.state == s.states.SELECTING_DUMP and heldTicks == 0 then
+            for _, line in ipairs(s.dumpSites:getLines()) do
+                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
+            end
+            heldTicks = 1
+        elseif heldTicks > 0 then
+            heldTicks = heldTicks + 1
+            if heldTicks * 50 > seconds * 1000 then
+                s.lockTable:releaseDumpSite(other)
+            end
+        end
+        return false
+    end
+end
+
+function TestRockPickerStrategy:testDumpLinesHeldByAnotherPicker()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    run(80000, holdDumpLines(250))
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- The other picker never leaves: the wait ends after DUMP_SITE_MAX_WAITS waits with the rock picker full message.
+function TestRockPickerStrategy:testDumpLinesHeldForever()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    run(80000, holdDumpLines(math.huge))
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
+    lu.assertTrue(sim.ticks * 50 <= (C.DUMP_SITE_MAX_WAITS + 1) * C.DUMP_SITE_WAIT_MS + 120000, 'bounded')
+end
+
+--- An obstacle in front of the rig when all work is done: after the one forward move the job finishes with
+--- success, as it does when no path to the finish position is found.
+function TestRockPickerStrategy:testObstacleAtStartOnTheWayToTheFinish()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 36)
+    sim.startPosition = { 20, -60, 0 }
+    sim.obstacleAtStartFor = function(s)
+        return s.pathTarget and s.pathTarget.kind == 'finish'
+    end
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue((sim.numObstaclesAtStart or 0) >= 1)
+end
+
+--- The tip never opens (the engine refuses the discharge): the job stops full after a few empty dumps, it does
+--- not try every point of every dump line with a pathfinder run each.
+function TestRockPickerStrategy:testDischargeNeverStarts()
+    newSim(200, 120, { capacity = 200 })
+    addStones(60, 50, 80, 56)
+    local startDischargeToGround = FakeController.startDischargeToGround
+    FakeController.startDischargeToGround = function() end
+    local dumps = 0
+    local startDischarge = AIDriveStrategyRockPicker.startDischarge
+    AIDriveStrategyRockPicker.startDischarge = function(self)
+        dumps = dumps + 1
+        return startDischarge(self)
+    end
+    run(200000)
+    FakeController.startDischargeToGround = startDischargeToGround
+    AIDriveStrategyRockPicker.startDischarge = startDischarge
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
+    lu.assertEquals(dumps, C.MAX_EMPTY_DUMPS_IN_ROW)
+end
+
+--- A vehicle parked next to the lane for 10 s: the proximity controller reports it on every update after its
+--- first 7 s. That counts as one block per 7 s, not one per update, so the job goes on once it has left.
+function TestRockPickerStrategy:testParkedVehicleReportedEveryUpdate()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 50, 36)
+    local firstTick
+    run(40000, function(sim)
+        local s = sim.s
+        if s.state == s.states.PICKING and not firstTick then
+            firstTick = sim.ticks
+        end
+        if firstTick and (sim.ticks - firstTick) * 50 < 10000 then
+            s:onBlockingVehicle({ name = 'parked' }, false)
+        end
+        return false
+    end)
+    lu.assertNotNil(firstTick)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
 end
 
 --- Someone opens the tip while the rig drives to a lane: the picker is not lowered before the tip is closed (E8).
@@ -785,6 +955,26 @@ function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     lu.assertTrue(opened)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(sim.loweredWithTipOpen, 0)
+end
+
+--- Someone opens the tip while the rig drives to the dump point: the rig stops and closes it first (E8).
+function TestRockPickerStrategy:testTipOpenedOnTheWayToTheDump()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local opened = false
+    local updateDischargeOriginal = updateDischarge
+    updateDischarge = function()
+        if not opened and sim.s.state == sim.s.states.DRIVING_TO_DUMP then
+            opened = true
+            sim.dischargeState, sim.tipTime = 2, 1
+        end
+        updateDischargeOriginal()
+    end
+    run(40000)
+    updateDischarge = updateDischargeOriginal
+    lu.assertTrue(opened)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(sim.movedWhileDischarging, 0)
 end
 
 --- The player stops the helper in the middle of a lane: every lock of the session is released (E11).
@@ -833,7 +1023,15 @@ end
 function TestRockPickerStrategy:testNoDumpSiteStopsWithRockPickerFull()
     newSim(120, 80, { capacity = 200, accessLand = function() return false end })
     addStones(30, 30, 45, 40)
+    local dumps = 0
+    local startDischarge = AIDriveStrategyRockPicker.startDischarge
+    AIDriveStrategyRockPicker.startDischarge = function(self)
+        dumps = dumps + 1
+        return startDischarge(self)
+    end
     run(40000)
+    AIDriveStrategyRockPicker.startDischarge = startDischarge
+    lu.assertEquals(dumps, 0, 'no dump on land the farm may not use (E14 checks before driving there)')
     lu.assertTrue(sim.stopped)
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
     lu.assertNotEquals(sim.message.name, AIMessageErrorIsFull.name)
@@ -866,6 +1064,32 @@ function TestRockPickerStrategy:testNothingPickable()
     addStones(20, 20, 30, 30)
     run(1000)
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
+end
+
+--- Only thin stones (no cell above the 20 % cover of E6): no stones to pick, not the sown ground or land message.
+function TestRockPickerStrategy:testOnlyThinStones()
+    newSim(60, 60)
+    -- a 3 m work width gives 3 m cells: one 1 m2 stone square is 11 % of a cell
+    sim.rig.work.width = 3
+    for ix = 20, 38, 4 do
+        sim.stones[stoneKey(ix, 20)] = { x = ix + 0.5, y = 20.5 }
+        sim.numStones = sim.numStones + 1
+    end
+    run(1000)
+    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoStones.name)
+    lu.assertEquals(#sim.notifications, 1, 'the finish report gives the thin area')
+end
+
+--- The scan predicts half the real litres: the hopper fills during a pass, the pass ends at 1 % free (D10) and
+--- no stone is picked while full (the engine destroys them then).
+function TestRockPickerStrategy:testFullDuringAPass()
+    newSim(160, 100, { capacity = 300 })
+    sim.predictFactor = 0.5
+    addStones(40, 40, 70, 46)
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(sim.destroyedLitres, 0, 'picked while full')
+    lu.assertEquals(countStones(), 0)
 end
 
 --- No access to the land (contract ended, land not owned): nothing pickable.

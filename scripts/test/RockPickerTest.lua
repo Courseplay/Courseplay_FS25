@@ -1047,4 +1047,112 @@ function TestScanner:testRescanKeepsTotals()
     lu.assertEquals(#scanner:getOccupiedCells(), 2)
 end
 
+------------------------------------------------------------------------------------------------------------------------
+--- The controller's discharge observation (engine reads, with stand-ins for the engine)
+------------------------------------------------------------------------------------------------------------------------
+TestControllerObservation = {}
+
+local function loadController()
+    ImplementController = CpObject()
+    function ImplementController:init(vehicle, implement)
+        self.vehicle, self.implement = vehicle, implement
+    end
+    -- engine values: Dischargeable.lua:3-5, Trailer.lua:5-8
+    Dischargeable = Dischargeable or { DISCHARGE_STATE_OFF = 0, DISCHARGE_STATE_OBJECT = 1, DISCHARGE_STATE_GROUND = 2 }
+    Trailer = Trailer or { TIPSTATE_CLOSED = 0, TIPSTATE_OPENING = 1, TIPSTATE_OPEN = 2, TIPSTATE_CLOSING = 3 }
+    dofile('../ai/rockPicker/RockPickerController.lua')
+end
+
+local function picker(fill)
+    return {
+        spec_stonePicker = { fillUnitIndex = 1 },
+        getFillUnitFillLevel = function() return fill end,
+    }
+end
+
+--- A stone picker without the Dischargeable spec: the observation is "off and closed", no Lua error. The job
+--- supports such pickers (no dump sites, it stops full), and updatePass reads the observation every update.
+function TestControllerObservation:testPickerWithoutDischargeable()
+    loadController()
+    local c = RockPickerController({}, picker(120))
+    local obs = c:getDischargeObservation()
+    lu.assertEquals(obs.fillLevel, 120)
+    lu.assertTrue(obs.isOff)
+    lu.assertTrue(obs.isTipClosed)
+    lu.assertFalse(obs.isGround)
+    lu.assertTrue(RockPickerDischargeMonitor.isSafeToMove(obs))
+end
+
+function TestControllerObservation:testTipOpen()
+    loadController()
+    local implement = picker(50)
+    implement.getDischargeState = function() return Dischargeable.DISCHARGE_STATE_GROUND end
+    implement.getTipState = function() return Trailer.TIPSTATE_OPENING end
+    implement.getAnimationTime = function() return 0.5 end
+    implement.spec_trailer = { tipState = Trailer.TIPSTATE_OPENING, currentTipSideIndex = 1,
+                               tipSides = { { animation = { name = 'tip', startTipTime = 0.3 } } } }
+    local obs = RockPickerController({}, implement):getDischargeObservation()
+    lu.assertTrue(obs.isGround)
+    lu.assertFalse(obs.isTipClosed)
+    lu.assertTrue(obs.isTipPastStart)
+    lu.assertFalse(RockPickerDischargeMonitor.isSafeToMove(obs))
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- The engine sampler: pure frame to world, and the litres the engine adds (stand-ins for the density map calls)
+------------------------------------------------------------------------------------------------------------------------
+TestEngineSampler = {}
+
+function TestEngineSampler:testFrameAndLitres()
+    local calls = {}
+    local modifier = {
+        setParallelogramWorldCoords = function(_, ...)
+            calls.coords = { ... }
+        end,
+        -- executeGet returns (sum of the values, pixels, total pixels) of the pixels that pass the filters
+        executeGet = function(_, f1, f2)
+            if f2 == nil then
+                return 40, 10, 16
+            end
+            return 30, 8, 16
+        end,
+    }
+    DensityMapModifier = { new = function() return modifier end }
+    DensityMapFilter = { new = function() return { setValueCompareParams = function() end } end }
+    DensityValueCompareType = { BETWEEN = 1 }
+    DensityCoordType = { POINT_POINT_POINT = 1 }
+    FieldDensityMap = { GROUND_TYPE = 1 }
+    WorkAreaType = { STONEPICKER = 11 }
+    g_terrainNode = 1
+    local oldMission = g_currentMission
+    g_currentMission = {
+        stoneSystem = {
+            getMapHasStones = function() return true end,
+            getDensityMapData = function() return 1, 0, 3 end,
+            getMinMaxValues = function() return 2, 3 end,
+            getLitersPerSqm = function() return 5 end,
+        },
+        fieldGroundSystem = {
+            getDensityMapData = function() return 2, 0, 4 end,
+            getSowableRange = function() return 1, 5 end,
+        },
+        getFruitPixelsToSqm = function() return 0.25 end,
+    }
+    local picker = { getIsAccessibleAtWorldPosition = function(_, farmId, x, z, t)
+        calls.access = { farmId, x, z, t }
+        return true
+    end }
+    local sampler = RockPickerScanner.createEngineSampler(picker, 3)
+    local s = sampler(10, 20, 2)
+    g_currentMission = oldMission
+    -- pure (10, 20) is world (10, -20); the cell runs to world x 12 and z -22
+    lu.assertEquals(calls.coords, { 10, -20, 12, -20, 10, -22, 1 })
+    lu.assertEquals(calls.access, { 3, 11, -21, 11 })
+    lu.assertAlmostEquals(s.stoneArea, 4 * 10 / 16, 1e-9)
+    lu.assertAlmostEquals(s.pickableArea, 4 * 8 / 16, 1e-9)
+    -- FSDensityMapUtil.updateStonePickerArea: (sum - pixels x (min - 1)) x pixels to m2 x litres per m2
+    lu.assertAlmostEquals(s.litres, (30 - 8 * (2 - 1)) * 0.25 * 5, 1e-9)
+    lu.assertTrue(s.accessible)
+end
+
 os.exit(lu.LuaUnit.run())
