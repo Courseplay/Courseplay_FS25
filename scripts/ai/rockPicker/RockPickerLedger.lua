@@ -99,6 +99,21 @@ function RockPickerLedger:exclude(cells, reason)
     end
 end
 
+--- Makes the cells excluded for one of the reasons plannable again.
+---@param reasons table reason -> true
+---@return number cells reopened
+function RockPickerLedger:reopen(reasons)
+    local n = 0
+    for key, c in pairs(self.occupied) do
+        local e = self.entries[key]
+        if e and e.excluded and reasons[e.excluded] then
+            e.excluded = nil
+            n = n + 1
+        end
+    end
+    return n
+end
+
 --- Cells whose centre is within the radius of a heap are "under pile" (E9).
 function RockPickerLedger:excludeAround(center, radius)
     local excluded = {}

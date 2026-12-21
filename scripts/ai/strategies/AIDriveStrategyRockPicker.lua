@@ -3085,7 +3085,39 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- End (G)
 ------------------------------------------------------------------------------------------------------------------------
+--- Once per job, before it finishes: the cells left over as blocked or out of reach are reopened with every try,
+--- failed end, skip and wait cleared, rescanned and planned again (the audit of 2026-12-21: nothing reopened them;
+--- a vehicle in the way or a boxed-in pose may have gone by then). The plan reports again what is still out of
+--- reach. Not the unpickable cells, those under a heap or blacklisted after their passes.
+---@return boolean true if the cells were reopened (the job goes on)
+function AIDriveStrategyRockPicker:reopenLeftOverCells()
+    if self.finalReopenDone or not self.scanner or not self.ledger then
+        return false
+    end
+    self.finalReopenDone = true
+    local n = self.ledger:reopen({ [RockPickerLedger.BLOCKED] = true, [RockPickerLedger.UNREACHABLE] = true })
+    if n == 0 then
+        return false
+    end
+    self:info('%d cells left over as blocked or out of reach are tried once more', n)
+    if self.isLowered then
+        self:raiseImplements()
+        self.isLowered = false
+    end
+    self:discardPrepared()
+    self.lockTable:releaseCells(self)
+    self.lanes, self.skipLanes, self.retryLanes, self.rigBlockedLanes = {}, {}, {}, {}
+    self.laneTries, self.failedEnds, self.rigBlockedSince = {}, {}, {}
+    self.failedSearchesInRow, self.backOutsInRow = 0, 0
+    self.replannedWithoutProgress = false
+    self:startRescan()
+    return true
+end
+
 function AIDriveStrategyRockPicker:startFinishing()
+    if self:reopenLeftOverCells() then
+        return
+    end
     if self.isLowered then
         self:raiseImplements()
         self.isLowered = false

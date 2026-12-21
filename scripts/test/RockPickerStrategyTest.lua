@@ -2266,7 +2266,8 @@ function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
     sim.noPathTo = function() return true end
     run(20000)
     lu.assertEquals(sim.message and sim.message.name, 'SUCCESS')
-    lu.assertTrue((sim.numPaths or 0) <= 4, tostring(sim.numPaths) .. ' searches')
+    -- and the same once more in the final round of the left-over cells (reopenLeftOverCells)
+    lu.assertTrue((sim.numPaths or 0) <= 8, tostring(sim.numPaths) .. ' searches')
     local _, byReason = sim.s.ledger:getAreas()
     lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'the stone is reported left over')
 end
@@ -2292,7 +2293,8 @@ function TestRockPickerStrategy:testUnreachableStonesDoNotStopTheJob()
     end
     lu.assertTrue(reachable > 10)
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0, 'the rest is reported')
-    lu.assertTrue((sim.numPaths or 0) < 200, tostring(sim.numPaths) .. ' searches')
+    -- bounded, with the final round of the left-over cells (reopenLeftOverCells)
+    lu.assertTrue((sim.numPaths or 0) < 400, tostring(sim.numPaths) .. ' searches')
 end
 
 --- Nothing can be reached: once every lane has had its tries (and at least MAX_FAILED_SEARCHES_IN_ROW searches
@@ -2306,9 +2308,10 @@ function TestRockPickerStrategy:testNothingReachableFinishesWithTheLeftoverRepor
     run(200000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), sim.numStones)
-    -- at most one try from each end of every lane: the rig can turn where it stands, so a failure says nothing
-    -- about the lanes not tried yet
-    lu.assertTrue((sim.numNoPath or 0) <= 2 * sim.s.stats.lanesPlanned,
+    -- at most the tries of every lane (a cluster has MAX_TRIES_PER_CLUSTER while a heading is open): the rig can
+    -- turn where it stands, so a failure says nothing about the lanes not tried yet. lanesPlanned counts the
+    -- final round of the left-over cells too.
+    lu.assertTrue((sim.numNoPath or 0) <= C.MAX_TRIES_PER_CLUSTER * sim.s.stats.lanesPlanned,
             string.format('%d searches for %d lanes', sim.numNoPath or 0, sim.s.stats.lanesPlanned))
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
     lu.assertEquals(#sim.notifications, 1, 'the finish report')
@@ -2408,7 +2411,8 @@ function TestRockPickerStrategy:testBoxedInFinishesAfterTheSearchesInARow()
     sim.noPathTo = function() return true end
     run(200000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals((sim.numNoPath or 0), C.MAX_FAILED_SEARCHES_IN_ROW)
+    -- once, and once more in the final round of the left-over cells (reopenLeftOverCells)
+    lu.assertEquals((sim.numNoPath or 0), 2 * C.MAX_FAILED_SEARCHES_IN_ROW)
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
 end
 
@@ -2770,6 +2774,36 @@ function TestRockPickerStrategy:testEachRigKeepsToItsOwnSide()
     lu.assertTrue(C.OTHER_RIG_ZONE_PENALTY > 0)
 end
 
+--- Left-over cells are tried once more before the job ends (the audit of 2026-12-21: nothing reopened them). A
+--- vehicle parked on a row blocks it in every heading, so the cells are left over as blocked; it drives off later
+--- and the final round picks them. The reopen is once per job: a block that stays is reported, no loop.
+function TestRockPickerStrategy:testLeftOverCellsAreTriedOnceMoreAtTheEnd()
+    for _, staysParked in ipairs({ false, true }) do
+        newSim(120, 80, { capacity = 4000 })
+        addStones(40, 40, 50, 41)
+        addStones(80, 20, 90, 21)
+        local obstacle = { x = 45, y = 40.5, r = 2 }
+        table.insert(sim.obstacles, obstacle)
+        local removedAt
+        run(200000, function(sim)
+            local _, byReason = sim.s.ledger:getAreas()
+            if not staysParked and not removedAt and (byReason[RockPickerLedger.BLOCKED] or 0) > 0 then
+                removedAt = g_time
+                table.remove(sim.obstacles, 1)
+            end
+            return false
+        end)
+        lu.assertEquals(sim.message.name, 'SUCCESS')
+        if staysParked then
+            lu.assertTrue(countStones() > 0)
+            lu.assertEquals(countUnreportedStones(), 0, 'what stays blocked is reported')
+        else
+            lu.assertNotNil(removedAt, 'the row was left over as blocked first')
+            lu.assertEquals(countStones(), 0, 'the left-over row was not tried again')
+        end
+    end
+end
+
 --- dense square of ab-1220-i, one picker: 89 m2 left as blocked. A tree 8 m to either side of a lane end blocks
 --- the U-turn there but not one after driving on (EXIT_STRAIGHTS): the lane is driven whole.
 function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
@@ -2958,8 +2992,9 @@ function TestRockPickerStrategy:testScatterAtTheFieldEndsIsPickedFromTheInside()
     end
     lu.assertEquals(countStones(), reported, 'stones missed without a report')
     lu.assertTrue(countStones() <= 2, countStones() .. ' stones left')
-    -- a failed search and its fallback with reversing allowed count two each
-    lu.assertTrue((sim.numNoPath or 0) <= 4, (sim.numNoPath or 0) .. ' searches to a field end goal')
+    -- a failed search and its fallback with reversing allowed count two each, twice with the final round of the
+    -- left-over cells (reopenLeftOverCells)
+    lu.assertTrue((sim.numNoPath or 0) <= 8, (sim.numNoPath or 0) .. ' searches to a field end goal')
     -- the corner stones: swept toward the field end, then straight back with the picker raised (REVERSE_OUT_LENGTH)
     lu.assertTrue((sim.reverseMoves or 0) > 0, 'reversed out')
     lu.assertEquals(sim.movedLoweredInReverse or 0, 0, 'reversed with the picker lowered')
