@@ -13,6 +13,7 @@
     <text name="CP_automatic" text="auto"/>
     <text name="CP_unit_meter" text="м"/>
     <text name="CP_unit_foot" text="ft"/>
+    <text name="CP_unit_second" text="с"/>
     <text name="CP_copy" text="Копировать курс:"/>
     <text name="CP_callManualUnloader" text="Unloader"/>
     <text name="CP_callManualUnloaderActive" text="ACTIVE"/>
@@ -218,6 +219,8 @@
     <text name="CP_vehicle_setting_combineOffsetZ_tooltip" text="Смещение вдоль разгузочной трубы вперёд(+) и назад(-)"/>
     <text name="CP_vehicle_setting_fullThreshold_title" text="Разгружаться при:"/>
     <text name="CP_vehicle_setting_fullThreshold_tooltip" text="Если уровень заполнения разгрузчика уже превышает это значение, то он не будет ждать следующего вызова комбайна, а сразу поедет разгружаться."/>
+    <text name="CP_vehicle_setting_postUnloadDelay_title" text="Задержка после разгрузки"/>
+    <text name="CP_vehicle_setting_postUnloadDelay_tooltip" text="Сколько секунд разгрузчик ждёт после разгрузки комбайна перед тем, как ехать к следующей цели. Значение: 0 - 30 с."/>
     <text name="CP_vehicle_setting_useAdditiveFillUnit_title" text="Контроль силосной добавки."/>
     <text name="CP_vehicle_setting_useAdditiveFillUnit_tooltip" text="Если активная и силосная добавка закончилась, водитель остановится."/>
     <text name="CP_vehicle_setting_symmetricLaneChange_title" text="Симметричная смена полосы движения"/>

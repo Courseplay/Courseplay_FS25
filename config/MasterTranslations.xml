@@ -31,6 +31,10 @@
 			<Text language="de"><![CDATA[ft]]></Text>
 			<Text language="en"><![CDATA[ft]]></Text>
 		</Translation>
+		<Translation name="CP_unit_second">
+			<Text language="de"><![CDATA[s]]></Text>
+			<Text language="en"><![CDATA[s]]></Text>
+		</Translation>
 		<Translation name="CP_copy">
 			<Text language="de"><![CDATA[Kurs kopieren:]]></Text>
 			<Text language="en"><![CDATA[Copy course:]]></Text>
@@ -710,6 +714,14 @@
 		<Translation name="CP_vehicle_setting_fullThreshold_tooltip">
 			<Text language="de"><![CDATA[Wenn der Füllstand des Abfahrers über diesem Wert liegt, wird er nicht auf den Drescher warten.]]></Text>
 			<Text language="en"><![CDATA[If the unloader's fill level is over this value, it won't wait for the combine.]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_postUnloadDelay_title">
+			<Text language="de"><![CDATA[Wartezeit nach Abtanken]]></Text>
+			<Text language="en"><![CDATA[Wait after unloading]]></Text>
+		</Translation>
+		<Translation name="CP_vehicle_setting_postUnloadDelay_tooltip">
+			<Text language="de"><![CDATA[Zeit in Sekunden, die der Abfahrer nach dem Abtanken eines Mähdreschers wartet, bevor er einen neuen Auftrag annimmt. Wert: 0 - 30 s.]]></Text>
+			<Text language="en"><![CDATA[Time in seconds the combine unloader waits after unloading a combine before accepting another call. Value: 0 - 30 s.]]></Text>
 		</Translation>
 		<Translation name="CP_vehicle_setting_useAdditiveFillUnit_title">
 			<Text language="de"><![CDATA[Siliermittel überwachen]]></Text>

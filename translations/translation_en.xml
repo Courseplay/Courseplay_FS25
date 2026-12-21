@@ -13,6 +13,7 @@
     <text name="CP_automatic" text="auto"/>
     <text name="CP_unit_meter" text="m"/>
     <text name="CP_unit_foot" text="ft"/>
+    <text name="CP_unit_second" text="s"/>
     <text name="CP_copy" text="Copy course:"/>
     <text name="CP_callManualUnloader" text="Unloader"/>
     <text name="CP_callManualUnloaderActive" text="ACTIVE"/>
@@ -218,6 +219,8 @@
     <text name="CP_vehicle_setting_combineOffsetZ_tooltip" text="Offset for harvester pipe forwards(+) and backwards(-)"/>
     <text name="CP_vehicle_setting_fullThreshold_title" text="Empty when over:"/>
     <text name="CP_vehicle_setting_fullThreshold_tooltip" text="If the unloader's fill level is over this value, it won't wait for the combine."/>
+    <text name="CP_vehicle_setting_postUnloadDelay_title" text="Wait after unloading"/>
+    <text name="CP_vehicle_setting_postUnloadDelay_tooltip" text="Time in seconds the combine unloader waits after unloading a combine before accepting another call. Value: 0 - 30 s."/>
     <text name="CP_vehicle_setting_useAdditiveFillUnit_title" text="Check for silage additive"/>
     <text name="CP_vehicle_setting_useAdditiveFillUnit_tooltip" text="If active and silage additive is emtpy, the driver will stop."/>
     <text name="CP_vehicle_setting_symmetricLaneChange_title" text="Symmetric lane change"/>
