@@ -202,11 +202,6 @@ local function polygonCrossesOutline(poly, outline)
     return false
 end
 
---- Is the convex outline (array of points, for instance a box) completely inside the field, that is
---- inside the boundary and outside every island?
----@param outline table array of {x, y}
----@param field table {boundary = prepared polygon, islands = {prepared polygons}}
----@return boolean
 --- The outline grown by m at every corner (along both edges that meet there): a convex outline in order.
 local function inflateOutline(outline, m)
     local n, out = #outline, {}
@@ -222,29 +217,66 @@ local function inflateOutline(outline, m)
     return out
 end
 
-local function isOutlineOnDrivableGround(outline, field)
+--- Every edge point of the outline, OUTSIDE_SAMPLE_SPACING apart, the corners first (most outlines that do not fit
+--- fail there); check(p) false ends it with false.
+local function eachPoint(points, check)
     local step = RockPickerConstants.OUTSIDE_SAMPLE_SPACING
-    local o = field.outside
-    -- every edge point, the corners first (most outlines that do not fit fail there); check(p) false ends it
-    local function eachPoint(points, check)
-        local n = #points
-        for k = 1, n do
-            if not check(points[k]) then
+    local n = #points
+    for k = 1, n do
+        if not check(points[k]) then
+            return false
+        end
+    end
+    for k = 1, n do
+        local a, b = points[k], points[k % n + 1]
+        local l = G.distance(a, b)
+        local m = math.max(1, math.ceil(l / step))
+        for j = 0, m - 1 do
+            if not check(G.add(a, G.scale(G.sub(b, a), j / m))) then
                 return false
             end
         end
-        for k = 1, n do
-            local a, b = points[k], points[k % n + 1]
-            local l = G.distance(a, b)
-            local m = math.max(1, math.ceil(l / step))
-            for j = 0, m - 1 do
-                if not check(G.add(a, G.scale(G.sub(b, a), j / m))) then
-                    return false
-                end
+    end
+    return true
+end
+
+--- The ground and objects next to the field under the outline grown by OUTSIDE_PLAN_MARGIN, as the real rig swings
+--- wider than planned (bench E: the picker 12 degrees less behind the turn than the trailer model, about 1.2 m at its
+--- corners). Points in the field are not asked.
+local function isGrownOutlineOnClearGround(outline, field)
+    local o = field.outside
+    return eachPoint(inflateOutline(outline, RockPickerConstants.OUTSIDE_PLAN_MARGIN or 0), function(p)
+        return G.isPointInPolygon(field.boundary, p) or o.isGroundOk(p)
+    end)
+end
+
+--- Is any corner of the outline within OUTSIDE_PLAN_MARGIN (times the corner diagonal) of the boundary? Cheap: the
+--- grown outline can leave the field only then.
+local function isNearTheBoundary(outline, field)
+    local m = (RockPickerConstants.OUTSIDE_PLAN_MARGIN or 0) * math.sqrt(2)
+    if m <= 0 then
+        return false
+    end
+    local b = field.boundary
+    local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+    for _, p in ipairs(outline) do
+        minX, maxX = math.min(minX, p.x), math.max(maxX, p.x)
+        minY, maxY = math.min(minY, p.y), math.max(maxY, p.y)
+    end
+    if minX - m > b.minX and maxX + m < b.maxX and minY - m > b.minY and maxY + m < b.maxY then
+        -- the bounding box test alone is not enough for a concave field: check the edges near the outline
+        for _, e in ipairs(b.edges) do
+            if e.maxX >= minX - m and e.minX <= maxX + m and e.maxY >= minY - m and e.minY <= maxY + m then
+                return true
             end
         end
-        return true
+        return false
     end
+    return true
+end
+
+local function isOutlineOnDrivableGround(outline, field)
+    local o = field.outside
     -- the planned outline within the margin of the field
     if not eachPoint(outline, function(p)
         return G.isPointInPolygon(field.boundary, p) or G.distanceToBoundary(field.boundary, p) <= o.margin
@@ -254,14 +286,14 @@ local function isOutlineOnDrivableGround(outline, field)
     if not o.isGroundOk then
         return true
     end
-    -- the ground and objects: the outline grown by OUTSIDE_PLAN_MARGIN, as the real rig swings wider than planned
-    -- (bench E: the picker 12 degrees less behind the turn than the trailer model, about 1.2 m at its corners); the
-    -- margin above and the coverage in the field are unchanged
-    return eachPoint(inflateOutline(outline, RockPickerConstants.OUTSIDE_PLAN_MARGIN or 0), function(p)
-        return G.isPointInPolygon(field.boundary, p) or o.isGroundOk(p)
-    end)
+    return isGrownOutlineOnClearGround(outline, field)
 end
 
+--- Is the convex outline (array of points, for instance a box) completely inside the field, that is
+--- inside the boundary and outside every island?
+---@param outline table array of {x, y}
+---@param field table {boundary = prepared polygon, islands = {prepared polygons}}
+---@return boolean
 function G.isOutlineInsideField(outline, field)
     local inside = true
     for _, p in ipairs(outline) do
@@ -274,6 +306,15 @@ function G.isOutlineInsideField(outline, field)
         inside = false
     end
     if not inside and not (field.outside and isOutlineOnDrivableGround(outline, field)) then
+        return false
+    end
+    if inside and field.outside and field.outside.isObjectFree and isNearTheBoundary(outline, field) and
+            not eachPoint(inflateOutline(outline, RockPickerConstants.OUTSIDE_PLAN_MARGIN or 0), function(p)
+                return G.isPointInPolygon(field.boundary, p) or field.outside.isObjectFree(p)
+            end) then
+        -- planned in the field, but the real rig swings up to OUTSIDE_PLAN_MARGIN wider: no object may stand where
+        -- it can reach next to the field (a creek 0.8 m outside a U-turn planned 0.2 m inside). Objects only: land
+        -- the farm may not use or another field there is no collision, and the stones at the edge stay reachable.
         return false
     end
     for _, island in ipairs(field.islands or {}) do

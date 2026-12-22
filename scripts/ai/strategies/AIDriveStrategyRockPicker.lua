@@ -254,6 +254,8 @@ function AIDriveStrategyRockPicker:setUpField()
         -- the rig may turn and approach on clear ground next to the field, never pick there
         self.field.outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function(p)
             return self:isOutsideGroundOk(p)
+        end, isObjectFree = function(p)
+            return self:isOutsideObjectFree(p)
         end }
     end
     -- the field id when the engine knows the field, else the first boundary vertex (shared by every picker
@@ -1527,9 +1529,11 @@ function AIDriveStrategyRockPicker:isOutsideGroundOk(p)
     if g_time - (self.outsideGroundPrunedAt or 0) > C.OUTSIDE_GROUND_PRUNE_MS then
         -- expired results are dropped, so the cache holds only what was checked lately
         self.outsideGroundPrunedAt = g_time
-        for k, old in pairs(self.outsideGround) do
-            if g_time - old.t > C.OUTSIDE_GROUND_CACHE_MS then
-                self.outsideGround[k] = nil
+        for _, cache in ipairs({ self.outsideGround, self.outsideObjects or {} }) do
+            for k, old in pairs(cache) do
+                if g_time - old.t > C.OUTSIDE_GROUND_CACHE_MS then
+                    cache[k] = nil
+                end
             end
         end
     end
@@ -1537,6 +1541,24 @@ function AIDriveStrategyRockPicker:isOutsideGroundOk(p)
     if e == nil or g_time - e.t > C.OUTSIDE_GROUND_CACHE_MS then
         e = { ok = self:checkOutsideGround(toWorld(p)), t = g_time }
         self.outsideGround[key] = e
+    end
+    return e.ok
+end
+
+--- No object (hasObjectNear) at the point next to the field, cached as the ground check (OUTSIDE_GROUND_CELL squares,
+--- OUTSIDE_GROUND_CACHE_MS).
+---@param p table pure position outside the field boundary
+function AIDriveStrategyRockPicker:isOutsideObjectFree(p)
+    local size = C.OUTSIDE_GROUND_CELL
+    local key = math.floor(p.x / size) .. ':' .. math.floor(p.y / size)
+    self.outsideObjects = self.outsideObjects or {}
+    local e = self.outsideObjects[key]
+    if e == nil or g_time - e.t > C.OUTSIDE_GROUND_CACHE_MS then
+        local x, z = toWorld(p)
+        local terrain = g_currentMission and g_currentMission.terrainRootNode
+        local y = terrain and getTerrainHeightAtWorldPos and getTerrainHeightAtWorldPos(terrain, x, 0, z) or 0
+        e = { ok = not self:hasObjectNear(x, y, z), t = g_time }
+        self.outsideObjects[key] = e
     end
     return e.ok
 end

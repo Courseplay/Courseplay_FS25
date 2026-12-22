@@ -3122,8 +3122,18 @@ function TestRockPickerStrategy:testGroundCheckCoversTheWiderRealSwing()
     local box = { { x = 45, y = 10 }, { x = 50.5, y = 10 }, { x = 50.5, y = 20 }, { x = 45, y = 20 } }
     lu.assertFalse(G.isOutlineInsideField(box, field), 'the creek 2 m out is inside the real swing')
     lu.assertTrue(asked > 0)
+    -- planned 0.2 m inside the edge, a creek 0.8 m outside: the real swing reaches it
+    asked = 0
+    field.outside.isObjectFree = function(p) asked = asked + 1; return p.x < 50.8 end
+    local inner = { { x = 40, y = 10 }, { x = 49.8, y = 10 }, { x = 49.8, y = 20 }, { x = 40, y = 20 } }
+    lu.assertFalse(G.isOutlineInsideField(inner, field), 'planned inside, the creek 0.8 m out in the real swing')
+    -- far from the edge: no ground is asked
+    asked = 0
+    lu.assertTrue(G.isOutlineInsideField({ { x = 20, y = 10 }, { x = 30, y = 10 }, { x = 30, y = 20 }, { x = 20, y = 20 } }, field))
+    lu.assertEquals(asked, 0)
     -- a box 7 m out on clear ground is still within reach (the margin is not grown)
     field.outside.isGroundOk = function() return true end
+    field.outside.isObjectFree = function() return true end
     local far = { { x = 45, y = 10 }, { x = 57, y = 10 }, { x = 57, y = 20 }, { x = 45, y = 20 } }
     lu.assertTrue(G.isOutlineInsideField(far, field))
 end
