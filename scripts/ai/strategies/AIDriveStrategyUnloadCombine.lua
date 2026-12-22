@@ -213,10 +213,11 @@ function AIDriveStrategyUnloadCombine:init(task, job)
     self.vehicleInFrontOfUS = CpTemporaryObject()
     self.vehicleRequestingBackUp = CpTemporaryObject()
     self.driveUnloadNowRequested = CpTemporaryObject(false)
-    -- Sticky flag: true for the entire lifetime of a manual-combine unload job so the
-    -- off-track guard in update() stays active even after the proxy is deleted on release.
+    -- Records the current assignment; releaseCombine() clears it. Synthetic follow
+    -- courses carry their own marker because the PPC can still hold one after release.
     self.servingManualCombine = false
     self.movingAwayDelay = CpTemporaryObject(false)
+    self.unloadAfterLastCombine = false
     self.checkForTrailerToUnloadTo = CpTemporaryObject(true)
     self.unloadTargetType = self.UNLOAD_TYPES.COMBINE
     --- Register all active unloaders here to access them fast.
@@ -525,11 +526,26 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
     end
 
     if self:hasToWaitForAssignedCombine() then
-        --- Safety check to make sure a combine is assigned, when needed.
+        -- Assigned combine stopped or finished while we were driving to/unloading it.
+        local lostCombine = self.combineToUnload
+        local wasUnloading = self.state == self.states.UNLOADING_STOPPED_COMBINE or
+                self.state == self.states.UNLOADING_MOVING_COMBINE
+        local wasManual = self.servingManualCombine
         self:setMaxSpeed(0)
-        self:debugSparse("Combine to unload lost during unload, waiting for something todo.")
+        self:debug("Combine to unload lost during %s, releasing combine and checking next action.", self.state.name)
+        self.ppc:setNormalLookaheadDistance()
+        self:startWaitingForSomethingToDo()
         if self:isDriveUnloadNowRequested() then
             self:debug('Drive unload now requested')
+            self:startUnloadingTrailers()
+        elseif wasUnloading and not wasManual and self:getFillLevelPercentage() > 0.1 and
+                not self:areThereAnyCombinesOrLoaderLeftoverOnTheField(lostCombine) then
+            self:debug('Last combine on field finished while unloading, starting trailer unload.')
+            self.unloadAfterLastCombine = true
+            self:startUnloadingTrailers()
+        elseif self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
+            self:debug('Trailers over %d fill level after losing combine, starting trailer unload.',
+                    self.settings.fullThreshold:getValue())
             self:startUnloadingTrailers()
         end
     elseif self.state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
@@ -551,10 +567,16 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
         -- - a trailer appears where we can unload our auger wagon if full
         self:setMaxSpeed(0)
 
+        if self.unloadAfterLastCombine and self:getFillLevelPercentage() <= 0.1 then
+            self.unloadAfterLastCombine = false
+        end
+
         if self:isDriveUnloadNowRequested() then
             self:debug('Drive unload now requested')
             self:startUnloadingTrailers()
-        elseif self.checkForTrailerToUnloadTo:get() and self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
+        elseif self.checkForTrailerToUnloadTo:get() and
+                (self:getAllTrailersFull(self.settings.fullThreshold:getValue()) or
+                        (self.unloadAfterLastCombine and self:getFillLevelPercentage() > 0.1)) then
             -- every now and then check if should attempt to unload our trailer/auger wagon
             self.checkForTrailerToUnloadTo:set(false, 10000)
             self:debug('Trailers over %d fill level', self.settings.fullThreshold:getValue())
@@ -693,7 +715,7 @@ end
 function AIDriveStrategyUnloadCombine:areThereAnyCombinesOrLoaderLeftoverOnTheField(combine, combineDriver)
     for _, vehicle in pairs(g_currentMission.vehicleSystem.vehicles) do
         if vehicle ~= combine and AIDriveStrategyCombineCourse.isActiveCpCombine(vehicle) then
-            local x, _, z = getWorldTranslation(combine.rootNode)
+            local x, _, z = getWorldTranslation(vehicle.rootNode)
             if self:isServingPosition(x, z, 10) then
                 --- At least one more combine oder loader is working on this field.
                 return true
@@ -706,7 +728,9 @@ end
 function AIDriveStrategyUnloadCombine:startWaitingForSomethingToDo()
     if self.state ~= self.states.IDLE then
         self:releaseCombine()
-        self.course = Course.createStraightForwardCourse(self.vehicle, 25)
+        -- Replace the PPC course as well as self.course. Otherwise it keeps tracking
+        -- the previous (possibly distant) follow course after its temporary exemption expires.
+        self:startCourse(Course.createStraightForwardCourse(self.vehicle, 25), 1)
         self:setNewState(self.states.IDLE)
     end
 end
@@ -1590,6 +1614,9 @@ function AIDriveStrategyUnloadCombine:setupFollowCourse()
         local placeholder = Course.createStraightForwardCourse(self.combineToUnload, 100, 0,
                 self.combineToUnload:getAIDirectionNode())
         if placeholder then
+            -- Steering follows the live harvester, not these fixed waypoints. This
+            -- transient marker belongs to this course only, never to a real approach route.
+            placeholder.cpManualUnloaderPlaceholder = true
             self:debug('Manual combine: created placeholder follow course (steering via driveBesideCombine)')
             return placeholder, 1
         end
@@ -1801,6 +1828,11 @@ function AIDriveStrategyUnloadCombine:isIdle()
 end
 
 function AIDriveStrategyUnloadCombine:isAllowedToBeCalled()
+    local combine = self.combineToUnload
+    if combine ~= nil and not combine.isDeleted and not combine.isDeleting and
+            self:isCombineActive() and self:getCombineStrategy() ~= nil then
+        return false
+    end
     return self:isIdle() or self:hasToWaitForAssignedCombine()
 end
 
@@ -1834,6 +1866,28 @@ end
 --- unloader to come to the combine.
 ---@return boolean true if the unloader has accepted the request
 function AIDriveStrategyUnloadCombine:call(combine, waypoint)
+    -- Selection by callers is advisory. Protect the assignment again here before
+    -- changing any state, including calls made by other integrations.
+    if combine == nil or combine.isDeleted or combine.isDeleting or
+            (self.vehicle ~= nil and self.vehicle.isServer == false) then
+        return false
+    end
+    local assignedCombine = self.combineToUnload
+    local hasValidAssignment = assignedCombine ~= nil and not assignedCombine.isDeleted and
+            not assignedCombine.isDeleting and self:isCombineActive() and self:getCombineStrategy() ~= nil
+    if hasValidAssignment then
+        -- Repeated requests from our own harvester are idempotent: do not restart
+        -- pathfinding or discard the current unloading manoeuvre.
+        return assignedCombine == combine
+    end
+    if not self:isAllowedToBeCalled() then
+        self:debug('Call rejected: unloader is busy in state %s', self.state.name)
+        return false
+    end
+    if assignedCombine ~= nil then
+        self:releaseCombine()
+    end
+    self.unloadAfterLastCombine = false
     self.combineToUnload = combine
     self.servingManualCombine = self:isManualCombine()
     if self:usesPreciseSugarcaneAlignment() then
@@ -2243,6 +2297,7 @@ function AIDriveStrategyUnloadCombine:unloadStoppedCombine()
                     self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineJustUnloaded)
                 else
                     self:debug('Finished unloading combine at end of fieldwork, changing to unload course')
+                    self.unloadAfterLastCombine = true
                     self.ppc:setNormalLookaheadDistance()
                     self:releaseCombine()
                     self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, self.combineJustUnloaded)
@@ -3323,10 +3378,10 @@ end
 
 function AIDriveStrategyUnloadCombine:update(dt)
     -- Must run before AIDriveStrategyCourse.update() because that calls ppc:update() which
-    -- contains the off-track cutout check. Use the sticky servingManualCombine flag rather
-    -- than isManualCombine() so the disable stays active even after the proxy is deleted
-    -- when the player releases the unloader â€” preventing a late cutout during job wind-down.
-    if self.servingManualCombine then
+    -- contains the off-track cutout check. Assignment state alone cannot identify a stale
+    -- manual placeholder after release; inspect the actual PPC course until it is replaced.
+    local ppcCourse = self.ppc:getCourse()
+    if self.servingManualCombine or (ppcCourse and ppcCourse.cpManualUnloaderPlaceholder) then
         self.ppc:disableStopWhenOffTrack(2000)
     end
     AIDriveStrategyCourse.update(self)

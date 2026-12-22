@@ -23,6 +23,7 @@ function CpManualCombineProxy:init(vehicle)
 end
 
 function CpManualCombineProxy:delete()
+    self:setNoUnloaderAvailable(false)
     CpManualCombineProxy.activeCalls[self.vehicle] = nil
     self.dynamicCourse = nil
     local unloader = self.unloader:get()
@@ -75,23 +76,40 @@ end
 -- Unloader calling: simplified version that always calls with the combine's current position
 ------------------------------------------------------------------------------------------------------------------------
 function CpManualCombineProxy:callUnloaderWhenNeeded()
-    if self:isManualChopper() and self:isReversing() then return end
-    if not self:isReadyToUnload() then return end
+    if (self:isManualChopper() and self:isReversing()) or not self:isReadyToUnload() then
+        self:setNoUnloaderAvailable(false)
+        return
+    end
     if not self.timeToCallUnloader:get() then
         return
     end
     self.timeToCallUnloader:set(false, 1500)
 
     if self.unloader:get() then
+        self:setNoUnloaderAvailable(false)
         return
     end
 
     local bestUnloader = self:findUnloader()
+    local accepted = false
     if bestUnloader then
         local strategy = bestUnloader:getCpDriveStrategy()
         if strategy and strategy.call then
-            strategy:call(self.vehicle, nil)
+            accepted = strategy:call(self.vehicle, nil) == true
         end
+    end
+    -- Keep the call active: another unloader may become free on a later update.
+    -- The existing info-text stream carries this server-owned state to MP clients.
+    self:setNoUnloaderAvailable(not accepted)
+end
+
+function CpManualCombineProxy:setNoUnloaderAvailable(active)
+    local infoText = InfoTextManager and InfoTextManager.NO_MANUAL_UNLOADER_AVAILABLE
+    if self.vehicle == nil or infoText == nil then return end
+    if active then
+        if self.vehicle.setCpInfoTextActive then self.vehicle:setCpInfoTextActive(infoText) end
+    else
+        if self.vehicle.resetCpActiveInfoText then self.vehicle:resetCpActiveInfoText(infoText) end
     end
 end
 
@@ -127,6 +145,7 @@ end
 
 function CpManualCombineProxy:registerUnloader(driver)
     self.unloader:set(driver, 1000)
+    self:setNoUnloaderAvailable(false)
 end
 
 function CpManualCombineProxy:deregisterUnloader(driver, noEventSend)

@@ -47,8 +47,5 @@
     <InfoText name="WAITING_FOR_HOSE_TOOL" text="waitingForHoseTool"/>
     <InfoText name="MANUAL_CHOPPER_WAITING" text="manualChopperWaiting"/>
     <InfoText name="WAITING_FOR_TPS_POSITIONS" text="waitingForTpsPositions"/>
-    <!-- Rock picker: no event attribute, AutoDrive must not react (rock picker spec E4).
-         This is entry 31 of InfoTextManager.NUM_BITS = 31, the last free bit: the two rock picker start
-         errors (no stones, no pickable stones) use the Giants notification instead. -->
-    <InfoText name="ERROR_ROCK_PICKER_FULL" text="errorRockPickerFull" class="AIMessageErrorRockPickerFull"/>
+    <InfoText name="NO_MANUAL_UNLOADER_AVAILABLE" text="noManualUnloaderAvailable"/>
 </InfoTexts>

@@ -288,7 +288,8 @@ function TestRockPickerConfig:testHudModeValue()
     lu.assertStrContains(hud, '"cpIsHudRockPickerJobSelected", CpHud.cpIsHudRockPickerJobSelected')
 end
 
---- The MP sync of info texts has 31 bits; the full message has no AutoDrive event (E4).
+--- The MP sync of info texts has 31 bits, all used upstream: the rock picker adds none and its stop messages use the
+--- game's notification.
 function TestRockPickerConfig:testInfoTexts()
     local xml = readFile('config/InfoTexts.xml'):gsub('<!%-%-.-%-%->', '')
     local n = 0
@@ -297,10 +298,7 @@ function TestRockPickerConfig:testInfoTexts()
     end
     local limit = tonumber(readFile('scripts/ai/InfoTextsManager.lua'):match('InfoTextManager.NUM_BITS = (%d+)'))
     lu.assertTrue(n <= limit, string.format('%d info texts, %d allowed', n, limit))
-    local line = xml:match('<InfoText name="ERROR_ROCK_PICKER_FULL"[^>]*/>')
-    lu.assertNotNil(line)
-    lu.assertNil(line:find('event='))
-    lu.assertStrContains(line, 'class="AIMessageErrorRockPickerFull"')
+    lu.assertNil(xml:find('ROCK_PICKER'))
 end
 
 local newFiles = {
@@ -372,7 +370,6 @@ function TestRockPickerConfig:testTranslations()
             keys[key] = true
         end
     end
-    keys['CP_infoTexts_errorRockPickerFull'] = true
     keys['CP_job_rockPicker'] = true
     local n = 0
     for key in pairs(keys) do

@@ -145,7 +145,13 @@ function CpFieldWorkHudPageElement:updateContent(vehicle, status)
         self.callManualUnloaderBtn:setVisible(showBtn)
         if showBtn then
             local label = g_i18n:getText("CP_callManualUnloader")
-            if isCallActive then
+            local waitingForUnloader = isCallActive and vehicle:getIsCpInfoTextActive(
+                InfoTextManager.NO_MANUAL_UNLOADER_AVAILABLE)
+            -- An outstanding call must remain clickable so the player can cancel it.
+            if waitingForUnloader then
+                self.callManualUnloaderBtn:setTextDetails(g_i18n:getText("CP_infoTexts_noManualUnloaderAvailable"))
+                self.callManualUnloaderBtn:setTextColorChannels(unpack(CpBaseHud.SEMI_ON_COLOR))
+            elseif isCallActive then
                 self.callManualUnloaderBtn:setTextDetails(label .. " " .. g_i18n:getText("CP_callManualUnloaderActive"))
                 self.callManualUnloaderBtn:setTextColorChannels(unpack(CpBaseHud.ON_COLOR))
             else
