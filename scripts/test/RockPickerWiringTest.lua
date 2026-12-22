@@ -290,7 +290,10 @@ end
 
 --- A HUD or key start (the fifth argument) takes the tractor's place, not the field of an earlier job.
 function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
-    local saved = { CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker }
+    local saved = { CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker,
+                    CpFieldUtil }
+    local onField = true
+    CpFieldUtil = { isOnField = function() return onField end }
     CpAIJob = CpObject()
     function CpAIJob:applyCurrentState() end
     FieldPlot = CpObject()
@@ -313,9 +316,14 @@ function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
         return job.cpJobParameters
     end
     local hud, script = start(true), start(nil)
-    CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker =
-            saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
-    lu.assertEquals({ hud.fieldPosition.x, hud.fieldPosition.z, hud.startPosition.x }, { 500, 600, 500 })
+    -- beside the field (at a dump line): the field of the last job is kept
+    onField = false
+    local beside = start(true)
+    CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker, CpFieldUtil =
+            saved[1], saved[2], saved[3], saved[4], saved[5], saved[6], saved[7]
+    -- the finish marker of the AI menu is never moved
+    lu.assertEquals({ hud.fieldPosition.x, hud.fieldPosition.z, hud.startPosition.x }, { 500, 600, 10 })
+    lu.assertEquals({ beside.fieldPosition.x, beside.fieldPosition.z }, { 10, 20 })
     lu.assertEquals({ script.fieldPosition.x, script.fieldPosition.z }, { 10, 20 })
 end
 

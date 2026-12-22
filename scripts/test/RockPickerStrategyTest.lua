@@ -546,6 +546,9 @@ function AIDriveStrategyCourse:updateImplementControllers()
 end
 function AIDriveStrategyCourse:update(dt)
 end
+InfoTextManager = { WAITING_FOR_FIELD_BOUNDARY_DETECTION = 'waiting' }
+function AIDriveStrategyCourse:setInfoText()
+end
 function AIDriveStrategyCourse:waitForFieldBoundary()
     return self.vehicle:cpGetFieldPolygon() ~= nil
 end
@@ -1068,6 +1071,11 @@ local function startStrategy()
     -- sim.jobSpeeds = {pickingSpeed = , fieldTransitSpeed = , rockSize = }: the job's parameters (nil: none set)
     for name, v in pairs(sim.jobSpeeds or {}) do
         jobParameters[name] = setting(v)
+    end
+    -- sim.fieldPosition = {x, z}: the job's field position (nil: none)
+    local f = sim.fieldPosition
+    if f then
+        jobParameters.fieldPosition = { getPosition = function() return f[1], f[2] end }
     end
     sim.s = AIDriveStrategyRockPicker({}, {})
     sim.s:setAIVehicle(sim.vehicle, jobParameters)
@@ -1609,6 +1617,22 @@ function TestRockPickerStrategy:testEveryPathKeepsTheRigInTheField()
     lu.assertTrue(kinds.lane and kinds.dump, 'lane and dump paths checked')
 end
 
+--- A searched path goes around manure and other goods heaps: the pathfinder's own heap check is off (upstream
+--- passes its collision mask as ignoreFruitHeaps), so the job's node check has it. STONE heaps are left for later.
+function TestRockPickerStrategy:testSearchedPathsKeepOffGoodsHeaps()
+    newSim(120, 80, { capacity = 4000 })
+    sim.directBlocked = true
+    addStones(30, 30, 40, 36)
+    sim.groundFill = { { x = 80, z = -60, litres = 5000, fillType = FillType.MANURE } }
+    sim.heaps = { { x = 100, z = -60, litres = 5000, fillType = FillType.STONE } }
+    run(40000)
+    lu.assertTrue(#sim.contexts >= 1, 'paths')
+    local isValid = sim.contexts[1].context._nodeValidator
+    lu.assertFalse(isValid(pathNode(80, 60, 0)), 'on the manure')
+    lu.assertTrue(isValid(pathNode(60, 60, 0)), 'clear ground')
+    lu.assertTrue(isValid(pathNode(100, 60, 0)), 'stone heaps are not kept off yet')
+end
+
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
 --- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
 function TestRockPickerStrategy:testNoFieldBoundaryStops()
@@ -1662,6 +1686,67 @@ function TestRockPickerStrategy:testARunningDetectionIsWaitedForThoughAPolygonEx
     lu.assertEquals(sim.s.state, sim.s.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION)
 end
 
+--- A way that stays shut to one lane gives that lane up and the job goes on to the others. With a limit of blocked
+--- approaches at or above MAX_BLOCKS_IN_ROW the job stopped before the lane was ever left over.
+function TestRockPickerStrategy:testAShutWayToOneLaneDoesNotStopTheJob()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    addStones(40, 10, 60, 11)
+    local shut, blocks = nil, 0
+    run(40000, function(sim)
+        local s = sim.s
+        if s.state == s.states.DRIVING_TO_LANE and s.currentLane and not s.isLowered then
+            local cell = s.currentLane.cells[1]
+            shut = shut or cell.j
+            if cell.j == shut and blocks < C.BLACKLIST_BLOCKED_APPROACHES then
+                blocks = blocks + 1
+                s.blockCooldownMs = 0
+                s:onBlockingVehicle({ name = 'parked' }, false)
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(blocks, C.BLACKLIST_BLOCKED_APPROACHES)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(countStones() <= 20, 'the other lane was picked')
+end
+
+--- A cluster sweep that is rebuilt keeps the blocked approaches counted so far.
+function TestRockPickerStrategy:testARebuiltClusterKeepsItsBlockedApproaches()
+    newSim(120, 80, {})
+    local saved, attributes = RockPickerPlanner.getClusterSweeps, nil
+    RockPickerPlanner.getClusterSweeps = function(_, _, _, _, _, _, _, a)
+        attributes = a
+        return {}
+    end
+    local strategy = { rig = { work = { width = 3 } } }
+    local ok, err = pcall(AIDriveStrategyRockPicker.rebuildCluster, strategy, { clusterId = 1, failedPasses = 1, blockedApproaches = 1 }, {})
+    RockPickerPlanner.getClusterSweeps = saved
+    lu.assertTrue(ok, tostring(err))
+    lu.assertEquals({ attributes.failedPasses, attributes.blockedApproaches }, { 1, 1 })
+end
+
+--- A HUD start in multiplayer: the client detects the new field, the server still has the last one's polygon.
+function TestRockPickerStrategy:testAPolygonOfAnotherFieldPositionIsDetectedAgain()
+    newSim(120, 80, {})
+    addStones(30, 30, 40, 36)
+    sim.fieldPosition = { 30, -30 }
+    run(100)
+    lu.assertEquals(sim.numDetections, 1)
+    lu.assertEquals({ sim.detection.x, sim.detection.z }, { 30, -30 })
+end
+
+--- The player is told why the rig stands while a detection runs.
+function TestRockPickerStrategy:testARunningDetectionShowsTheWaitingText()
+    newSim(120, 80, { detectionRunning = true })
+    local text
+    run(3, function(sim)
+        sim.s.setInfoText = function(_, t) text = t end
+        return false
+    end)
+    lu.assertEquals(text, InfoTextManager.WAITING_FOR_FIELD_BOUNDARY_DETECTION)
+end
+
 --- Snow over the field and a few spilled litres are not heaps to keep off.
 function TestRockPickerStrategy:testSnowAndSpillageDoNotBlockThePasses()
     newSim(120, 80, { capacity = 4000 })
@@ -1673,11 +1758,11 @@ function TestRockPickerStrategy:testSnowAndSpillageDoNotBlockThePasses()
     lu.assertEquals(countStones(), 0)
 end
 
---- Someone crossing twice on the way to a lane is not two failed passes; a way that stays shut is given up.
+--- Someone crossing on the way to a lane is not a failed pass; a way that stays shut is given up.
 function TestRockPickerStrategy:testBlockedApproachesAreNotFailedPasses()
     newSim(120, 80, { capacity = 4000 })
     addStones(40, 40, 60, 41)
-    local blocks, keptAfterTwo, lane = 0, nil, nil
+    local blocks, keptAfterOne, lane = 0, nil, nil
     run(40000, function(sim)
         local s = sim.s
         if not lane and s.state == s.states.DRIVING_TO_LANE and s.currentLane then
@@ -1686,8 +1771,8 @@ function TestRockPickerStrategy:testBlockedApproachesAreNotFailedPasses()
             for i = 1, C.BLACKLIST_BLOCKED_APPROACHES do
                 s.currentLane, s.state, s.isLowered = rest, s.states.DRIVING_TO_LANE, false
                 rest = s:endPassEarly('blocked')
-                if i == 2 then
-                    keptAfterTwo = rest ~= nil
+                if i == 1 then
+                    keptAfterOne = rest ~= nil
                 end
                 blocks = i
                 if not rest then
@@ -1698,7 +1783,7 @@ function TestRockPickerStrategy:testBlockedApproachesAreNotFailedPasses()
         end
         return false
     end)
-    lu.assertTrue(keptAfterTwo, 'left over after two crossings')
+    lu.assertTrue(keptAfterOne, 'left over after one crossing')
     lu.assertEquals(blocks, C.BLACKLIST_BLOCKED_APPROACHES)
     local _, byReason = sim.s.ledger:getAreas()
     lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'given up in the end')

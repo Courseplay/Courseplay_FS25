@@ -41,10 +41,11 @@ function CpAIJobRockPicker:applyCurrentState(vehicle, mission, farmId, isDirectS
 	self:copyFrom(vehicle:getCpRockPickerJob())
 	if resetToVehiclePosition then
 		local x, _, z = getWorldTranslation(vehicle.rootNode)
-		local dirX, _, dirZ = localDirectionToWorld(vehicle.rootNode, 0, 0, 1)
-		self.cpJobParameters.startPosition:setPosition(x, z)
-		self.cpJobParameters.startPosition:setAngle(MathUtil.getYRotationFromDirection(dirX, dirZ))
-		self.cpJobParameters.fieldPosition:setPosition(x, z)
+		-- beside the field (stopped at a dump line) the field of the last job stays. The start position is the
+		-- finish marker of the AI menu and is not moved.
+		if self.cpJobParameters.fieldPosition:getPosition() == nil or CpFieldUtil.isOnField(x, z) then
+			self.cpJobParameters.fieldPosition:setPosition(x, z)
+		end
 	end
 	local x, z = self.cpJobParameters.fieldPosition:getPosition()
 	-- no field position from the previous job, use the vehicle's current position

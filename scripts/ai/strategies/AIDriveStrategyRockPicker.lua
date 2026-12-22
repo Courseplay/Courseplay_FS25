@@ -201,6 +201,17 @@ function AIDriveStrategyRockPicker:isPositionOk()
     return true
 end
 
+--- True when the vehicle's polygon was detected for another position than this job's field position.
+function AIDriveStrategyRockPicker:isFieldBoundaryOfAnotherPosition()
+    local fieldPosition = self.jobParameters and self.jobParameters.fieldPosition
+    if not fieldPosition or not self.vehicle.cpGetFieldPosition or not self.vehicle:cpGetFieldPolygon() then
+        return false
+    end
+    local x, z = fieldPosition:getPosition()
+    local dx, dz = self.vehicle:cpGetFieldPosition()
+    return x ~= nil and z ~= nil and (x ~= dx or z ~= dz)
+end
+
 --- Starts the field boundary detection at the job's field position (else the vehicle position).
 ---@return boolean true when a detection runs now
 function AIDriveStrategyRockPicker:startFieldBoundaryDetection()
@@ -277,7 +288,17 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self.boundaryWaitMs = (self.boundaryWaitMs or 0) + dt
         local isDetecting = self.vehicle.cpIsFieldBoundaryDetectionRunning and
                 self.vehicle:cpIsFieldBoundaryDetectionRunning()
-        -- a running detection is waited for: the polygon the vehicle still has may be another field's
+        -- the polygon the vehicle still has may be another field's: a HUD start in multiplayer detects on the
+        -- client only, so the server detects at the job's field position itself, once
+        if not isDetecting and not self.boundaryDetectionStarted and self:isFieldBoundaryOfAnotherPosition() then
+            self.boundaryDetectionStarted = true
+            self.boundaryWaitMs = 0
+            isDetecting = self:startFieldBoundaryDetection()
+        end
+        -- a running detection is waited for, for the same reason
+        if isDetecting then
+            self:setInfoText(InfoTextManager.WAITING_FOR_FIELD_BOUNDARY_DETECTION)
+        end
         if isDetecting or not self:waitForFieldBoundary() then
             -- bounded (every wait has a bound): a detection that ended without a polygon (start position off the
             -- field, the same failed field position again) never delivers one, and a detection that never ends
@@ -546,7 +567,6 @@ function AIDriveStrategyRockPicker:onPlanFinished()
     local litres = RockPickerPlanner.getPlannedLitres(self.lanes)
     self.stats.lanesPlanned = self.stats.lanesPlanned + #self.lanes
     self:info('Plan: %d lanes, %.0f l predicted', #self.lanes, litres)
-    self:estimateDumpCapacity(litres)
     self.skipLanes = {}
     if #self.lanes == 0 then
         self:startFinishing()
@@ -625,7 +645,8 @@ end
 --- parallelogram given by three corners). STONE only for the choice of a dump point (no dump on an existing heap,
 --- E2): paths do not keep off stone heaps yet. Manure, lime, beet and other heaps are kept off everywhere.
 ---@param withStone boolean|nil STONE heaps count too
-function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone)
+---@param quiet boolean|nil no log and no lastSweepHit: the node check of a path search, thousands of calls
+function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone, quiet)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         -- makeBox order: back right, front right, front left, back left
@@ -645,6 +666,9 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone)
                     local fillLevel = (withStone or ft ~= FillType.STONE) and
                             DensityMapHeightUtil.getFillLevelAtArea(ft, x0, z0, x1, z1, x2, z2)
                     if fillLevel and fillLevel > C.HEAP_MIN_LITRES then
+                        if quiet then
+                            return false
+                        end
                         self:debug('Sweep blocked by a heap (fill type %d, %.0f l) at %.1f/%.1f', ft, fillLevel, x0, z0)
                         self.lastSweepHit = { text = 'a heap', x = x0, z = z0 }
                         return false
@@ -990,7 +1014,7 @@ function AIDriveStrategyRockPicker:rebuildCluster(lane, cells)
     local sweeps = RockPickerPlanner.getClusterSweeps(cells, self.field, self.rig, self.leadIn,
             C.RIG_BOX_BUFFER, self.cellSize, self.rig.work.width,
             { isCluster = true, clusterId = lane.clusterId, patchId = lane.patchId, maxGap = lane.maxGap,
-              failedPasses = lane.failedPasses })
+              failedPasses = lane.failedPasses, blockedApproaches = lane.blockedApproaches })
     return sweeps[1]
 end
 
@@ -1511,7 +1535,16 @@ function AIDriveStrategyRockPicker:createNodeValidator(goalPoint, h, target, fro
     local stats = { calls = 0, outsideField = 0 }
     local info = { stats = stats, fieldChecked = field ~= nil, from = pose, fromU = u, goal = goalPoint, h = h,
                    target = target }
+    -- goods heaps are kept off by this check: the pathfinder's own does not see them (PathfinderConstraints passes
+    -- its collision mask as ignoreFruitHeaps). Not when the rig starts on one: every node there would be rejected.
+    local isGroundFree
+    if self:isFreeOfHeaps(G.getRigOutlines(self.rig, pose, u, 0), false, true) then
+        isGroundFree = function(outlines)
+            return self:isFreeOfHeaps(outlines, false, true)
+        end
+    end
     return G.createRigNodeValidator(self.rig, {
+        isGroundFree = isGroundFree,
         field = field,
         maxArticulation = math.rad(C.MAX_TRUSTED_ARTICULATION_DEG),
         stats = stats,
@@ -3159,25 +3192,6 @@ function AIDriveStrategyRockPicker:setUpDumpSites()
     if first then
         local up, down = RockPickerDumpSites.getLineEnds(first.line)
         self.priorityLine = { a = up, b = down }
-    end
-end
-
---- E9: dumps needed against the room on the dump lines (logged only, no decision depends on it).
-function AIDriveStrategyRockPicker:estimateDumpCapacity(litres)
-    if not self.dumpSites then
-        return
-    end
-    local capacity = self.pickerController:getCapacity()
-    local needed = capacity > 0 and math.ceil(litres / capacity) or 0
-    local available = 0
-    for _, line in ipairs(self.dumpSites:getLines()) do
-        available = available + self.dumpSites:countDumpPoints(line)
-    end
-    self.dumpsNeeded, self.dumpsAvailable = needed, available
-    if needed > available then
-        self:info('About %d dumps needed but only %d dump points on the dump lines of this field', needed, available)
-    else
-        self:debug('About %d dumps needed, %d dump points available', needed, available)
     end
 end
 

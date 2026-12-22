@@ -95,9 +95,10 @@ RockPickerConstants = {
     LOWERING_TIME_MARGIN = 0.5,
     --- Less than this on the ground in a checked box is spillage, not a heap, l. No source.
     HEAP_MIN_LITRES = 50,
-    --- Approaches to a lane blocked before the picker was lowered, after which its cells are left over: more than
-    --- BLACKLIST_PASSES, as someone crossing is not a failed pass. No source.
-    BLACKLIST_BLOCKED_APPROACHES = 4,
+    --- Approaches to a lane blocked before the picker was lowered, after which its cells are left over. Counted
+    --- apart from failed passes, as someone crossing is not one. Below MAX_BLOCKS_IN_ROW, so a way that stays shut
+    --- gives up the lane and does not stop the job. No source.
+    BLACKLIST_BLOCKED_APPROACHES = 2,
     --- Completed passes after which a cell that still holds stones is blacklisted (D10).
     BLACKLIST_PASSES = 2,
     --- Lane spacing = work width minus this, m (E6).
