@@ -275,7 +275,10 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
         self.boundaryWaitMs = (self.boundaryWaitMs or 0) + dt
-        if not self:waitForFieldBoundary() then
+        local isDetecting = self.vehicle.cpIsFieldBoundaryDetectionRunning and
+                self.vehicle:cpIsFieldBoundaryDetectionRunning()
+        -- a running detection is waited for: the polygon the vehicle still has may be another field's
+        if isDetecting or not self:waitForFieldBoundary() then
             -- bounded (every wait has a bound): a detection that ended without a polygon (start position off the
             -- field, the same failed field position again) never delivers one, and a detection that never ends
             -- would hold the helper for ever
@@ -609,7 +612,8 @@ function AIDriveStrategyRockPicker:getHeapFillTypes()
         for _, heightType in ipairs(g_densityMapHeightManager:getDensityMapHeightTypes() or {}) do
             local ft = heightType.fillTypeIndex
             local name = g_fillTypeManager:getFillTypeNameByIndex(ft) or ''
-            if ft ~= FillType.STONE and not windrows[ft] and not name:find('_WINDROW$') then
+            -- snow lies over the whole field and is driven through
+            if ft ~= FillType.STONE and not windrows[ft] and not name:find('_WINDROW$') and name ~= 'SNOW' then
                 table.insert(self.heapFillTypes, ft)
             end
         end
@@ -640,7 +644,7 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone)
                 for _, ft in ipairs(self:getHeapFillTypes()) do
                     local fillLevel = (withStone or ft ~= FillType.STONE) and
                             DensityMapHeightUtil.getFillLevelAtArea(ft, x0, z0, x1, z1, x2, z2)
-                    if fillLevel and fillLevel > 0 then
+                    if fillLevel and fillLevel > C.HEAP_MIN_LITRES then
                         self:debug('Sweep blocked by a heap (fill type %d, %.0f l) at %.1f/%.1f', ft, fillLevel, x0, z0)
                         self.lastSweepHit = { text = 'a heap', x = x0, z = z0 }
                         return false
@@ -2609,6 +2613,8 @@ end
 ---@return table|nil the rest of the lane, back in the plan
 function AIDriveStrategyRockPicker:endPassEarly(reason)
     local lane = self.currentLane
+    -- blocked before the picker was down: no pass was made
+    local blockedApproach = reason == 'blocked' and self.state == self.states.DRIVING_TO_LANE and not self.isLowered
     -- the pass did not end at the lane end: the prepared approach does not start where the rig is
     self:discardPrepared('the pass ended early (' .. reason .. ')')
     if self.isLowered then
@@ -2626,13 +2632,16 @@ function AIDriveStrategyRockPicker:endPassEarly(reason)
         self:finishLaneBookKeeping(lane, numCovered)
         if numCovered < #lane.cells then
             rest = self:getRestOfLane(lane, numCovered + 1)
-            local failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and 1 or 0)
+            local failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and not blockedApproach and 1 or 0)
+            local blockedApproaches = (lane.blockedApproaches or 0) + (blockedApproach and 1 or 0)
             -- every heading of a rebuilt sweep: the next choice may take another one
             for _, s in ipairs(rest.variants or { rest }) do
                 s.failedPasses = failedPasses
+                s.blockedApproaches = blockedApproaches
             end
-            if rest.failedPasses >= C.BLACKLIST_PASSES then
-                self:info('Lane %d failed %d times, cells left over', lane.id, rest.failedPasses)
+            if failedPasses >= C.BLACKLIST_PASSES or blockedApproaches >= C.BLACKLIST_BLOCKED_APPROACHES then
+                self:info('Lane %d failed %d times, approach blocked %d times, cells left over', lane.id, failedPasses,
+                        blockedApproaches)
                 self.ledger:exclude(rest.cells, RockPickerLedger.BLOCKED)
                 rest = nil
             else
@@ -3478,7 +3487,10 @@ function AIDriveStrategyRockPicker:reportAreas()
             st.directDrives,
             st.preparedHits, st.preparedDiscards, st.loweredHops or 0, st.searchMsMax, st.searchMsTotal, st.distance,
             self:getFirstFillRiseText(), self:getStationaryLoweringText())
-    if g_currentMission.addIngameNotification then
+    -- a hosting player is told about their own farm only, as the clients are (RockPickerReportEvent)
+    local isOwnFarm = not g_currentMission.getFarmId or not self.vehicle.getOwnerFarmId or
+            self.vehicle:getOwnerFarmId() == g_currentMission:getFarmId()
+    if g_currentMission.addIngameNotification and isOwnFarm then
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO,
                 string.format('%s: %s', self.vehicle:getName(), text))
     end

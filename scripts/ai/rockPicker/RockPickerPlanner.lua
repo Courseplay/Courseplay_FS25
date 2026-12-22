@@ -184,7 +184,8 @@ local function copyAttributes(lane)
              forcedHeading = lane.forcedHeading, isScatter = lane.isScatter, maxGap = lane.maxGap,
              directionFixed = lane.directionFixed, clusterId = lane.clusterId,
              -- not isCluster: a piece has no sweeps of its own (.variants), rebuildCluster gives it those
-             reverseOut = lane.reverseOut, failedPasses = lane.failedPasses }
+             reverseOut = lane.reverseOut, failedPasses = lane.failedPasses,
+             blockedApproaches = lane.blockedApproaches }
 end
 
 --- A copy of the lane with the cells firstIx..lastIx, same heading and attributes.

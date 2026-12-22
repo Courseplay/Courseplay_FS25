@@ -93,6 +93,11 @@ RockPickerConstants = {
     --- s added to the lowering time: the ground reference node check, physics and the network. No source; a design
     --- value.
     LOWERING_TIME_MARGIN = 0.5,
+    --- Less than this on the ground in a checked box is spillage, not a heap, l. No source.
+    HEAP_MIN_LITRES = 50,
+    --- Approaches to a lane blocked before the picker was lowered, after which its cells are left over: more than
+    --- BLACKLIST_PASSES, as someone crossing is not a failed pass. No source.
+    BLACKLIST_BLOCKED_APPROACHES = 4,
     --- Completed passes after which a cell that still holds stones is blacklisted (D10).
     BLACKLIST_PASSES = 2,
     --- Lane spacing = work width minus this, m (E6).

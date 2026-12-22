@@ -288,6 +288,37 @@ function TestRockPickerConfig:testHudModeValue()
     lu.assertStrContains(hud, '"cpIsHudRockPickerJobSelected", CpHud.cpIsHudRockPickerJobSelected')
 end
 
+--- A HUD or key start (the fifth argument) takes the tractor's place, not the field of an earlier job.
+function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
+    local saved = { CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker }
+    CpAIJob = CpObject()
+    function CpAIJob:applyCurrentState() end
+    FieldPlot = CpObject()
+    getWorldTranslation = function() return 500, 0, 600 end
+    localDirectionToWorld = function() return 0, 0, 1 end
+    MathUtil = { getYRotationFromDirection = function() return 0 end }
+    dofile('../ai/jobs/CpAIJobRockPicker.lua')
+    local function position()
+        local p = { x = 10, z = 20 }
+        p.setPosition = function(self, x, z) self.x, self.z = x, z end
+        p.getPosition = function(self) return self.x, self.z end
+        p.setAngle = function() end
+        return p
+    end
+    local function start(reset)
+        local job = { cpJobParameters = { validateSettings = function() end, fieldPosition = position(),
+                                          startPosition = position() }, copyFrom = function() end }
+        CpAIJobRockPicker.applyCurrentState(job, { rootNode = 1, getCpRockPickerJob = function() end }, nil, 1,
+                true, reset)
+        return job.cpJobParameters
+    end
+    local hud, script = start(true), start(nil)
+    CpAIJob, FieldPlot, getWorldTranslation, localDirectionToWorld, MathUtil, CpAIJobRockPicker =
+            saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+    lu.assertEquals({ hud.fieldPosition.x, hud.fieldPosition.z, hud.startPosition.x }, { 500, 600, 500 })
+    lu.assertEquals({ script.fieldPosition.x, script.fieldPosition.z }, { 10, 20 })
+end
+
 --- The MP sync of info texts has 31 bits, all used upstream: the rock picker adds none and its stop messages use the
 --- game's notification.
 function TestRockPickerConfig:testInfoTexts()

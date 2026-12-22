@@ -42,7 +42,7 @@ local sim
 
 g_updateLoopIndex = 0
 g_time = 0
-FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20, MANURE = 30, DRYGRASS_WINDROW = 21, DRYALFALFA_WINDROW = 22 }
+FillType = { STONE = 7, UNKNOWN = 0, STRAW = 20, MANURE = 30, SNOW = 31, DRYGRASS_WINDROW = 21, DRYALFALFA_WINDROW = 22 }
 WorkAreaType = { STONEPICKER = 11 }
 FSBaseMission = { INGAME_NOTIFICATION_INFO = 3 }
 CpDebug = { DBG_FIELDWORK = 1, isChannelActive = function() return false end }
@@ -167,7 +167,7 @@ DensityMapHeightUtil = {
     end,
     -- some fill type on the ground in the area, else UNKNOWN (DensityMapHeightUtil.lua:49-84)
     getFillTypeAtArea = function(x0, z0, x1, z1, x2, z2)
-        for _, ft in ipairs({ FillType.STONE, FillType.STRAW, FillType.MANURE, FillType.DRYALFALFA_WINDROW }) do
+        for _, ft in ipairs({ FillType.STONE, FillType.STRAW, FillType.MANURE, FillType.SNOW, FillType.DRYALFALFA_WINDROW }) do
             if heapsInArea(sim.heaps, ft, x0, z0, x1, z1, x2, z2) + heapsInArea(sim.groundFill or {}, ft, x0, z0, x1, z1, x2, z2) > 0 then
                 return ft
             end
@@ -200,7 +200,7 @@ g_densityMapHeightManager = {
     end,
     getDensityMapHeightTypes = function()
         return { { index = 1, fillTypeIndex = FillType.STRAW }, { index = 2, fillTypeIndex = FillType.STONE },
-                 { index = 3, fillTypeIndex = FillType.MANURE }, { index = 4, fillTypeIndex = FillType.DRYGRASS_WINDROW },
+                 { index = 3, fillTypeIndex = FillType.MANURE }, { index = 5, fillTypeIndex = FillType.SNOW }, { index = 4, fillTypeIndex = FillType.DRYGRASS_WINDROW },
                  { index = 5, fillTypeIndex = FillType.DRYALFALFA_WINDROW } }
     end,
 }
@@ -1034,6 +1034,10 @@ local function newSim(w, h, options)
             return sim.boundary
         end,
         cpIsFieldBoundaryDetectionRunning = function()
+            -- over once it has delivered
+            if options.boundaryAfterMs and g_time - sim.startTime >= options.boundaryAfterMs then
+                return false
+            end
             return options.detectionRunning == true
         end,
         cpDetectFieldBoundary = function(_, x, z)
@@ -1648,6 +1652,56 @@ function TestRockPickerStrategy:testSlowFieldBoundaryIsWaitedFor()
     run(40000)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
+end
+
+--- A HUD start on another field: the vehicle still has the last field's polygon while the new one is detected.
+function TestRockPickerStrategy:testARunningDetectionIsWaitedForThoughAPolygonExists()
+    newSim(120, 80, { detectionRunning = true })
+    addStones(30, 30, 40, 36)
+    run(100)
+    lu.assertEquals(sim.s.state, sim.s.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION)
+end
+
+--- Snow over the field and a few spilled litres are not heaps to keep off.
+function TestRockPickerStrategy:testSnowAndSpillageDoNotBlockThePasses()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 60, 36)
+    sim.groundFill = { { x = 45, z = -33, litres = 5000, fillType = FillType.SNOW },
+                       { x = 40, z = -33, litres = 20, fillType = FillType.MANURE } }
+    run(40000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- Someone crossing twice on the way to a lane is not two failed passes; a way that stays shut is given up.
+function TestRockPickerStrategy:testBlockedApproachesAreNotFailedPasses()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    local blocks, keptAfterTwo, lane = 0, nil, nil
+    run(40000, function(sim)
+        local s = sim.s
+        if not lane and s.state == s.states.DRIVING_TO_LANE and s.currentLane then
+            lane = s.currentLane
+            local rest = lane
+            for i = 1, C.BLACKLIST_BLOCKED_APPROACHES do
+                s.currentLane, s.state, s.isLowered = rest, s.states.DRIVING_TO_LANE, false
+                rest = s:endPassEarly('blocked')
+                if i == 2 then
+                    keptAfterTwo = rest ~= nil
+                end
+                blocks = i
+                if not rest then
+                    break
+                end
+            end
+            return true
+        end
+        return false
+    end)
+    lu.assertTrue(keptAfterTwo, 'left over after two crossings')
+    lu.assertEquals(blocks, C.BLACKLIST_BLOCKED_APPROACHES)
+    local _, byReason = sim.s.ledger:getAreas()
+    lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'given up in the end')
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -3994,6 +4048,11 @@ function TestRockPickerStrategy:testTheFinishReportReachesTheClients()
     RockPickerReportEvent.emptyNew():readStream(1, connection)
     lu.assertEquals(#shown, n + 1)
     lu.assertEquals(shown[n + 1], shown[n])
+    -- a hosting player of another farm is not told either
+    g_currentMission.getFarmId = function() return 2 end
+    sim.s.reported = false
+    sim.s:reportAreas()
+    lu.assertEquals(#shown, n + 1, "the host saw another farm's report")
     NetworkUtil = nil
 end
 

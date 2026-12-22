@@ -1,4 +1,4 @@
---- Rock picker job: picks the stones of one field with a stone picker and dumps them well inside the field edge.
+--- Rock picker job: picks the stones of one field with a stone picker and dumps them next to the field.
 ---@class CpAIJobRockPicker : CpAIJob
 ---@field selectedFieldPlot FieldPlot
 CpAIJobRockPicker = CpObject(CpAIJob)
@@ -32,11 +32,20 @@ function CpAIJobRockPicker:getCanStartJob()
 	return self:getVehicle():cpGetFieldPolygon() ~= nil
 end
 
-function CpAIJobRockPicker:applyCurrentState(vehicle, mission, farmId, isDirectStart, isStartPositionInvalid)
+---@param resetToVehiclePosition boolean|nil a start from the HUD or key (CpAIWorker:cpStartStopDriver), as the
+--- fieldwork job: work the field the tractor is on, not the one of an earlier job
+function CpAIJobRockPicker:applyCurrentState(vehicle, mission, farmId, isDirectStart, resetToVehiclePosition)
 	CpAIJob.applyCurrentState(self, vehicle, mission, farmId, isDirectStart)
 	self.cpJobParameters:validateSettings()
 
 	self:copyFrom(vehicle:getCpRockPickerJob())
+	if resetToVehiclePosition then
+		local x, _, z = getWorldTranslation(vehicle.rootNode)
+		local dirX, _, dirZ = localDirectionToWorld(vehicle.rootNode, 0, 0, 1)
+		self.cpJobParameters.startPosition:setPosition(x, z)
+		self.cpJobParameters.startPosition:setAngle(MathUtil.getYRotationFromDirection(dirX, dirZ))
+		self.cpJobParameters.fieldPosition:setPosition(x, z)
+	end
 	local x, z = self.cpJobParameters.fieldPosition:getPosition()
 	-- no field position from the previous job, use the vehicle's current position
 	if x == nil or z == nil then
