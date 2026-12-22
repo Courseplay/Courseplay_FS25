@@ -269,7 +269,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerHopper.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerLedger.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerRecovery.lua"/>
-		<sourceFile filename="scripts/ai/rockPicker/RockPickerLockTable.lua"/>
+		<sourceFile filename="scripts/ai/rockPicker/RockPickerSession.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerDischargeMonitor.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerDumpSites.lua"/>
 		<sourceFile filename="scripts/ai/rockPicker/RockPickerScanner.lua"/>

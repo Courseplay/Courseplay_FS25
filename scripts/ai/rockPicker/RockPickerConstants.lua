@@ -43,11 +43,6 @@ RockPickerConstants = {
     --- Longest wait for the tip animation to open or close, ms of accumulated update dt.
     --- Bounds the two tip state waits of E8 (an engine animation that never finishes).
     TIP_STATE_TIMEOUT_MS = 30000,
-    --- Longest wait for a dump site that another picker uses, ms of accumulated update dt (E5).
-    DUMP_SITE_WAIT_MS = 60000,
-    --- Waits of DUMP_SITE_WAIT_MS for one dump before the job stops full. A wait that runs out skips the line
-    --- for this dump only, it is not given up for the job.
-    DUMP_SITE_MAX_WAITS = 5,
     --- Dumps in a row that discharge nothing (the tip does not open, the engine refuses the ground) before the
     --- job stops full. Without it every point of every dump line is tried, each with a pathfinder run.
     MAX_EMPTY_DUMPS_IN_ROW = 3,
@@ -345,21 +340,6 @@ RockPickerConstants = {
     --- dense square of ab-1220-i left 89 m2 "blocked" with one picker: a heap or the field edge to one side of the
     --- lane end blocks the U-turn at once, not one a few metres on.
     EXIT_STRAIGHTS = { 0, 8, 16 },
-    --- A lane whose sweep only another working rig blocks, or an obstacle at the start next to one, waits for it
-    --- (the lane is skipped this round, the job waits when nothing else is left) instead of a failed try. This
-    --- long after the first such block of a lane's cells the block counts as an obstacle, ms (ab-1220-i second
-    --- job: 307 m2 left "blocked" with two pickers on one square). No source; a design value.
-    RIG_WAIT_MS = 45000,
-    --- Another working rig nearer than this to the tractor (or to the lane's lead-in start) makes an obstacle at
-    --- the start or a failed search a wait, not a try of the lane, m.
-    OTHER_RIG_NEAR = 25,
-    --- km/h: a rig at least this fast is moving; while one is near, the wait for it does not run out (RIG_WAIT_MS
-    --- counts only while it stands). Two rigs can not wait for each other: a waiting rig stands. No source.
-    OTHER_RIG_MOVING_SPEED = 0.5,
-    --- Added to the cost of a lane nearer to another working rig than to this one, m: each rig keeps to its own
-    --- side of the field and takes the other side only when its own is done (ab-1220-j second job: 610 of 620
-    --- searches failed next to the other picker). No source; a design value.
-    OTHER_RIG_ZONE_PENALTY = 60,
     --- Lanes ahead whose approach is prepared while a pass is driven (findings F10): 1, the next lane; 0 turns it
     --- off. A second level is not built: a prepared approach is discarded by any covered cell, heap or dump trip,
     --- the one after it twice as often.

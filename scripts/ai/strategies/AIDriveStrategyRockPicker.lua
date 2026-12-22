@@ -37,14 +37,12 @@ AIDriveStrategyRockPicker.myStates = {
     SCANNING = {},
     PLANNING = {},
     SELECTING_LANE = {},
-    WAITING_FOR_LOCKED_LANES = {},
     WAITING_FOR_PATHFINDER = {},
     DRIVING_TO_LANE = {},
     LOWERING_AT_LANE = {},
     PICKING = {},
     RESCANNING = {},
     SELECTING_DUMP = {},
-    WAITING_FOR_DUMP_SITE = {},
     DRIVING_TO_DUMP = {},
     DUMPING = {},
     MOVING_FORWARD = {},
@@ -69,10 +67,6 @@ function AIDriveStrategyRockPicker:init(task, job)
     self.laneTries = {}
     --- cell set key -> {[direction key] = true}: the ends from which a search to the lane failed
     self.failedEnds = {}
-    --- cell set key -> g_time of the first block by another working rig (waitForOtherRig)
-    self.rigBlockedSince = {}
-    --- lane id -> true: skipped this round because another rig was in the way
-    self.rigBlockedLanes = {}
     self.failedSearchesInRow = 0
     self.recovery = RockPickerRecovery()
     self.dumpRecovery = RockPickerRecovery()
@@ -90,7 +84,6 @@ function AIDriveStrategyRockPicker:init(task, job)
 end
 
 function AIDriveStrategyRockPicker:delete()
-    self:releaseAll()
     if self.sweepNode then
         CpUtil.destroyNode(self.sweepNode)
         self.sweepNode = nil
@@ -102,19 +95,11 @@ function AIDriveStrategyRockPicker:delete()
     AIDriveStrategyCourse.delete(self)
 end
 
---- Releases the cell locks and the dump site (finish, failure, cancel, delete: E5, E11).
-function AIDriveStrategyRockPicker:releaseAll()
-    if self.lockTable then
-        self.lockTable:release(self)
-    end
-end
-
 function AIDriveStrategyRockPicker:onFinished(hasFinished)
     -- a stop in the middle of a dump must not leave the tip open (the controller does it again on delete)
     if self.pickerController then
         self.pickerController:stopDischarge()
     end
-    self:releaseAll()
     self:reportAreas()
     AIDriveStrategyCourse.onFinished(self, hasFinished)
 end
@@ -149,7 +134,6 @@ function AIDriveStrategyRockPicker:setAllStaticParameters()
     self.turningRadius = AIUtil.getTurningRadius(self.vehicle)
     self.farmId = self.vehicle:getActiveFarm()
     self.session = RockPickerSession.get(g_currentMission)
-    self.lockTable = self.session.lockTable
     self.proximityController:registerBlockingVehicleListener(self, AIDriveStrategyRockPicker.onBlockingVehicle)
     self.proximityController:registerBlockingObjectListener(self, AIDriveStrategyRockPicker.onBlockingObject)
 end
@@ -258,8 +242,8 @@ function AIDriveStrategyRockPicker:setUpField()
             return self:isOutsideObjectFree(p)
         end }
     end
-    -- the field id when the engine knows the field, else the first boundary vertex (shared by every picker
-    -- on this field, as they detect the same boundary)
+    -- the field id when the engine knows the field, else the first boundary vertex (a later job on this field
+    -- detects the same boundary)
     local fx, fz = self.vehicle:cpGetFieldPosition()
     if fx == nil or fz == nil then
         fx, _, fz = getWorldTranslation(self.vehicle.rootNode)
@@ -356,15 +340,6 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     elseif state == self.states.SELECTING_LANE then
         self:setMaxSpeed(0)
         self:selectLane()
-    elseif state == self.states.WAITING_FOR_LOCKED_LANES then
-        self:setMaxSpeed(0)
-        self.waitMs = self.waitMs + dt
-        if self.waitMs > C.DUMP_SITE_WAIT_MS then
-            self:debug('Gave up waiting for lanes locked by another picker')
-            self:startFinishing()
-        elseif g_updateLoopIndex % 60 == 0 then
-            self:selectLane(true)
-        end
     elseif state == self.states.WAITING_FOR_PATHFINDER then
         self:setMaxSpeed(0)
     elseif state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
@@ -375,9 +350,6 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     elseif state == self.states.SELECTING_DUMP then
         self:setMaxSpeed(0)
         self:selectDumpSite()
-    elseif state == self.states.WAITING_FOR_DUMP_SITE then
-        self:setMaxSpeed(0)
-        self:waitForDumpSite(dt)
     elseif state == self.states.DRIVING_TO_DUMP then
         if self.ppc:getCurrentWaypointIx() >= (self.approachStartIx or 1) then
             self:setMaxSpeed(self:getPickingSpeed())
@@ -699,7 +671,6 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
     -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
     -- (PathfinderCollisionDetector.lua:86-88). Heaps are checked above instead (E2).
     local detector = RockPickerCollision.createDetector(self.vehicle)
-    local byRig = false
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         local u = G.sub(o[2], o[1])
@@ -716,17 +687,6 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
             setRotation(self.sweepNode, 0, MathUtil.getYRotationFromDirection(u.x, -u.y), 0)
             local box = { width = width / 2, length = l / 2, xOffset = 0, zOffset = 0 }
             local hits = self:findCollidingShapes(detector, box)
-            if hits > 0 and not byRig then
-                -- another working rig is in the way for now, not for good: the same box without them
-                local others = self:getOtherWorkingRigs()
-                if #others > 0 then
-                    local without = RockPickerCollision.createDetector(self.vehicle, others)
-                    if self:findCollidingShapes(without, box) == 0 then
-                        byRig, detector, hits = true, without, 0
-                        self.lastSweepHit = { text = tostring(detector.collidingShapesText), x = x, z = z, byRig = true }
-                    end
-                end
-            end
             if hits > 0 then
                 self:debug('Sweep blocked by %s at %.1f/%.1f', tostring(detector.collidingShapesText), x, z)
                 self.lastSweepHit = { text = tostring(detector.collidingShapesText), x = x, z = z }
@@ -734,7 +694,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
             end
         end
     end
-    return not byRig
+    return true
 end
 
 --- One collision check of the job's own (a sweep, the ground next to the field) at self.sweepNode. The detector adds
@@ -751,98 +711,6 @@ function AIDriveStrategyRockPicker:findCollidingShapes(detector, box)
         end
     end
     return hits
-end
-
---- The root vehicles of the other rigs driven by an AI helper now (another picker on the same field).
-function AIDriveStrategyRockPicker:getOtherWorkingRigs()
-    local rigs = {}
-    local system = g_currentMission and g_currentMission.vehicleSystem
-    if not system or not system.vehicles then
-        return rigs
-    end
-    local mine = self.vehicle.getRootVehicle and self.vehicle:getRootVehicle() or self.vehicle
-    for _, v in pairs(system.vehicles) do
-        local root = v.getRootVehicle and v:getRootVehicle() or v
-        if root == v and v ~= mine and v.getIsAIActive and v:getIsAIActive() then
-            table.insert(rigs, v)
-        end
-    end
-    return rigs
-end
-
---- Is another working rig nearer than OTHER_RIG_NEAR to the tractor (or to the point given)?
----@param point table|nil pure position, for example a lane's lead-in start
----@return boolean near
----@return boolean moving one of the near rigs is moving (OTHER_RIG_MOVING_SPEED)
-function AIDriveStrategyRockPicker:isOtherRigNear(point)
-    local p = self:getPose()
-    local near, moving = false, false
-    for _, v in ipairs(self:getOtherWorkingRigs()) do
-        local x, _, z = getWorldTranslation(v.rootNode)
-        local q = { x = x, y = -z }
-        if G.distance(p, q) < C.OTHER_RIG_NEAR or (point and G.distance(point, q) < C.OTHER_RIG_NEAR) then
-            near = true
-            moving = moving or (v.getLastSpeed and v:getLastSpeed() or 0) >= C.OTHER_RIG_MOVING_SPEED
-        end
-    end
-    return near, moving
-end
-
---- OTHER_RIG_ZONE_PENALTY when the lane starts nearer to another working rig than to this one, else 0.
----@param others table pure positions of the other working rigs
-function AIDriveStrategyRockPicker:getZonePenalty(l, p, others)
-    if #others == 0 then
-        return 0
-    end
-    local mine = G.distance(p, l.start)
-    for _, q in ipairs(others) do
-        if G.distance(q, l.start) < mine then
-            return C.OTHER_RIG_ZONE_PENALTY
-        end
-    end
-    return 0
-end
-
---- The wait for another rig near point, counted per key: true while it is not used up (RIG_WAIT_MS).
-function AIDriveStrategyRockPicker:isRigWaitLeft(key, point)
-    local since = self.rigBlockedSince[key]
-    local _, moving = self:isOtherRigNear(point)
-    if not since or moving then
-        -- the wait runs out only while the other rig stands (it may be waiting itself)
-        since = g_time
-        self.rigBlockedSince[key] = since
-    end
-    return g_time - since <= C.RIG_WAIT_MS
-end
-
---- Another rig is in the way of this dump point (its sweep, or a failed search with one near): its line is skipped
---- for now, not failed, until RIG_WAIT_MS of the rig standing there.
----@return boolean true if the line waits
-function AIDriveStrategyRockPicker:waitForRigAtDump(candidate)
-    -- per line: counted per point, a rig standing over a long line would be waited for once per point
-    local key = 'dump:' .. candidate.line.key
-    if not self:isRigWaitLeft(key, candidate.approachStart) then
-        return false
-    end
-    self:debug('Dump candidate %s: another rig in the way, waiting', candidate.key)
-    self.skipDumpLines = self.skipDumpLines or {}
-    self.skipDumpLines[candidate.line.key] = true
-    self.nextDumpCandidate = nil
-    return true
-end
-
---- Another working rig is in the way of this lane (its sweep, or an obstacle at the start next to one): the lane
---- is skipped for now, not tried and not left over, until RIG_WAIT_MS after the first such block of its cells.
----@return boolean true if the lane waits
-function AIDriveStrategyRockPicker:waitForOtherRig(lane, why)
-    local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
-    if not self:isRigWaitLeft(self:getCellSetKey(lane), TL) then
-        return false
-    end
-    self.skipLanes[lane.id] = true
-    self.rigBlockedLanes[lane.id] = true
-    self:debug('Lane %d: %s, waiting for the other rig', lane.id, why)
-    return true
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -952,26 +820,18 @@ end
 ---@param u table its heading
 ---@param exclude table|nil lane that is not a candidate (the one being driven)
 ---@return table|nil lane
----@return boolean true if lanes were left out because another picker locks them
 ---@param startState State3D|nil the rig now with the picker heading (tTrailer); nil: p, u with the picker straight
 function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
-    local lockedByOther = false
     local start = startState or toState3D(p, u)
     local reversedIsCheaper = {}
     local approaches = {}
     -- cluster sweeps by their cheap cost, per cluster lane, and the sweep the exact cost chose
     local sweepsByCost, chosenSweep = {}, {}
     local choiceChecksLeft = C.MANEUVER_CHECKS_PER_CHOICE
-    local others = {}
-    for _, v in ipairs(self:getOtherWorkingRigs()) do
-        local x, _, z = getWorldTranslation(v.rootNode)
-        table.insert(others, toPure(x, z))
-    end
     local lane, _, numExact = RockPickerPlanner.selectNextLane(self.lanes,
             function(l)
-                local penalty = self:getZonePenalty(l, p, others)
                 if l.isCluster then
-                    return sweepsByCost[l][1].cost + penalty
+                    return sweepsByCost[l][1].cost
                 end
                 -- an end a search already failed from is not chosen again: after a replan the lane may come
                 -- back in the direction that failed, and its last try went to the same end again
@@ -989,14 +849,10 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
                         cost = costReversed
                     end
                 end
-                return cost + penalty
+                return cost
             end,
             function(l)
                 if l == exclude or self.skipLanes[l.id] then
-                    return false
-                end
-                if self.lockTable:isLockedByOther(self, l.cells) then
-                    lockedByOther = true
                     return false
                 end
                 if l.isCluster then
@@ -1016,11 +872,11 @@ function AIDriveStrategyRockPicker:chooseLane(p, u, exclude, startState)
                 local cost = self:getExactLaneCost(l, start, p, u, reversedIsCheaper, sweepsByCost, chosenSweep,
                         approaches)
                 choiceChecksLeft = choiceChecksLeft - (before - self.maneuverChecksLeft)
-                return cost + self:getZonePenalty(l, p, others)
+                return cost
             end,
             C.LANE_CANDIDATES)
     self.maneuverChecksLeft = nil
-    return self:onLaneChosen(lane, p, u, lockedByOther, numExact, reversedIsCheaper, sweepsByCost, chosenSweep,
+    return self:onLaneChosen(lane, p, u, numExact, reversedIsCheaper, sweepsByCost, chosenSweep,
             approaches)
 end
 
@@ -1067,7 +923,7 @@ function AIDriveStrategyRockPicker:getExactLaneCost(l, start, p, u, reversedIsCh
 end
 
 --- After chooseLane: the chosen cluster sweep or the reversed lane replaces the lane; the approach is kept.
-function AIDriveStrategyRockPicker:onLaneChosen(lane, p, u, lockedByOther, numExact, reversedIsCheaper, sweepsByCost,
+function AIDriveStrategyRockPicker:onLaneChosen(lane, p, u, numExact, reversedIsCheaper, sweepsByCost,
                                                 chosenSweep, approaches)
     self.stats.exactCosts = self.stats.exactCosts + numExact
     self.lastNumExactCosts = numExact
@@ -1094,7 +950,7 @@ function AIDriveStrategyRockPicker:onLaneChosen(lane, p, u, lockedByOther, numEx
     end
     self.approach = lane and approaches[lane] and
             { lane = lane, course = approaches[lane].course, goal = approaches[lane].goal, from = p, u = u } or nil
-    return lane, lockedByOther
+    return lane
 end
 
 --- The sweeps of a cluster no search has failed to, by their cheap cost from p, u.
@@ -1152,11 +1008,7 @@ end
 
 --- Selects the next lane and starts driving to it, or decides to dump, wait, rescan or finish.
 ---@param isRetry boolean|nil called from the waiting state
-function AIDriveStrategyRockPicker:selectLane(isRetry)
-    -- the choice goes on from a wait for locked lanes whose retry dropped a lane: the wait goes on too (its
-    -- DUMP_SITE_WAIT_MS is not started again, or each lane that fails would add a whole wait)
-    local resumesWait = self.resumesLockedWait
-    self.resumesLockedWait = nil
+function AIDriveStrategyRockPicker:selectLane()
     -- the approach prepared while the last pass was driven, if it still holds (F10)
     local preparedLane = self:takePreparedLane()
     -- one lane choice per update (each costs up to MANEUVER_CHECKS_PER_CHOICE path checks): a lane that is dropped,
@@ -1171,54 +1023,24 @@ function AIDriveStrategyRockPicker:selectLane(isRetry)
             end
             return
         end
-        local lane, lockedByOther
+        local lane
         if preparedLane then
             lane, preparedLane = preparedLane, nil
         else
             self:discardPrepared()
             local p, u = self:getPose()
-            lane, lockedByOther = self:chooseLane(p, u, nil, self:getStartState())
+            lane = self:chooseLane(p, u, nil, self:getStartState())
         end
         if not lane then
-            if lockedByOther then
-                if not isRetry then
-                    if not resumesWait then
-                        self.waitMs = 0
-                    end
-                    self.state = self.states.WAITING_FOR_LOCKED_LANES
-                end
-                return
-            elseif next(self.rigBlockedLanes) ~= nil then
-                -- only lanes another rig is in the way of: wait for it (bounded: RIG_WAIT_MS per lane, then the
-                -- wait for locked lanes, DUMP_SITE_WAIT_MS)
-                for id in pairs(self.rigBlockedLanes) do
-                    self.skipLanes[id] = nil
-                end
-                self.rigBlockedLanes = {}
-                if not isRetry then
-                    if not resumesWait then
-                        self.waitMs = 0
-                    end
-                    self.state = self.states.WAITING_FOR_LOCKED_LANES
-                end
-                return
-            elseif next(self.skipLanes) ~= nil then
+            if next(self.skipLanes) ~= nil then
                 -- everything was skipped (blocked or no path): one more round over all lanes
                 self.skipLanes = {}
-                self.resumesLockedWait = resumesWait
             else
                 self:startFinishing()
                 return
             end
         elseif self:prepareLane(lane) then
             return
-        end
-        if self.state == self.states.WAITING_FOR_LOCKED_LANES then
-            -- the lane was dropped or blocked: choose again in the next update, not in 60, in the same wait
-            self.state = self.states.SELECTING_LANE
-            self.resumesLockedWait = true
-        elseif self.state == self.states.SELECTING_LANE then
-            self.resumesLockedWait = resumesWait
         end
     until true
     self:discardPrepared()
@@ -1227,7 +1049,7 @@ end
 --- Checks a lane and starts driving to it.
 ---@return boolean true if the lane was started or the job moved on to another state (dump), false to select again
 function AIDriveStrategyRockPicker:prepareLane(lane)
-    -- cells picked meanwhile (by an overlapping pass or another picker) are dropped
+    -- cells picked meanwhile (by an overlapping pass) are dropped
     local parts = RockPickerPlanner.filterLane(lane, function(c)
         return isStillOccupied(self.ledger, c)
     end)
@@ -1293,18 +1115,9 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
             end
         end
     end
-    -- cell locks (E11)
-    if not self.lockTable:tryLock(self, lane.cells) then
-        self.skipLanes[lane.id] = true
-        return false
-    end
     -- static obstacles along the lead-in, the lane and the exit zone (C11, E3)
     local clear, turnLeft = self:isLaneClear(lane)
     if not clear then
-        self.lockTable:releaseCells(self)
-        if self.laneBlockedByRig and self:waitForOtherRig(lane, 'another rig is in its sweep') then
-            return false
-        end
         self:onLaneBlockedBySweep(lane)
         return false
     end
@@ -1319,7 +1132,6 @@ end
 ---@return boolean clear
 ---@return boolean|nil turnLeft the side of the exit zone
 function AIDriveStrategyRockPicker:isLaneClear(lane)
-    self.laneBlockedByRig = false
     self.laneBlockHit = nil
     local field = self:getPlanningField()
     local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
@@ -1334,7 +1146,6 @@ function AIDriveStrategyRockPicker:isLaneClear(lane)
         local hit = self.lastSweepHit
         if hit then
             self.laneBlockHit = hit
-            self.laneBlockedByRig = self.laneBlockedByRig or hit.byRig == true
         end
         return false
     end
@@ -1534,7 +1345,7 @@ function AIDriveStrategyRockPicker:createContext(nodeValidator, maxIterations)
                                           :shiftTowedImplementBox(true)
 end
 
---- Heaps this job and the other pickers dumped on this field in this session (centres, pure frame).
+--- Heaps this job and earlier jobs dumped on this field in this session (centres, pure frame).
 function AIDriveStrategyRockPicker:getKnownHeaps()
     self.session.heaps = self.session.heaps or {}
     self.session.heaps[self.fieldKey] = self.session.heaps[self.fieldKey] or {}
@@ -2166,10 +1977,6 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         return
     end
     self.ignoredTrailerAtStart = false
-    if target.kind == 'dump' then
-        -- past its sweep and its search: a later rig on this line is waited for afresh
-        self.rigBlockedSince['dump:' .. target.candidate.line.key] = nil
-    end
     if target.reverseSearch and course and course.adjustForTowedImplements and course.isForwardOnly and
             not course:isForwardOnly() then
         -- as AIDriveStrategyDriveToFieldWorkStart.lua:189 does for a path with reversing and a towed implement
@@ -2471,19 +2278,11 @@ end
 function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvalid)
     if target.kind == 'lane' then
         local lane = target.lane
-        self.lockTable:releaseCells(self)
         if self:startBackingOut() then
             return
         end
         if next(self:getHeapsUnderPicker()) and self:startMovingForward('No path from the heap just dumped') then
             -- no search reverses from a heap: off it first, the lane's try not counted
-            return
-        end
-        local _, _, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
-        if self:isOtherRigNear(TL) and self:waitForOtherRig(lane, 'no path with another rig near') then
-            -- the other picker is in the way (ab-1220-j second job: 610 of 620 searches failed): not a try
-            self:info('No path to lane %d with another working rig near, the lane waits', lane.id)
-            self.state = self.states.SELECTING_LANE
             return
         end
         self.failedSearchesInRow = self.failedSearchesInRow + 1
@@ -2528,13 +2327,7 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
             self.state = self.states.SELECTING_LANE
         end
     elseif target.kind == 'dump' then
-        self.lockTable:releaseDumpSite(self)
         local candidate = target.candidate
-        if (self:isOtherRigNear() or self:isOtherRigNear(candidate.approachStart)) and
-                self:waitForRigAtDump(candidate) then
-            self.state = self.states.SELECTING_DUMP
-            return
-        end
         if self:startBackingOut() then
             self.dumpAfterReverse = candidate
             return
@@ -2588,21 +2381,12 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         return
     end
     self.ignoredTrailerAtStart = false
-    if self.pathTarget and self.pathTarget.kind == 'lane' then
-        -- the lane is selected again after the move
-        self.lockTable:releaseCells(self)
-    end
     if self:startMovingForward('Obstacle at start') then
         return
     elseif self.pathTarget and self.pathTarget.kind == 'finish' then
         -- the drive to the finish position is optional, as on a failed path to it: the work is done
         self:info('Obstacle at start on the way to the finish position, finishing here')
         self:finish()
-    elseif self.pathTarget and self.pathTarget.kind == 'lane' and (self:isOtherRigNear()) and
-            self:waitForOtherRig(self.pathTarget.lane, 'obstacle at the start next to another rig') then
-        -- the other picker next to this one (ab-1220-i second job): not a failed try of the lane
-        self:info('Obstacle at start next to another working rig, lane %d waits', self.pathTarget.lane.id)
-        self.state = self.states.SELECTING_LANE
     elseif self.pathTarget and self.pathTarget.kind == 'lane' then
         -- a failed approach to this lane, not the end of the job (scatter-1221-a part B stopped here)
         self:info('Obstacle at start and no room to move forward, trying another lane')
@@ -2878,8 +2662,8 @@ function AIDriveStrategyRockPicker:discardPrepared(reason)
 end
 
 --- The prepared lane if its approach still holds (F10): the lane is still planned and every cell still holds
---- stones, no heap was added and no dump trip came in between, the rig stands where the approach starts, and no
---- other picker locks the cells. Anything else discards it, the lane is then chosen and planned now.
+--- stones, no heap was added and no dump trip came in between, and the rig stands where the approach starts.
+--- Anything else discards it, the lane is then chosen and planned now.
 ---@return table|nil lane
 function AIDriveStrategyRockPicker:takePreparedLane()
     local prepared = self.prepared
@@ -2911,8 +2695,8 @@ function AIDriveStrategyRockPicker:takePreparedLane()
     elseif G.distance(p, prepared.from) > C.PREPARED_POSE_TOLERANCE or
             G.getHeadingChange(u, prepared.u) > math.rad(C.PREPARED_HEADING_TOLERANCE_DEG) then
         reason = string.format('the rig is %.1f m from where the approach starts', G.distance(p, prepared.from))
-    elseif self.skipLanes[lane.id] or self.lockTable:isLockedByOther(self, lane.cells) then
-        reason = 'the lane is skipped or locked'
+    elseif self.skipLanes[lane.id] then
+        reason = 'the lane is skipped'
     else
         for _, c in ipairs(lane.cells) do
             if not isStillOccupied(self.ledger, c) then
@@ -2965,7 +2749,6 @@ function AIDriveStrategyRockPicker:endPassEarly(reason)
             end
         end
     end
-    self.lockTable:releaseCells(self)
     self.currentLane = nil
     self.lastWorkS = nil
     if reason == 'full' and RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
@@ -3135,8 +2918,6 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
     -- for the next round, so a failed goal is never searched again at once (F10)
     self.skipLanes = self.retryLanes
     self.retryLanes = {}
-    self.rigBlockedLanes = {}
-    self.lockTable:releaseCells(self)
     self.currentLane = nil
     self.lastWorkS = nil
     if lane and lane.reverseOut then
@@ -3430,8 +3211,6 @@ function AIDriveStrategyRockPicker:onBlocked(what)
         if rest then
             self.skipLanes[rest.id] = true
         end
-    elseif state == self.states.DRIVING_TO_DUMP then
-        self.lockTable:releaseDumpSite(self)
     end
     if action == RockPickerRecovery.STOP then
         self.vehicle:stopCurrentAIJob(AIMessageErrorBlockedByObject.new())
@@ -3536,17 +3315,10 @@ function AIDriveStrategyRockPicker:startDump()
         self.isLowered = false
     end
     self.nextDumpCandidate = nil
-    -- every dump starts from the session's next point (F16): the point after the last dump of any picker
-    -- on this field, so a dump that emptied the hopper is not followed by one on the same heap
+    -- every dump starts from the session's next point (F16): the point after the last dump on this field, also
+    -- of an earlier job, so a dump that emptied the hopper is not followed by one on the same heap
     self.triedSharedState = false
-    self.skipDumpLines = {}
-    self.numDumpSiteWaits = 0
     self.dumpAfterReverse = nil
-    for key in pairs(self.rigBlockedSince) do
-        if string.sub(key, 1, 5) == 'dump:' then
-            self.rigBlockedSince[key] = nil
-        end
-    end
     self.state = self.states.SELECTING_DUMP
 end
 
@@ -3581,28 +3353,14 @@ function AIDriveStrategyRockPicker:selectDumpSite()
         local candidate = self.nextDumpCandidate
         self.nextDumpCandidate = nil
         if not candidate and not self.triedSharedState then
-            -- the point after the last dump on this field, by this or another picker (F16)
+            -- the point after the last dump on this field, by this or an earlier job (F16)
             self.triedSharedState = true
-            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState(), self.skipDumpLines)
+            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState())
         end
-        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe(), self.skipDumpLines)
-        if not candidate and next(self.skipDumpLines or {}) then
-            -- only lines another picker held are left: wait for them again (bounded by DUMP_SITE_MAX_WAITS)
-            self.skipDumpLines = {}
-            self.triedSharedState = false
-            self.lockTable:releaseDumpSite(self)
-            self.heldDumpLine = nil
-            return
-        end
+        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe())
         if not candidate then
             self:stopFull('no dump point passes the checks')
             return
-        end
-        if self.heldDumpLine and candidate.line ~= self.heldDumpLine and self.heldDumpLine.exhausted then
-            -- the line held from the wait has no point left: it is free for the others again (a point on another
-            -- line that is chosen lets it go too, in tryToGoToDumpSite)
-            self.lockTable:releaseDumpSite(self)
-            self.heldDumpLine = nil
         end
         if self.dumpSites:isFailed(candidate) then
             self:debug('Dump candidate %s failed before', candidate.key)
@@ -3612,10 +3370,6 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             self.dumpSites:markFailed(candidate)
         elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate)) then
             -- (c) for instance the last heap in the exit zone: go on from this point
-            if self.lastSweepHit and self.lastSweepHit.byRig and self:waitForRigAtDump(candidate) then
-                -- another rig is in the way for now: the point is not failed, another line is tried meanwhile
-                return
-            end
             self:debug('Dump candidate %s: blocked', candidate.key)
             self.dumpSites:markFailed(candidate)
             self.nextDumpCandidate = self.dumpSites:getPointAfterFailed(candidate)
@@ -3625,58 +3379,10 @@ function AIDriveStrategyRockPicker:selectDumpSite()
                 self:info('No room to dump next to the field here: dumping inside its edge')
             end
             self.dumpCandidate = candidate
-            self.waitMs = 0
-            self:tryToGoToDumpSite()
+            self:debug('Driving to dump point %s', candidate.key)
+            self:startPathfinding(candidate.approachStart, candidate.h, { kind = 'dump', candidate = candidate })
             return
         end
-    end
-end
-
-function AIDriveStrategyRockPicker:getDumpSiteKey(candidate)
-    return self.fieldKey .. ':' .. candidate.line.key
-end
-
-function AIDriveStrategyRockPicker:tryToGoToDumpSite()
-    local candidate = self.dumpCandidate
-    local key = self:getDumpSiteKey(candidate)
-    if self.lockTable:getDumpSiteOwner(key) ~= self then
-        -- a line held from a wait, but another one was chosen: leave it
-        self.lockTable:releaseDumpSite(self)
-    end
-    self.heldDumpLine = nil
-    if self.lockTable:tryOccupyDumpSite(self, key) then
-        -- (d)
-        self:debug('Driving to dump point %s', candidate.key)
-        self:startPathfinding(candidate.approachStart, candidate.h, { kind = 'dump', candidate = candidate })
-    else
-        self.state = self.states.WAITING_FOR_DUMP_SITE
-    end
-end
-
---- Another picker is dumping on this line: wait at most DUMP_SITE_WAIT_MS of accumulated update time (E5).
-function AIDriveStrategyRockPicker:waitForDumpSite(dt)
-    self.waitMs = self.waitMs + dt
-    if self.lockTable:tryOccupyDumpSite(self, self:getDumpSiteKey(self.dumpCandidate)) then
-        -- the other picker may have dumped on the point chosen before the wait: choose again from the session.
-        -- The line stays held while choosing (bounded by the points of the line), so the other picker can not
-        -- take it back; it is let go when a point on another line is chosen or the line is used up.
-        self.heldDumpLine = self.dumpCandidate.line
-        self.nextDumpCandidate = nil
-        self.triedSharedState = false
-        self.state = self.states.SELECTING_DUMP
-        self:selectDumpSite()
-    elseif self.waitMs > C.DUMP_SITE_WAIT_MS then
-        -- E5: the next candidate. The line is skipped for this dump only: the other picker leaves it again.
-        self.numDumpSiteWaits = (self.numDumpSiteWaits or 0) + 1
-        if self.numDumpSiteWaits >= C.DUMP_SITE_MAX_WAITS then
-            self:stopFull(string.format('waited %d times for a dump line another picker uses', self.numDumpSiteWaits))
-            return
-        end
-        self:debug('Waited %d s for the dump line, trying another one', C.DUMP_SITE_WAIT_MS / 1000)
-        self.skipDumpLines = self.skipDumpLines or {}
-        self.skipDumpLines[self.dumpCandidate.line.key] = true
-        self.triedSharedState = false
-        self.state = self.states.SELECTING_DUMP
     end
 end
 
@@ -3706,7 +3412,6 @@ function AIDriveStrategyRockPicker:updateDump(dt)
         self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
         return
     end
-    self.lockTable:releaseDumpSite(self)
     if discharged > 0 then
         self.numEmptyDumpsInRow = 0
         self.numDumps = self.numDumps + 1
@@ -3761,7 +3466,6 @@ function AIDriveStrategyRockPicker:onWaypointPassed(ix, course)
     elseif self.state == self.states.MOVING_FORWARD then
         local kind = self.pathTarget and self.pathTarget.kind
         if kind == 'dump' then
-            self.lockTable:releaseDumpSite(self)
             self.nextDumpCandidate = self.pathTarget.candidate
             self.state = self.states.SELECTING_DUMP
         elseif kind == 'finish' then
@@ -3810,9 +3514,8 @@ function AIDriveStrategyRockPicker:reopenLeftOverCells()
         self.isLowered = false
     end
     self:discardPrepared()
-    self.lockTable:releaseCells(self)
-    self.lanes, self.skipLanes, self.retryLanes, self.rigBlockedLanes = {}, {}, {}, {}
-    self.laneTries, self.failedEnds, self.rigBlockedSince = {}, {}, {}
+    self.lanes, self.skipLanes, self.retryLanes = {}, {}, {}
+    self.laneTries, self.failedEnds = {}, {}
     self.failedSearchesInRow, self.backOutsInRow = 0, 0
     self.replannedWithoutProgress = false
     self:startRescan()
@@ -3827,7 +3530,6 @@ function AIDriveStrategyRockPicker:startFinishing()
         self:raiseImplements()
         self.isLowered = false
     end
-    self.lockTable:release(self)
     self.waitMs = 0
     self.foldRequested = false
     self.state = self.states.FOLDING

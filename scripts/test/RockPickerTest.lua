@@ -8,7 +8,7 @@ require('RockPickerPlanner')
 require('RockPickerHopper')
 require('RockPickerLedger')
 require('RockPickerRecovery')
-require('RockPickerLockTable')
+require('RockPickerSession')
 require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
 require('RockPickerScanner')
@@ -703,46 +703,18 @@ function TestRecovery:testBlocks()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Lock table (E11, E5)
+--- Session (F16)
 ------------------------------------------------------------------------------------------------------------------------
-TestLocks = {}
+TestSession = {}
 
-function TestLocks:testConflictAndRelease()
-    local t = RockPickerLockTable()
-    local a, b = {}, {}
-    local cells = cellsInBox(0, 0, 4, 0, 2)
-    lu.assertTrue(t:tryLock(a, cells))
-    lu.assertTrue(t:tryLock(a, cells), 'the owner may lock its own cells again')
-    lu.assertFalse(t:tryLock(b, { cells[3] }))
-    -- a wider picker's cell overlapping two of a's cells
-    lu.assertTrue(t:isLockedByOther(b, { P.createCell(1, 0, 3, 9, 1) }))
-    lu.assertFalse(t:isLockedByOther(b, cellsInBox(0, 2, 4, 2, 2)))
-    t:release(a)
-    lu.assertFalse(t:holdsAnything(a))
-    lu.assertTrue(t:tryLock(b, { cells[3] }))
-end
-
-function TestLocks:testDumpSiteOccupancy()
-    local t = RockPickerLockTable()
-    local a, b = {}, {}
-    lu.assertTrue(t:tryOccupyDumpSite(a, 12))
-    lu.assertFalse(t:tryOccupyDumpSite(b, 12))
-    lu.assertTrue(t:tryOccupyDumpSite(b, 13))
-    t:releaseDumpSite(a)
-    lu.assertTrue(t:tryOccupyDumpSite(b, 12))
-    t:release(b)
-    lu.assertNil(t:getDumpSiteOwner(12))
-    lu.assertNil(t:getDumpSiteOwner(13))
-end
-
-function TestLocks:testSessionPerMission()
+function TestSession:testSessionPerMission()
     local m1, m2 = {}, {}
     local s1 = RockPickerSession.get(m1)
-    s1.lockTable:tryOccupyDumpSite('x', 1)
+    s1.dumpSites.x = { lineKey = 'a' }
     lu.assertIs(RockPickerSession.get(m1), s1)
     local s2 = RockPickerSession.get(m2)
     lu.assertNotIs(s2, s1)
-    lu.assertNil(s2.lockTable:getDumpSiteOwner(1))
+    lu.assertNil(s2.dumpSites.x)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

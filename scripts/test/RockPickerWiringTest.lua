@@ -310,7 +310,7 @@ local newFiles = {
     'scripts/ai/rockPicker/RockPickerHopper.lua',
     'scripts/ai/rockPicker/RockPickerLedger.lua',
     'scripts/ai/rockPicker/RockPickerRecovery.lua',
-    'scripts/ai/rockPicker/RockPickerLockTable.lua',
+    'scripts/ai/rockPicker/RockPickerSession.lua',
     'scripts/ai/rockPicker/RockPickerDischargeMonitor.lua',
     'scripts/ai/rockPicker/RockPickerDumpSites.lua',
     'scripts/ai/rockPicker/RockPickerScanner.lua',

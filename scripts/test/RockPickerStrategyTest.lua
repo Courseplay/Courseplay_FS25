@@ -12,7 +12,7 @@ require('RockPickerPlanner')
 require('RockPickerHopper')
 require('RockPickerLedger')
 require('RockPickerRecovery')
-require('RockPickerLockTable')
+require('RockPickerSession')
 require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
 require('RockPickerCollision')
@@ -1183,7 +1183,6 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
             lu.assertTrue(d >= 2 * sim.s.heapRadius, string.format('heaps %d and %d %.1f m apart', i, j, d))
         end
     end
-    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s), 'locks released')
     lu.assertEquals(sim.samplerFarmId, 3, 'scans for the job farm')
     -- forward only: the searches forbid reversing, the direct courses are forward Dubins paths
     if sim.lastContext then
@@ -1242,272 +1241,6 @@ function TestRockPickerStrategy:testEveryDumpGoesToANewPoint()
     end
 end
 
---- Another picker holds every dump line for longer than four waits: the lines are not given up for the job,
---- the picker dumps once they are free and finishes (E5: bounded wait, then the next candidate).
-local function holdDumpLines(seconds)
-    local other = { name = 'other picker' }
-    local heldTicks = 0
-    return function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and heldTicks == 0 then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            heldTicks = 1
-        elseif heldTicks > 0 then
-            heldTicks = heldTicks + 1
-            if heldTicks * 50 > seconds * 1000 then
-                s.lockTable:releaseDumpSite(other)
-            end
-        end
-        return false
-    end
-end
-
-function TestRockPickerStrategy:testDumpLinesHeldByAnotherPicker()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    run(80000, holdDumpLines(250))
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(countStones(), 0)
-end
-
---- The other picker dumps on the very point this one waited for, then leaves the line: this one chooses again
---- from the session (the point after that dump), it does not drive to the old point (E5, F16).
-function TestRockPickerStrategy:testAfterTheWaitTheDumpPointIsChosenAgain()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, waitedFor, released = false, nil, false
-    local dumps = {}
-    local startDischarge = AIDriveStrategyRockPicker.startDischarge
-    AIDriveStrategyRockPicker.startDischarge = function(self)
-        table.insert(dumps, self.dumpCandidate.key)
-        return startDischarge(self)
-    end
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            -- the other picker dumps on the point this one waits for and leaves the line
-            waitedFor = s.dumpCandidate.key
-            s.session.dumpSites[s.fieldKey] = RockPickerDumpSites.toSharedState(s.dumpCandidate)
-            s.lockTable:releaseDumpSite(other)
-            released = true
-        end
-        return false
-    end)
-    AIDriveStrategyRockPicker.startDischarge = startDischarge
-    lu.assertTrue(released)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertNotEquals(dumps[1], waitedFor, 'dumped on the point the other picker used')
-end
-
---- After the wait the session points to another line: the line waited for is left at once, so the other picker
---- may use it again.
-function TestRockPickerStrategy:testTheWaitedLineIsLeftWhenAnotherIsChosen()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
-            -- the session's last dump is on another line now
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                -- a line in the field: the ground next to this field is not clear
-                if not line.outside and s.fieldKey .. ':' .. line.key ~= waitedKey then
-                    s.session.dumpSites[s.fieldKey] = { lineKey = line.key, row = 0, s = line.length }
-                    break
-                end
-            end
-            s.lockTable:releaseDumpSite(other)
-            released = true
-        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE and
-                s.state ~= s.states.WAITING_FOR_DUMP_SITE then
-            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
-        end
-        prevState = s.state
-        return false
-    end)
-    lu.assertTrue(released)
-    lu.assertFalse(stillHeld, 'the line waited for is still held')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
---- After the wait no point passes its checks in that update: the line waited for stays this picker's while it
---- goes on choosing on it, so the other picker can not take it back and make it wait again (bounded by the points
---- of the line; other lines let it go, see testTheWaitedLineIsLeftWhenAnotherIsChosen).
-function TestRockPickerStrategy:testNoChoiceYetKeepsTheWaitedLine()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
-    local failSweeps = 0
-    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
-    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
-        if failSweeps > 0 then
-            failSweeps = failSweeps - 1
-            return false
-        end
-        return isSweepClear(self, ...)
-    end
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
-            s.lockTable:releaseDumpSite(other)
-            -- the next candidates all fail their sweep, more than one update can check
-            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
-            released = true
-        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
-            lu.assertEquals(s.state, s.states.SELECTING_DUMP)
-            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
-        end
-        prevState = s.state
-        return false
-    end)
-    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
-    lu.assertTrue(released)
-    lu.assertTrue(stillHeld, 'the line waited for was let go while choosing on it')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
---- After the wait the line waited for has no point left: the candidates move to another line and the waited line
---- is let go at once, even before a point on the other line passes its checks.
-function TestRockPickerStrategy:testUsedUpWaitedLineIsLetGo()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
-    local failSweeps = 0
-    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
-    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
-        if failSweeps > 0 then
-            failSweeps = failSweeps - 1
-            return false
-        end
-        return isSweepClear(self, ...)
-    end
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
-            s.dumpSites:markLineFailed(s.dumpCandidate)
-            s.lockTable:releaseDumpSite(other)
-            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
-            released = true
-        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
-            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
-        end
-        prevState = s.state
-        return false
-    end)
-    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
-    lu.assertTrue(released)
-    lu.assertFalse(stillHeld, 'the used up line waited for is still held')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
---- After the wait the session points to another line whose point fails its sweep: the line waited for still has
---- points, so it stays held (it is let go only when used up or when a point elsewhere is chosen).
-function TestRockPickerStrategy:testFailedPointElsewhereKeepsTheWaitedLine()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, released, waitedKey, stillHeld, prevState = false, false, nil, nil, nil
-    local failSweeps = 0
-    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
-    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
-        if failSweeps > 0 then
-            failSweeps = failSweeps - 1
-            return false
-        end
-        return isSweepClear(self, ...)
-    end
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            waitedKey = s:getDumpSiteKey(s.dumpCandidate)
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                if s.fieldKey .. ':' .. line.key ~= waitedKey then
-                    s.session.dumpSites[s.fieldKey] = { lineKey = line.key, row = 0, s = line.length }
-                    break
-                end
-            end
-            s.lockTable:releaseDumpSite(other)
-            -- the point on the other line and the next ones fail, more than one update can check
-            failSweeps = 2 * C.DUMP_CANDIDATES_PER_UPDATE
-            released = true
-        elseif released and stillHeld == nil and prevState == s.states.WAITING_FOR_DUMP_SITE then
-            stillHeld = s.lockTable:getDumpSiteOwner(waitedKey) == s
-        end
-        prevState = s.state
-        return false
-    end)
-    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
-    lu.assertTrue(released)
-    lu.assertTrue(stillHeld, 'the line waited for was let go for a failed point elsewhere')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
---- Once the wait ends, the line is this picker's: the other picker can not take it back before it chose its point.
-function TestRockPickerStrategy:testTheLineIsKeptAfterTheWait()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local other = { name = 'other picker' }
-    local held, released, grabbed, prevState = false, false, nil, nil
-    run(80000, function(sim)
-        local s = sim.s
-        if s.dumpSites and s.state == s.states.SELECTING_DUMP and not held then
-            for _, line in ipairs(s.dumpSites:getLines()) do
-                s.lockTable:tryOccupyDumpSite(other, s.fieldKey .. ':' .. line.key)
-            end
-            held = true
-        elseif held and not released and s.state == s.states.WAITING_FOR_DUMP_SITE then
-            s.lockTable:releaseDumpSite(other)
-            released = true
-        elseif released and grabbed == nil and prevState == s.states.WAITING_FOR_DUMP_SITE and
-                s.state ~= s.states.WAITING_FOR_DUMP_SITE then
-            -- the other picker tries to take the line back right away
-            grabbed = s.lockTable:tryOccupyDumpSite(other, s:getDumpSiteKey(s.dumpCandidate))
-            if grabbed then
-                s.lockTable:releaseDumpSite(other)
-            end
-        end
-        prevState = s.state
-        return false
-    end)
-    lu.assertTrue(released)
-    lu.assertFalse(grabbed, 'the other picker took the line back')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
 --- Straw windrows every 4 m across the field: only STONE heaps are obstacles of the sweep (E2), so the lanes
 --- and the dumps still find their way.
 function TestRockPickerStrategy:testWindrowsAreNoObstacle()
@@ -1545,15 +1278,6 @@ function TestRockPickerStrategy:testTipThatNeverClosesStopsTheJob()
     lu.assertTrue(sim.stopped)
     lu.assertEquals(sim.message.name, 'UNKNOWN')
     lu.assertTrue((sim.ticks - since) * 50 <= C.TIP_STATE_TIMEOUT_MS + 1000)
-end
-
---- The other picker never leaves: the wait ends after DUMP_SITE_MAX_WAITS waits with the rock picker full message.
-function TestRockPickerStrategy:testDumpLinesHeldForever()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    run(80000, holdDumpLines(math.huge))
-    lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
-    lu.assertTrue(sim.ticks * 50 <= (C.DUMP_SITE_MAX_WAITS + 1) * C.DUMP_SITE_WAIT_MS + 120000, 'bounded')
 end
 
 --- An obstacle in front of the rig when all work is done: after the one forward move the job finishes with
@@ -1723,19 +1447,7 @@ function TestRockPickerStrategy:testTipOpenedOnTheWayToTheDump()
     lu.assertEquals(sim.movedWhileDischarging, 0)
 end
 
---- The player stops the helper in the middle of a lane: every lock of the session is released (E11).
-function TestRockPickerStrategy:testStopMidLaneReleasesLocks()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(30, 30, 50, 36)
-    run(40000, function(sim)
-        return sim.s.state == sim.s.states.PICKING
-    end)
-    lu.assertEquals(sim.message.name, 'STOPPED_BY_USER')
-    lu.assertEquals(sim.s.lockTable:getNumberOfLockedCells(sim.s), 0)
-    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
-end
-
---- The player stops the helper while it waits for a dump site that another picker uses.
+--- The player stops the helper during a dump.
 function TestRockPickerStrategy:testStopWhileDumpingReleasesTheDumpSite()
     newSim(120, 80, { capacity = 200 })
     addStones(30, 30, 50, 36)
@@ -1743,7 +1455,6 @@ function TestRockPickerStrategy:testStopWhileDumpingReleasesTheDumpSite()
         return sim.s.state == sim.s.states.DUMPING
     end)
     lu.assertEquals(sim.message.name, 'STOPPED_BY_USER')
-    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
     lu.assertEquals(sim.dischargeState, 0, 'discharge switched off')
 end
 
@@ -1782,7 +1493,6 @@ function TestRockPickerStrategy:testNoDumpSiteStopsWithRockPickerFull()
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
     lu.assertNotEquals(sim.message.name, AIMessageErrorIsFull.name)
     lu.assertEquals(sim.destroyedLitres, 0)
-    lu.assertFalse(sim.s.lockTable:holdsAnything(sim.s))
 end
 
 function TestRockPickerStrategy:testNoStonesOnMap()
@@ -2885,86 +2595,6 @@ function TestRockPickerStrategy:testLongReversePartIsRejected()
     lu.assertEquals(s.stats.pathfinderFailures, failures + 1, 'the rejected path counts as failed')
 end
 
---- ab-1220-i second job: two pickers on one square, 307 m2 left as blocked. A lane whose sweep only the other
---- working rig blocks waits for it (skipped, then the job waits), and is picked once the rig has moved on; it is not
---- left over.
-function TestRockPickerStrategy:testLaneBlockedByAnotherRigWaitsForIt()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(40, 40, 60, 41)
-    local other = { name = 'picker 2', rootNode = { x = 50, y = 0, z = -41 } }
-    other.getIsAIActive = function() return sim.otherActive end
-    other.getRootVehicle = function(v) return v end
-    sim.otherActive = true
-    table.insert(g_currentMission.vehicleSystem.vehicles, other)
-    local obstacle = { x = 50, y = 41, r = 2, vehicle = other }
-    table.insert(sim.obstacles, obstacle)
-    -- the other rig drives off after 20 s
-    run(100000, function(sim)
-        if g_time - sim.startTime > 20000 and sim.obstacles[#sim.obstacles] == obstacle then
-            table.remove(sim.obstacles)
-            other.rootNode = { x = 110, y = 0, z = -75 }
-        end
-        return false
-    end)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(countStones(), 0)
-    local total = sim.s.ledger:getAreas()
-    lu.assertEquals(total, 0, 'nothing left over')
-end
-
---- ab-1220-j second job: two pickers, 610 of 620 searches failed and lanes next to the other picker were left
---- over after their tries. A search that fails while another working rig is near is not a try: the lane waits while
---- that rig moves (here for 90 s, twice RIG_WAIT_MS) and is picked when it has gone.
-function TestRockPickerStrategy:testNoPathNextToAMovingRigIsNotATry()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(40, 40, 60, 41)
-    local other = { name = 'picker 2', rootNode = { x = 50, y = 0, z = -46 } }
-    other.getIsAIActive = function() return sim.otherActive end
-    other.getRootVehicle = function(v) return v end
-    other.getLastSpeed = function() return 6 end
-    sim.otherActive = true
-    table.insert(g_currentMission.vehicleSystem.vehicles, other)
-    sim.directBlocked = true
-    local gone = false
-    sim.noPathTo = function() return not gone end
-    run(200000, function(sim)
-        if not gone and g_time - sim.startTime > 2 * C.RIG_WAIT_MS then
-            gone = true
-            other.rootNode = { x = 115, y = 0, z = -78 }
-        end
-        return false
-    end)
-    lu.assertTrue(gone)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(countStones(), 0, 'stones left next to the other rig')
-    lu.assertEquals(sim.s.ledger:getAreas(), 0, 'nothing left over')
-end
-
---- Two rigs on one field: a lane nearer to the other working rig costs OTHER_RIG_ZONE_PENALTY more, so each rig
---- keeps to its own side first.
-function TestRockPickerStrategy:testEachRigKeepsToItsOwnSide()
-    newSim(160, 80, { capacity = 4000 })
-    sim.x, sim.z, sim.dx, sim.dz = 88, -40, 0, 1
-    -- the east row nearer to the rig, the other rig next to it
-    addStones(30, 40, 40, 41)
-    addStones(120, 40, 130, 41)
-    local other = { name = 'picker 2', rootNode = { x = 135, y = 0, z = -60 } }
-    other.getIsAIActive = function() return true end
-    other.getRootVehicle = function(v) return v end
-    other.getLastSpeed = function() return 0 end
-    table.insert(g_currentMission.vehicleSystem.vehicles, other)
-    local first
-    run(100000, function(sim)
-        if not first and sim.lowered then
-            first = sim.x
-        end
-        return first ~= nil
-    end)
-    lu.assertNotNil(first)
-    lu.assertTrue(first < 88, string.format('the first pass at x %.1f, on the other rig\'s side', first))
-    lu.assertTrue(C.OTHER_RIG_ZONE_PENALTY > 0)
-end
-
 --- Left-over cells are tried once more before the job ends (the audit of 2026-12-21: nothing reopened them). A
 --- vehicle parked on a row blocks it in every heading, so the cells are left over as blocked; it drives off later
 --- and the final round picks them. The reopen is once per job: a block that stays is reported, no loop.
@@ -3035,40 +2665,6 @@ function TestRockPickerStrategy:testRigTurnsOnClearGroundNextToTheField()
     lu.assertTrue(worstRig <= C.OUTSIDE_FIELD_MARGIN + 1, string.format('rig %.1f m outside', worstRig))
     lu.assertTrue(worstWork <= sim.s:getLoweringDistance(sim.s:getPickingSpeed()) + 0.5,
             string.format('work area lowered %.1f m outside', worstWork))
-end
-
---- Lanes locked by another picker, and each retry finds a lane that is then dropped (prepareLane false): the wait
---- still ends after DUMP_SITE_WAIT_MS. Before, the choice after a dropped lane started the wait again, 60 s for
---- each lane that failed.
-function TestRockPickerStrategy:testLockedLaneWaitIsNotRestartedByAFailedRetry()
-    newSim(60, 40, { capacity = 4000 })
-    addStones(20, 10, 24, 12)
-    local s, waitFrom, finishedAt
-    run(40000, function(sim)
-        if not s and sim.s.lanes and #sim.s.lanes > 0 and sim.s.state == sim.s.states.SELECTING_LANE then
-            s = sim.s
-            local fakeLane = s.lanes[1]
-            s.takePreparedLane = function() return nil end
-            s.chooseLane = function(self)
-                if self.state == self.states.WAITING_FOR_LOCKED_LANES then
-                    return fakeLane
-                end
-                return nil, true
-            end
-            s.prepareLane = function() return false end
-            local startFinishing = s.startFinishing
-            s.startFinishing = function(self, ...)
-                finishedAt = finishedAt or g_time
-                return startFinishing(self, ...)
-            end
-            waitFrom = g_time
-        end
-        return finishedAt ~= nil
-    end)
-    lu.assertNotNil(waitFrom, 'the case needs a lane choice')
-    lu.assertNotNil(finishedAt, 'the wait for locked lanes never ended')
-    lu.assertTrue(finishedAt - waitFrom <= C.DUMP_SITE_WAIT_MS + 5000,
-            string.format('waited %.0f s', (finishedAt - waitFrom) / 1000))
 end
 
 --- Stones at the west end of a 26 m wide field the rig can reach only over the ground next to it, with a row of
@@ -4468,35 +4064,6 @@ local function atFirstDump(check)
     lu.assertTrue(done, 'no dump')
 end
 
---- Another picker drives through the dump line for 10 s: its box blocks every sweep there. The points are not
---- failed (before, every point of every line was, and the job stopped full).
-function TestRockPickerStrategy:testAnotherRigInASweepDoesNotFailDumpPoints()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
-    local blockedUntil, numFailed = nil, 0
-    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
-        if blockedUntil and g_time < blockedUntil and self.state == self.states.SELECTING_DUMP then
-            self.lastSweepHit = { text = 'other picker', x = 0, z = 0, byRig = true }
-            return false
-        end
-        return isSweepClear(self, ...)
-    end
-    atFirstDump(function(s)
-        blockedUntil = g_time + 10000
-        local markFailed = s.dumpSites.markFailed
-        s.dumpSites.markFailed = function(...)
-            if g_time < blockedUntil then
-                numFailed = numFailed + 1
-            end
-            return markFailed(...)
-        end
-    end)
-    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
-    lu.assertEquals(numFailed, 0)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-end
-
 --- A rig that stands in every sweep for ever: the wait is bounded, the job ends.
 function TestRockPickerStrategy:testAStandingRigInEverySweepEndsTheJob()
     newSim(120, 80, { capacity = 200 })
@@ -4541,29 +4108,6 @@ function TestRockPickerStrategy:testTheHeapUnderThePickerDoesNotBoxTheRigIn()
     lu.assertTrue(done)
     lu.assertEquals(boxedAfter, boxedBefore)
     lu.assertFalse(reversed)
-end
-
---- No path to the dump point while another rig is near: the line waits, it is not dropped for the job.
-function TestRockPickerStrategy:testNoPathToADumpNextToAnotherRigKeepsTheLine()
-    newSim(120, 80, { capacity = 200 })
-    addStones(30, 30, 50, 36)
-    local failed, state = 0, nil
-    local isOtherRigNear = AIDriveStrategyRockPicker.isOtherRigNear
-    atFirstDump(function(s)
-        AIDriveStrategyRockPicker.isOtherRigNear = function() return true, false end
-        local markLineFailed = s.dumpSites.markLineFailed
-        s.dumpSites.markLineFailed = function(...)
-            failed = failed + 1
-            return markLineFailed(...)
-        end
-        local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
-        s:onPathfindingFailedFor({ kind = 'dump', candidate = candidate }, false)
-        state = s.state.name
-        AIDriveStrategyRockPicker.isOtherRigNear = isOtherRigNear
-    end)
-    AIDriveStrategyRockPicker.isOtherRigNear = isOtherRigNear
-    lu.assertEquals(failed, 0)
-    lu.assertEquals(state, 'SELECTING_DUMP')
 end
 
 --- No path to the dump point from a pose with no room to turn: back out and go for the same point again.
@@ -4674,7 +4218,7 @@ end
 function TestRockPickerStrategy:testSecondReviewOfTheFixes()
     newSim(120, 80, { capacity = 200 })
     addStones(30, 30, 50, 36)
-    local counts, state, same, waitKey = {}, nil, nil, 1
+    local counts, state, same = {}, nil, nil
     atFirstDump(function(s)
         local cells = { RockPickerPlanner.createCell(30, 20, 2, 4, 10) }
         local sweep = s:rebuildCluster({ clusterId = 1, patchId = 'c', failedPasses = 1 }, cells)
@@ -4682,13 +4226,6 @@ function TestRockPickerStrategy:testSecondReviewOfTheFixes()
             table.insert(counts, v.failedPasses or 0)
         end
         local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
-        s.rigBlockedSince['dump:' .. candidate.line.key] = 1
-        s.pathTarget = { kind = 'dump', candidate = candidate }
-        local startCourse = s.startCourse
-        s.startCourse = function() end
-        s:onPathfindingFinished(nil, true, s.course or Course.createStraightForwardCourse(s.vehicle, 5))
-        s.startCourse = startCourse
-        waitKey = s.rigBlockedSince['dump:' .. candidate.line.key]
         s.state, s.dumpAfterReverse, s.blockCooldownMs = s.states.REVERSING_OUT, candidate, 0
         s:onBlocked('a vehicle')
         state, same = s.state.name, s.nextDumpCandidate == candidate and s.dumpAfterReverse == nil
@@ -4697,7 +4234,6 @@ function TestRockPickerStrategy:testSecondReviewOfTheFixes()
     for _, n in ipairs(counts) do
         lu.assertEquals(n, 1)
     end
-    lu.assertNil(waitKey)
     lu.assertEquals(state, 'SELECTING_DUMP')
     lu.assertTrue(same)
 end

@@ -259,11 +259,10 @@ end
 --- the given position to the downstream end (F15).
 ---@param position table {x, y} of the picker
 ---@param heapProbe function|nil (point) -> true if a STONE heap is at the point
----@param skipLines table|nil line key -> true for lines to leave out this time
-function RockPickerDumpSites:getOrderedLines(position, heapProbe, skipLines)
+function RockPickerDumpSites:getOrderedLines(position, heapProbe)
     local ordered = {}
     for _, line in ipairs(self.lines) do
-        if not line.exhausted and not (skipLines and skipLines[line.key]) then
+        if not line.exhausted then
             local _, down = RockPickerDumpSites.getLineEnds(line)
             if heapProbe and line.heapS == nil then
                 line.heapS = false
@@ -305,10 +304,9 @@ end
 --- The next candidate that passes the geometry check (a), skipping cached failures.
 ---@param position table picker position {x, y}
 ---@param heapProbe function|nil
----@param skipLines table|nil line key -> true for lines to leave out this time (not exhausted)
 ---@return table|nil candidate
-function RockPickerDumpSites:getNextCandidate(position, heapProbe, skipLines)
-    for _, line in ipairs(self:getOrderedLines(position, heapProbe, skipLines)) do
+function RockPickerDumpSites:getNextCandidate(position, heapProbe)
+    for _, line in ipairs(self:getOrderedLines(position, heapProbe)) do
         for row = 0, RockPickerConstants.MAX_DUMP_ROWS - 1 do
             local maxS
             if row == 0 and line.heapS then
@@ -418,20 +416,19 @@ function RockPickerDumpSites:countDumpPoints(line)
     return n
 end
 
---- The session state shared by every picker on the field (F16): the last used dump point.
+--- The session state of the field (F16): the last used dump point, a later job goes on from it.
 function RockPickerDumpSites.toSharedState(candidate)
     return { lineKey = candidate.line.key, row = candidate.row, s = candidate.s }
 end
 
---- The point after the shared one, for a picker that joins a field where another picker already dumped.
----@param skipLines table|nil line key -> true for lines to leave out this time
+--- The point after the session's one, for a later dump or job on a field that already has a dump.
 ---@return table|nil candidate
-function RockPickerDumpSites:getCandidateAfterSharedState(shared, skipLines)
+function RockPickerDumpSites:getCandidateAfterSharedState(shared)
     if not shared then
         return nil
     end
     for _, line in ipairs(self.lines) do
-        if line.key == shared.lineKey and not line.exhausted and not (skipLines and skipLines[line.key]) then
+        if line.key == shared.lineKey and not line.exhausted then
             return self:getNextPointOnLine({ line = line, row = shared.row, s = shared.s })
         end
     end
