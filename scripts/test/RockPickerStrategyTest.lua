@@ -2595,6 +2595,44 @@ function TestRockPickerStrategy:testFinishPathKeepsTheRigInTheField()
     lu.assertNotNil(sim.s.pathTarget.tail, 'a closer goal with the straight to the marker, not the marker itself')
 end
 
+--- A heap between the finish goal and the start marker (loads45 a87d1761: dump 4 lay 2 m from where the job had
+--- started, and the straight back to the marker took the tractor and the picker over it at 12 km/h). The finish
+--- goal and the straight after it keep off every known heap.
+function TestRockPickerStrategy:testFinishStraightKeepsOffAHeap()
+    newSim(120, 80, { capacity = 4000 })
+    sim.startPosition = { 20, -40, 0 }
+    addStones(60, 40, 70, 41)
+    sim.directBlocked = true
+    -- behind the marker (heading into +y there), inside the straight from the goal to the marker
+    addKnownHeap(20, 30)
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    local target = sim.s.pathTarget
+    lu.assertEquals(target.kind, 'finish')
+    local G, u = RockPickerGeometry, { x = 0, y = 1 }
+    local r = sim.s.heapRadius + RockPickerConstants.PATH_HEAP_CLEARANCE
+    local d = target.tail and G.distance(target.goal, target.tail) or 0
+    for _, o in ipairs(G.getSweptRigOutlines(sim.s.rig, target.goal, u, d, 0)) do
+        lu.assertFalse(G.outlineIntersectsCircle(o, { x = 20, y = 30 }, r), 'the finish straight crosses the heap')
+    end
+end
+
+--- Heaps all around the start marker: there is no clear finish position, the job ends where the rig stands
+--- instead of driving over one.
+function TestRockPickerStrategy:testNoClearFinishPositionEndsInPlace()
+    newSim(120, 80, { capacity = 4000 })
+    sim.startPosition = { 20, -40, 0 }
+    addStones(60, 40, 70, 41)
+    for y = 0, 45, 5 do
+        addKnownHeap(20, y)
+    end
+    run(60000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    for _, c in ipairs(sim.contexts) do
+        lu.assertNotEquals(c.kind, 'finish', 'no drive to a finish position')
+    end
+end
+
 --- A tree on one side of a lane end: the U-turn to the other side is free, the lane is driven whole in one pass
 --- (the exit zone of a U-turn is about 20 m wide to one side; with one side only the lane was clipped). A dense
 --- row (one cell row full of stones), so the lane runs along it: scattered stones are cluster sweeps of any heading.

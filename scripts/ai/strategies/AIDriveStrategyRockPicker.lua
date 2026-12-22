@@ -3713,7 +3713,12 @@ function AIDriveStrategyRockPicker:updateFolding(dt)
             local dx, _, dz = localDirectionToWorld(self.invertedStartPositionMarkerNode, 0, 0, 1)
             local u = G.normalize({ x = dx, y = -dz })
             local goal, tail = self:getFinishGoal(toPure(x, z), u)
-            self:startPathfinding(goal, u, { kind = 'finish', goal = goal, tail = tail })
+            if goal then
+                self:startPathfinding(goal, u, { kind = 'finish', goal = goal, tail = tail })
+            else
+                self:info('A heap is at the start position, the job ends here')
+                self:finish()
+            end
         else
             self:finish()
         end
@@ -3726,24 +3731,49 @@ end
 --- the field, so the whole path to the finish was searched without the field rule and took the rig 2.5 m (box 4.5 m)
 --- outside. Only when the rig at the marker itself is off the field (the player started the job off it) the path
 --- goes there without the field rule.
+--- No goal and no straight after it is on a known heap: the straight is not searched, and in loads45 (a87d1761) a
+--- dump 2 m from the marker put the tractor and the picker over its heap. Then the rig stops short of the marker.
 ---@param marker table pure position of the finish marker
 ---@param u table its heading
----@return table goal
----@return table|nil tail where the straight after the goal ends (nil: the goal is the marker)
+---@return table|nil goal nil: no clear finish position, the job ends where the rig stands
+---@return table|nil tail where the straight after the goal ends (nil: the goal is the position)
 function AIDriveStrategyRockPicker:getFinishGoal(marker, u)
     local length = AIUtil.getLength(self.vehicle)
     if self.rig and self.field then
         for _, k in ipairs({ 1.5, 1, 0.5 }) do
             local goal = G.offset(marker, u, -k * length, 0)
-            if G.areOutlinesInsideField(G.getSweptRigOutlines(self.rig, goal, u, k * length, 0), self.field) then
+            local outlines = G.getSweptRigOutlines(self.rig, goal, u, k * length, 0)
+            if G.areOutlinesInsideField(outlines, self.field) and self:areOutlinesOffKnownHeaps(outlines) then
                 return goal, marker
             end
         end
-        if G.areOutlinesInsideField(G.getRigOutlines(self.rig, marker, u, 0), self.field) then
-            return marker, nil
+        -- the marker itself without the straight, then short of it where the rig is clear of the heaps
+        for _, k in ipairs({ 0, 1, 2, 3 }) do
+            local goal = G.offset(marker, u, -k * length, 0)
+            local outlines = G.getRigOutlines(self.rig, goal, u, 0)
+            if G.areOutlinesInsideField(outlines, self.field) and self:areOutlinesOffKnownHeaps(outlines) then
+                return goal, nil
+            end
         end
     end
-    return G.offset(marker, u, -1.5 * length, 0), marker
+    local goal = G.offset(marker, u, -1.5 * length, 0)
+    if self.rig and not self:areOutlinesOffKnownHeaps(G.getSweptRigOutlines(self.rig, goal, u, 1.5 * length, 0)) then
+        return nil, nil
+    end
+    return goal, marker
+end
+
+--- Does every outline keep off the discs of the known heaps (the radius of the pathfinder node check)?
+function AIDriveStrategyRockPicker:areOutlinesOffKnownHeaps(outlines)
+    local r = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
+    for _, h in ipairs(self:getKnownHeaps()) do
+        for _, o in ipairs(outlines) do
+            if G.outlineIntersectsCircle(o, h, r) then
+                return false
+            end
+        end
+    end
+    return true
 end
 
 function AIDriveStrategyRockPicker:finish()
