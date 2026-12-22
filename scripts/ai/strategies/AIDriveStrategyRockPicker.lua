@@ -618,8 +618,10 @@ function AIDriveStrategyRockPicker:getHeapFillTypes()
 end
 
 --- No heap in any outline (see getHeapFillTypes), from the height map itself (DensityMapHeightUtil, a
---- parallelogram given by three corners). For the choice of a dump point only: no dump on an existing heap (E2).
-function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
+--- parallelogram given by three corners). STONE only for the choice of a dump point (no dump on an existing heap,
+--- E2): paths do not keep off stone heaps yet. Manure, lime, beet and other heaps are kept off everywhere.
+---@param withStone boolean|nil STONE heaps count too
+function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
         -- makeBox order: back right, front right, front left, back left
@@ -636,7 +638,8 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
             -- one query for "anything on the ground here", the fill types only then
             if DensityMapHeightUtil.getFillTypeAtArea(x0, z0, x1, z1, x2, z2) ~= FillType.UNKNOWN then
                 for _, ft in ipairs(self:getHeapFillTypes()) do
-                    local fillLevel = DensityMapHeightUtil.getFillLevelAtArea(ft, x0, z0, x1, z1, x2, z2)
+                    local fillLevel = (withStone or ft ~= FillType.STONE) and
+                            DensityMapHeightUtil.getFillLevelAtArea(ft, x0, z0, x1, z1, x2, z2)
                     if fillLevel and fillLevel > 0 then
                         self:debug('Sweep blocked by a heap (fill type %d, %.0f l) at %.1f/%.1f', ft, fillLevel, x0, z0)
                         self.lastSweepHit = { text = 'a heap', x = x0, z = z0 }
@@ -649,11 +652,11 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
     return true
 end
 
---- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles?
----@param checkHeaps boolean|nil also no heap on the ground (a dump point)
-function AIDriveStrategyRockPicker:isSweepClear(outlines, checkHeaps)
+--- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and of heaps?
+---@param withStone boolean|nil STONE heaps count too (a dump point)
+function AIDriveStrategyRockPicker:isSweepClear(outlines, withStone)
     self.lastSweepHit = nil
-    if checkHeaps and not self:isFreeOfHeaps(outlines) then
+    if not self:isFreeOfHeaps(outlines, withStone) then
         return false
     end
     if not self.sweepNode then

@@ -3599,6 +3599,26 @@ function TestRockPickerStrategy:testSecondPickerJoinsMidJob()
     lu.assertEquals(countStones(), 0)
 end
 
+--- A manure heap in the patch is an obstacle like a STONE heap (only windrows are driven over).
+function TestRockPickerStrategy:testManureHeapInThePatchIsNotDrivenOver()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(30, 30, 60, 36)
+    sim.groundFill = { { x = 45, z = -33, litres = 5000, fillType = FillType.MANURE } }
+    local overruns = 0
+    run(40000, function(sim)
+        local p = tractorPose()
+        local w = workCentre()
+        for _, q in ipairs({ p, w }) do
+            if math.sqrt((q.x - 45) ^ 2 + (q.y - 33) ^ 2) < 1.5 then
+                overruns = overruns + 1
+            end
+        end
+        return false
+    end)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(overruns, 0, 'drove over the manure heap')
+end
+
 --- A contract field with the land around it not the farm's either: the engine refuses the ground dump
 --- (Dischargeable.lua:910-935, canFarmAccessLand false off own land). When full the job stops with the rock picker
 --- full message, does not dump and destroys nothing (spec 17); the stones up to then are picked.
