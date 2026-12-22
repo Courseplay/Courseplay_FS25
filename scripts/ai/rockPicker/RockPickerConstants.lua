@@ -52,7 +52,7 @@ RockPickerConstants = {
     --- with driving off the side of the field as long as there are no obstructions"): up to OUTSIDE_FIELD_MARGIN
     --- beyond the boundary, where the ground is the farm's own land, no other field, no water and no steeper than
     --- OUTSIDE_MAX_SLOPE; trees, fences, buildings and vehicles there are found by the physics checks
-    --- (isSweepClear, the pathfinder's collision check), heaps by the heap islands. The margin is the
+    --- (isSweepClear, the pathfinder's collision check). The margin is the
     --- coordinator's conservative cap; no source for any of these values.
     ALLOW_OUTSIDE_FIELD = true,
     --- m. 11: after a dump DUMP_OUTSIDE_CLEARANCE out of the field the offset picker swings out to 9.9 m on the U-turn
@@ -151,9 +151,6 @@ RockPickerConstants = {
     --- A field boundary detection that is not running and gave no boundary is given this long before the job
     --- stops, ms of update time (it ended without a polygon, for instance with the start position off the field).
     FIELD_BOUNDARY_GRACE_MS = 1000,
-    --- The path to a lane, to a dump point and to the finish position keeps the rig boxes in the field and off
-    --- the job's own heaps (pathfinder node validator). A heap counts as a disc of the heap radius plus this, m.
-    PATH_HEAP_CLEARANCE = 0.5,
     --- A node articulation (tractor heading minus picker heading) larger than this is not a real picker heading
     --- (the pathfinder's goal nodes carry 0): the rig is checked straight then, degrees.
     MAX_TRUSTED_ARTICULATION_DEG = 75,
@@ -301,7 +298,7 @@ RockPickerConstants = {
     --- the others stay. LARGE: the stones a roller leaves, values above minValue.
     ROCK_SIZE_ALL = 1,
     ROCK_SIZE_LARGE = 2,
-    --- m: the lowered work strip on such an approach stays this far inside the field and away from heaps (the
+    --- m: the lowered work strip on such an approach stays this far inside the field (the
     --- trailer model of the picker in the curve, its error); no source.
     KEEP_LOWERED_BUFFER = 0.5,
     --- ms: the picker is raised when the next pass has not started this long after the lane end (a bound on the

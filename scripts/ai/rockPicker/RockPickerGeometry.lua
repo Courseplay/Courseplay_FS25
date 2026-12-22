@@ -568,34 +568,6 @@ function G.getApproachCost(p, u, goal, h, turningRadius)
     return dist + turningRadius * (G.getHeadingChange(u, toGoal) + G.getHeadingChange(toGoal, h))
 end
 
---- A prepared polygon (12 corners) that contains the disc of radius r around c: a known heap as an island of
---- the field the lanes are planned in, so that no lead-in, lane or exit zone touches it.
-function G.makeHeapPolygon(c, r)
-    local n = 12
-    local R = r / math.cos(math.pi / n)
-    local points = {}
-    for i = 0, n - 1 do
-        local a = 2 * math.pi * i / n
-        table.insert(points, { x = c.x + R * math.cos(a), y = c.y + R * math.sin(a) })
-    end
-    return G.preparePolygon(points)
-end
-
---- The field with every heap disc as one more island (the field itself is not changed).
----@param field table {boundary, islands}
----@param heaps table array of heap centres
----@param r number disc radius
-function G.addHeapIslands(field, heaps, r)
-    local islands = {}
-    for _, island in ipairs(field.islands or {}) do
-        table.insert(islands, island)
-    end
-    for _, h in ipairs(heaps or {}) do
-        table.insert(islands, G.makeHeapPolygon(h, r))
-    end
-    return { boundary = field.boundary, islands = islands, outside = field.outside }
-end
-
 --- The field without the ground next to it: the work strip of a pass stays in the field itself.
 function G.withoutOutside(field)
     if not field.outside then
@@ -604,31 +576,11 @@ function G.withoutOutside(field)
     return { boundary = field.boundary, islands = field.islands }
 end
 
---- Does the convex outline (array of points) touch the disc of radius r around c?
-function G.outlineIntersectsCircle(outline, c, r)
-    if G.isPointInPolygon(outline, c) then
-        return true
-    end
-    local n = #outline
-    for i = 1, n do
-        if G.pointToSegmentDistance(c, outline[i], outline[i % n + 1]) <= r then
-            return true
-        end
-    end
-    return false
-end
-
 --- A node validator for the pathfinder (PathfinderContext nodeValidator): a node is valid when the whole rig
---- (tractor box, picker box turned to the node's picker heading) is inside the field and off every heap disc.
+--- (tractor box, picker box turned to the node's picker heading) is inside the field.
 ---@param rig table measured rig
 ---@param options table
 ---   field          {boundary, islands} or nil: no field check
----   heaps          array of {x, y} heap centres (pure frame)
----   heapRadius     m, the disc of a heap (radius plus clearance)
----   exempt         array of {point, radius, heaps, alongPath}: the heaps in the set `heaps` (heap -> true) do not
----                  count for a node closer than radius to point (and, with alongPath, less than radius along the
----                  path, node.d). The start of a path after a dump (the fresh heap under the back of the picker,
----                  the rig drives away from it) and the end of a path to a dump at an existing heap.
 ---   maxArticulation radians, a picker heading further than this from the tractor heading is not trusted
 ---@return function (node, ignoreTrailer) -> boolean, node in the State3D frame (x, y = -z, t, tTrailer, d)
 --- Is p inside the field and farther than r from its boundary and from every island (bounding boxes first)?
@@ -671,21 +623,10 @@ function G.getRigReach(rig)
 end
 
 function G.createRigNodeValidator(rig, options)
-    local field, heaps, heapRadius = options.field, options.heaps or {}, options.heapRadius or 0
-    local exempt = options.exempt or {}
+    local field = options.field
     local maxArticulation = options.maxArticulation or math.pi / 2
     -- most nodes are well inside the field: one point check instead of the rig outlines
     local reach = G.getRigReach(rig)
-    local function isExempt(h, T, d)
-        for _, e in ipairs(exempt) do
-            -- the analytic nodes of the pathfinder carry d = 0: only the distance counts for them
-            if e.heaps[h] and G.distance(T, e.point) < e.radius and
-                    (not e.alongPath or not d or d <= 0 or d < e.radius) then
-                return true
-            end
-        end
-        return false
-    end
     -- options.stats: counts of the checks and the rejects by cause, for the log of a failed search
     local stats = options.stats
     return function(node, ignoreTrailer)
@@ -710,35 +651,8 @@ function G.createRigNodeValidator(rig, options)
             end
             return false
         end
-        for _, h in ipairs(heaps) do
-            for _, o in ipairs(outlines) do
-                if G.outlineIntersectsCircle(o, h, heapRadius) then
-                    if isExempt(h, T, node.d) then
-                        break
-                    end
-                    if stats then
-                        stats.onHeap = stats.onHeap + 1
-                    end
-                    return false
-                end
-            end
-        end
         return true
     end
-end
-
---- The heaps (set) whose disc of radius r touches the straight rig at T, u.
-function G.getHeapsUnderRig(rig, T, u, heaps, r)
-    local set = {}
-    for _, h in ipairs(heaps) do
-        for _, o in ipairs(G.getRigOutlines(rig, T, u, 0)) do
-            if G.outlineIntersectsCircle(o, h, r) then
-                set[h] = true
-                break
-            end
-        end
-    end
-    return set
 end
 
 --- Outlines covering the rig while it drives straight from T0 forward by distance d (d >= 0).

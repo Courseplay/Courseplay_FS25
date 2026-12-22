@@ -526,7 +526,7 @@ function AIDriveStrategyRockPicker:onScanFinished()
 end
 
 function AIDriveStrategyRockPicker:startPlanning(cells)
-    self.planner = RockPickerPlanner(cells, self:getPlanningField(), self.rig, self.laneSpacing, self.cellSize)
+    self.planner = RockPickerPlanner(cells, self.field, self.rig, self.laneSpacing, self.cellSize)
     self.state = self.states.PLANNING
 end
 
@@ -534,18 +534,11 @@ function AIDriveStrategyRockPicker:onPlanFinished()
     -- the stone area at the first scan, for the share cleared in the HUD
     self.areaAtScan = self.areaAtScan or self.ledger:getAreas()
     self.lanes = self.planner:getLanes()
-    local unreachable, underHeaps = {}, {}
-    for _, c in ipairs(self.planner:getUnreachableCells()) do
-        table.insert(self:isUnderKnownHeap(c) and underHeaps or unreachable, c)
-    end
+    local unreachable = self.planner:getUnreachableCells()
     if #unreachable > 0 then
         local n = self:excludeUnreachable(unreachable)
         self:info('%d cells can not be reached by any lane (field edge or islands), %d of them next to an object ' ..
                 'outside the field', #unreachable, n)
-    end
-    if #underHeaps > 0 then
-        self.ledger:exclude(underHeaps, RockPickerLedger.UNDER_PILE)
-        self:info('%d cells are under or next to a heap', #underHeaps)
     end
     local litres = RockPickerPlanner.getPlannedLitres(self.lanes)
     self.stats.lanesPlanned = self.stats.lanesPlanned + #self.lanes
@@ -599,7 +592,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Collision sweep (C11 with E3, F15 c)
 ------------------------------------------------------------------------------------------------------------------------
---- The fill types whose heaps are obstacles of the sweep: every height type but the windrows. Windrows are the
+--- The fill types whose heaps a dump point's sweep must not touch: every height type but the windrows. Windrows are the
 --- windrow fill type of each fruit type (FruitTypeDesc.lua:436-441, an object with .index as BaleWrapMission.lua:93
 --- reads it, straw for instance) and every fill type named *_WINDROW (grass, and what a tedder makes of it).
 --- STONE is an obstacle (E2); manure, lime or beet heaps on the field too.
@@ -624,9 +617,8 @@ function AIDriveStrategyRockPicker:getHeapFillTypes()
     return self.heapFillTypes
 end
 
---- No heap in any outline (E2: STONE heaps are obstacles; see getHeapFillTypes), from the height map itself
---- (DensityMapHeightUtil, a parallelogram given by three corners). Any heap material counts, as in the in-game
---- check of E2 (the rig box never overlaps a STONE heap).
+--- No heap in any outline (see getHeapFillTypes), from the height map itself (DensityMapHeightUtil, a
+--- parallelogram given by three corners). For the choice of a dump point only: no dump on an existing heap (E2).
 function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
@@ -657,11 +649,11 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines)
     return true
 end
 
---- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and heaps?
----@param heapOutlines table|nil outlines checked for heaps, default the same outlines
-function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
+--- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles?
+---@param checkHeaps boolean|nil also no heap on the ground (a dump point)
+function AIDriveStrategyRockPicker:isSweepClear(outlines, checkHeaps)
     self.lastSweepHit = nil
-    if not self:isFreeOfHeaps(heapOutlines or outlines) then
+    if checkHeaps and not self:isFreeOfHeaps(outlines) then
         return false
     end
     if not self.sweepNode then
@@ -669,7 +661,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, heapOutlines)
     end
     -- Objects, trees and vehicles. The default flags have no TERRAIN_DELTA bit ("Tip anything",
     -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
-    -- (PathfinderCollisionDetector.lua:86-88). Heaps are checked above instead (E2).
+    -- (PathfinderCollisionDetector.lua:86-88). A dump point's heaps are checked above instead (E2).
     local detector = RockPickerCollision.createDetector(self.vehicle)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
@@ -937,7 +929,7 @@ function AIDriveStrategyRockPicker:onLaneChosen(lane, p, u, numExact, reversedIs
         end
     elseif lane and reversedIsCheaper[lane] then
         local reversed = RockPickerPlanner.reverseLane(lane)
-        local fitted = RockPickerPlanner.fitLane(reversed, self:getPlanningField(), self.rig, self.leadIn,
+        local fitted = RockPickerPlanner.fitLane(reversed, self.field, self.rig, self.leadIn,
                 C.RIG_BOX_BUFFER, reversed.h)
         if fitted and #fitted.cells == #lane.cells then
             self:debug('Lane %d is driven the other way, as lane %d', lane.id, fitted.id)
@@ -988,7 +980,7 @@ end
 
 --- A cluster sweep whose cells changed (picked meanwhile): the sweeps through the cells left, nil if none fits.
 function AIDriveStrategyRockPicker:rebuildCluster(lane, cells)
-    local sweeps = RockPickerPlanner.getClusterSweeps(cells, self:getPlanningField(), self.rig, self.leadIn,
+    local sweeps = RockPickerPlanner.getClusterSweeps(cells, self.field, self.rig, self.leadIn,
             C.RIG_BOX_BUFFER, self.cellSize, self.rig.work.width,
             { isCluster = true, clusterId = lane.clusterId, patchId = lane.patchId, maxGap = lane.maxGap,
               failedPasses = lane.failedPasses })
@@ -1096,11 +1088,11 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
         n = math.max(n, 1)
         if n < #lane.cells then
             local short = RockPickerPlanner.subLane(lane, 1, n)
-            while n > 1 and not RockPickerPlanner.doesLaneFitAsDriven(short, self:getPlanningField(), self.rig, self.leadIn, C.RIG_BOX_BUFFER) do
+            while n > 1 and not RockPickerPlanner.doesLaneFitAsDriven(short, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER) do
                 n = n - 1
                 short = RockPickerPlanner.subLane(lane, 1, n)
             end
-            local fits, turnLeft = RockPickerPlanner.doesLaneFitAsDriven(short, self:getPlanningField(), self.rig, self.leadIn, C.RIG_BOX_BUFFER)
+            local fits, turnLeft = RockPickerPlanner.doesLaneFitAsDriven(short, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER)
             if not fits then
                 if RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
                     self:startDump()
@@ -1133,7 +1125,7 @@ end
 ---@return boolean|nil turnLeft the side of the exit zone
 function AIDriveStrategyRockPicker:isLaneClear(lane)
     self.laneBlockHit = nil
-    local field = self:getPlanningField()
+    local field = self.field
     local _, TE, TL = RockPickerPlanner.getLanePoses(lane, self.rig, self.leadIn)
     local body = G.getSweptRigOutlines(self.rig, TL, lane.h, self.leadIn + lane.length, C.RIG_BOX_BUFFER)
     if not G.areOutlinesInsideField(body, field) then
@@ -1168,7 +1160,7 @@ function AIDriveStrategyRockPicker:isLaneClear(lane)
         return false
     end
     local bodyChecked = false
-    -- the U-turn at the lane end, or after driving straight on (EXIT_STRAIGHTS): a heap or the edge to one side of
+    -- the U-turn at the lane end, or after driving straight on (EXIT_STRAIGHTS): an obstacle or the edge to one side of
     -- the lane end does not block a U-turn a few metres on
     for _, straight in ipairs(C.EXIT_STRAIGHTS) do
         local TX = G.offset(TE, lane.h, straight, 0)
@@ -1222,7 +1214,7 @@ function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
             end
         end
     elseif lane.isSingleLanePatch then
-        for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self:getPlanningField(), self.rig, self.leadIn,
+        for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self.field, self.rig, self.leadIn,
                 self.laneSpacing, C.RIG_BOX_BUFFER)) do
             local clear = true
             for _, l in ipairs(option.lanes) do
@@ -1322,7 +1314,7 @@ end
 ---@return table cells that do not fit reversed
 function AIDriveStrategyRockPicker:fitReversed(lane, keep)
     local reversed = RockPickerPlanner.reverseLane(lane)
-    local fitted, dropped = RockPickerPlanner.fitLane(reversed, self:getPlanningField(), self.rig, self.leadIn, C.RIG_BOX_BUFFER,
+    local fitted, dropped = RockPickerPlanner.fitLane(reversed, self.field, self.rig, self.leadIn, C.RIG_BOX_BUFFER,
             reversed.h)
     if #dropped > 0 and not keep then
         self.ledger:exclude(dropped, RockPickerLedger.BLOCKED)
@@ -1343,39 +1335,6 @@ function AIDriveStrategyRockPicker:createContext(nodeValidator, maxIterations)
                                           :nodeValidator(nodeValidator)
                                           :maxIterations(maxIterations or C.PATH_MAX_ITERATIONS)
                                           :shiftTowedImplementBox(true)
-end
-
---- Heaps this job and earlier jobs dumped on this field in this session (centres, pure frame).
-function AIDriveStrategyRockPicker:getKnownHeaps()
-    self.session.heaps = self.session.heaps or {}
-    self.session.heaps[self.fieldKey] = self.session.heaps[self.fieldKey] or {}
-    return self.session.heaps[self.fieldKey]
-end
-
-function AIDriveStrategyRockPicker:addKnownHeap(p)
-    local heaps = self:getKnownHeaps()
-    for _, h in ipairs(heaps) do
-        if G.distance(h, p) < 1 then
-            return
-        end
-    end
-    table.insert(heaps, { x = p.x, y = p.y })
-end
-
---- The field the lanes are planned and clipped in: the field with every known heap of this field as an island
---- (disc of the heap radius + PATH_HEAP_CLEARANCE, the same disc the pathfinder node check keeps off). So no
---- lead-in, lane or exit zone is planned over a heap, and the pathfinder goal of a lane is never on one. In game
---- (ab-1220-g) the second job on a field with a heap 9 m before the patch planned every lane to start next to the
---- heap: goal invalid or no path for all of them, and the job stopped with "no path". The field itself (dump
---- sites, the node check, the start checks) stays without these islands.
-function AIDriveStrategyRockPicker:getPlanningField()
-    local heaps = self:getKnownHeaps()
-    if not self.planningField or self.planningFieldHeaps ~= #heaps or self.planningFieldBase ~= self.field then
-        self.planningField = G.addHeapIslands(self.field, heaps, (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE)
-        self.planningFieldHeaps = #heaps
-        self.planningFieldBase = self.field
-    end
-    return self.planningField
 end
 
 --- Ground next to the field the rig may drive on (C.ALLOW_OUTSIDE_FIELD): land the farm may use, no field (not
@@ -1490,7 +1449,6 @@ function AIDriveStrategyRockPicker:hasObjectNear(x, y, z)
     return hits > 0
 end
 
---- Is the cell under a known heap disc?
 --- Excludes cells out of reach: NEXT_TO_OBJECT those with an object found next to the field within
 --- OBJECT_REPORT_REACH (hasObjectNear), UNREACHABLE the others.
 ---@return number the cells next to an object
@@ -1512,30 +1470,11 @@ function AIDriveStrategyRockPicker:excludeUnreachable(cells)
     return #nearObject
 end
 
-function AIDriveStrategyRockPicker:isUnderKnownHeap(cell)
-    local r = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
-    for _, h in ipairs(self:getKnownHeaps()) do
-        if G.distance(h, cell) < r + (cell.size or 0) / 2 then
-            return true
-        end
-    end
-    return false
-end
-
---- Where the discharge node is now (pure frame), nil if the picker has none.
-function AIDriveStrategyRockPicker:getDischargePoint()
-    local dischargeNode = self.pickerController.getDischargeNode and self.pickerController:getDischargeNode()
-    if dischargeNode and dischargeNode.node then
-        local x, _, z = getWorldTranslation(dischargeNode.node)
-        return toPure(x, z)
-    end
-end
-
 --- The pathfinder node check of every path of the job (lane, dump, finish): the CP pathfinder only charges a
 --- penalty off any field and checks the tractor's position, so a path could take the rig, with the picker 2.6 m
 --- out to the side, well outside this field and over the job's own heaps (in game 2026-12-20: 43 samples up to
---- 9 m outside, the picker over the first heap on the way to the next lane). The validator keeps the whole rig
---- (picker at the node's picker heading) inside the field polygon and off the known heap discs.
+--- 9 m outside). The validator keeps the whole rig (picker at the node's picker heading) inside the field
+--- polygon.
 ---@param goalPoint table pure frame goal of the path
 ---@param h table goal heading
 ---@param target table the path target {kind, ...}
@@ -1562,32 +1501,18 @@ function AIDriveStrategyRockPicker:createNodeValidator(goalPoint, h, target, fro
         self:debug('Finish position off the field: the rig is not kept in the field on this path')
         field = nil
     end
-    local heaps = self:getKnownHeaps()
-    local heapRadius = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
-    local rigLength = G.getRigLength(self.rig)
-    -- the heap the rig just dumped lies under the back of the picker: it drives away from it
-    local exempt = { { point = pose, radius = rigLength, alongPath = true,
-                       heaps = G.getHeapsUnderRig(self.rig, pose, u, heaps, heapRadius) } }
-    if target.kind == 'dump' then
-        -- a dump at (or one spacing up the line from) an existing heap ends with the picker next to it
-        table.insert(exempt, { point = goalPoint, radius = rigLength,
-                               heaps = G.getHeapsUnderRig(self.rig, goalPoint, h, heaps, heapRadius) })
-    end
-    local stats = { calls = 0, outsideField = 0, onHeap = 0 }
+    local stats = { calls = 0, outsideField = 0 }
     local info = { stats = stats, fieldChecked = field ~= nil, from = pose, fromU = u, goal = goalPoint, h = h,
                    target = target }
     return G.createRigNodeValidator(self.rig, {
         field = field,
-        heaps = heaps,
-        heapRadius = heapRadius,
-        exempt = exempt,
         maxArticulation = math.rad(C.MAX_TRUSTED_ARTICULATION_DEG),
         stats = stats,
     }), field ~= nil, info
 end
 
 --- One line per failed search (scatter-1221-c: 21 of 26 searches failed on field 44 and the log said only "no
---- path"): where from and to, the budget, the node check's rejects by cause (outside the field, on a heap; the
+--- path"): where from and to, the budget, the node check's rejects (outside the field; the
 --- physics collisions with the picker box moved by its hitch offset are checked before it and not counted here),
 --- and whether the rig can turn back where the search started (a U-turn fits to one side).
 function AIDriveStrategyRockPicker:logFailedSearch(info, maxIterations, how)
@@ -1604,10 +1529,10 @@ function AIDriveStrategyRockPicker:logFailedSearch(info, maxIterations, how)
     local st = info.stats
     self:info('No path to %s (%s): from %.1f/%.1f heading %.0f to %.1f/%.1f heading %.0f, %.0f m, at most %d ' ..
             'iterations; field rule %s, picker box moved by its hitch offset; node check %d nodes, %d outside the ' ..
-            'field, %d on heaps; U-turn room at the start %s', what, how or 'search', fx, fz,
+            'field; U-turn room at the start %s', what, how or 'search', fx, fz,
             math.deg(G.toAngle(info.fromU)), gx, gz, math.deg(G.toAngle(info.h)), G.distance(info.from, info.goal),
-            maxIterations or 0, info.fieldChecked and 'on' or 'off', st.calls, st.outsideField, st.onHeap,
-            G.canTurnBack(self.rig, info.from, info.fromU, self:getPlanningField(), 0) and 'yes' or 'no')
+            maxIterations or 0, info.fieldChecked and 'on' or 'off', st.calls, st.outsideField,
+            G.canTurnBack(self.rig, info.from, info.fromU, self.field, 0) and 'yes' or 'no')
 end
 
 --- Drives to a pose; target = {kind, lane | candidate}, the straight part after the goal is appended. In this
@@ -1655,16 +1580,14 @@ function AIDriveStrategyRockPicker:startPathfinding(goalPoint, h, target)
 end
 
 --- The fallback when the forward search to a lane or to the finish failed: one search that may reverse, with the
---- same node check (the rig in the field, off the heaps) and the long budget. In transit only: the picker is raised
+--- same node check (the rig in the field) and the long budget. In transit only: the picker is raised
 --- on the way to a lane and to the finish, and the tip is closed (getDriveData). Not for a dump approach (the heap
 --- is the goal). Needs the tool's reverser node (Degelman: toolReverserDirectionNode aiReverserNode) for
 --- Courseplay's AIReverseDriver (AIDriveStrategyCourse.lua:608-615).
 ---@return boolean true if the search was started
 function AIDriveStrategyRockPicker:startReverseSearch(target)
     if not C.ALLOW_REVERSE_FALLBACK or target.reverseSearch or not target.searchGoal or
-            (target.kind ~= 'lane' and target.kind ~= 'finish') or not self:hasReverserNode() or
-            next(self:getHeapsUnderPicker()) then
-        -- on a heap: reversing would push the picker into it
+            (target.kind ~= 'lane' and target.kind ~= 'finish') or not self:hasReverserNode() then
         return false
     end
     local validator, _, info = self:createNodeValidator(target.searchGoal, target.searchH, target)
@@ -1741,8 +1664,8 @@ function AIDriveStrategyRockPicker:getStartState()
 end
 
 --- A direct course from start to the goal pose (F9): the Dubins path of the pathfinder's own analytic solver,
---- forward only, used when the node check (the whole rig in the field, off the known heaps, at the picker heading
---- the path gives) accepts every point, no obstacle or unknown heap is in the rig boxes along it, and, with
+--- forward only, used when the node check (the whole rig in the field, at the picker heading
+--- the path gives) accepts every point, no obstacle is in the rig boxes along it, and, with
 --- "avoid fruit", no fruit is under the tractor. nil otherwise: the pathfinder then finds the way around.
 ---@param start State3D
 ---@param validator function node validator of the path (createNodeValidator)
@@ -1865,7 +1788,7 @@ function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, a
     -- the measured off-axle hitch (simulateTrailer), closer to the real picker heading in a U-turn than the
     -- hitch-at-the-direction-node model (bench E: 12 degrees off in the loop)
     G.simulateTrailer(self.rig, points, start.tTrailer or start.t)
-    -- d: the distance along the path, as on the pathfinder's nodes (the heap at the start is exempt only near it)
+    -- d: the distance along the path, as on the pathfinder's nodes
     local d = 0
     for i, n in ipairs(points) do
         if i > 1 then
@@ -1876,10 +1799,8 @@ function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, a
             return nil
         end
     end
-    -- rig boxes every sweep step; the heap ground check leaves out the first rig length: the heap just dumped
-    -- lies under the picker at the start (the node check knows it and exempts it there)
-    local outlines, heapOutlines = {}, {}
-    local rigLength = G.getRigLength(self.rig)
+    -- rig boxes every sweep step
+    local outlines = {}
     local avoidFruit = self.settings.avoidFruit:getValue() and PathfinderUtil.hasFruit
     local s, nextS = 0, 0
     for i, n in ipairs(points) do
@@ -1892,9 +1813,6 @@ function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, a
                     C.RIG_BOX_BUFFER)
             for _, o in ipairs(boxes) do
                 table.insert(outlines, o)
-                if s > rigLength then
-                    table.insert(heapOutlines, o)
-                end
             end
             if avoidFruit then
                 local x, z = toWorld(n)
@@ -1907,7 +1825,7 @@ function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, a
     if accept and not accept(points) then
         return nil
     end
-    if not self:isSweepClear(outlines, heapOutlines) then
+    if not self:isSweepClear(outlines) then
         return nil
     end
     local waypoints = {}
@@ -2161,26 +2079,7 @@ end
 --- fails whatever the goal.
 function AIDriveStrategyRockPicker:isBoxedIn()
     local p, u = self:getPose()
-    local field = self:getPlanningField()
-    local under = self:getHeapsUnderPicker()
-    if next(under) then
-        -- the heap just dumped lies under the picker: the rig drives forward off it
-        local others = {}
-        for _, h in ipairs(self:getKnownHeaps()) do
-            if not under[h] then
-                table.insert(others, h)
-            end
-        end
-        field = G.addHeapIslands(self.field, others, (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE)
-    end
-    return not G.canTurnBack(self.rig, p, u, field, 0)
-end
-
---- The known heaps (set) the picker stands on, the rig straight.
-function AIDriveStrategyRockPicker:getHeapsUnderPicker()
-    local p, u = self:getPose()
-    return G.getHeapsUnderRig({ boxes = { self.rig.boxes[#self.rig.boxes] } }, p, u, self:getKnownHeaps(),
-            (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE)
+    return not G.canTurnBack(self.rig, p, u, self.field, 0)
 end
 
 --- Is a planned lane left whose cells have not had a failed try yet, or a cluster with tries left and a heading
@@ -2211,7 +2110,7 @@ function AIDriveStrategyRockPicker:findBackOutLength()
         return nil
     end
     local p, u = self:getPose()
-    local field = self:getPlanningField()
+    local field = self.field
     for d = C.BACK_OUT_STEP, C.BACK_OUT_MAX_LENGTH, C.BACK_OUT_STEP do
         local T = G.offset(p, u, -d, 0)
         local swept = G.getSweptRigOutlines(self.rig, T, u, d, C.RIG_BOX_BUFFER)
@@ -2279,10 +2178,6 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
     if target.kind == 'lane' then
         local lane = target.lane
         if self:startBackingOut() then
-            return
-        end
-        if next(self:getHeapsUnderPicker()) and self:startMovingForward('No path from the heap just dumped') then
-            -- no search reverses from a heap: off it first, the lane's try not counted
             return
         end
         self.failedSearchesInRow = self.failedSearchesInRow + 1
@@ -2354,11 +2249,7 @@ function AIDriveStrategyRockPicker:startMovingForward(why)
     end
     local pose, u = self:getPose()
     local outlines = G.getSweptRigOutlines(self.rig, pose, u, C.START_FORWARD_MOVE, C.RIG_BOX_BUFFER)
-    -- heaps count only ahead of the rig: the one it just dumped lies under its back and it drives away from it
-    local b = G.getRigBounds(self.rig)
-    local ahead = { G.makeBox(pose, u, b.front, b.front + C.START_FORWARD_MOVE + C.RIG_BOX_BUFFER,
-            b.right - C.RIG_BOX_BUFFER, b.left + C.RIG_BOX_BUFFER) }
-    if not G.areOutlinesInsideField(outlines, self.field) or not self:isSweepClear(outlines, ahead) then
+    if not G.areOutlinesInsideField(outlines, self.field) or not self:isSweepClear(outlines) then
         return false
     end
     self.movedForward = true
@@ -2638,8 +2529,7 @@ end
 
 ---@param goal table|nil the end of the course when it is not the lane's lead-in start (a shorter lead-in)
 function AIDriveStrategyRockPicker:setPrepared(lane, course, from, u, how, goal)
-    self.prepared = { lane = lane, course = course, from = from, u = u, numHeaps = #self:getKnownHeaps(),
-                      numDumpTrips = self.numDumpTrips, goal = goal }
+    self.prepared = { lane = lane, course = course, from = from, u = u, numDumpTrips = self.numDumpTrips, goal = goal }
     self:debug('Approach to lane %d prepared (%s)', lane.id, how)
 end
 
@@ -2662,7 +2552,7 @@ function AIDriveStrategyRockPicker:discardPrepared(reason)
 end
 
 --- The prepared lane if its approach still holds (F10): the lane is still planned and every cell still holds
---- stones, no heap was added and no dump trip came in between, and the rig stands where the approach starts.
+--- stones, no dump trip came in between, and the rig stands where the approach starts.
 --- Anything else discards it, the lane is then chosen and planned now.
 ---@return table|nil lane
 function AIDriveStrategyRockPicker:takePreparedLane()
@@ -2688,8 +2578,6 @@ function AIDriveStrategyRockPicker:takePreparedLane()
     local p, u = self:getPose()
     if not planned then
         reason = 'the lane is no longer planned'
-    elseif #self:getKnownHeaps() ~= prepared.numHeaps then
-        reason = 'a heap was added'
     elseif self.numDumpTrips ~= prepared.numDumpTrips then
         reason = 'a dump trip came in between'
     elseif G.distance(p, prepared.from) > C.PREPARED_POSE_TOLERANCE or
@@ -3089,7 +2977,7 @@ end
 --- Whether the picker may stay lowered from this lane's end on the prepared approach to the next lane (audit item 7,
 --- 2026-12-21): forward only, at most KEEP_LOWERED_MAX_HOP long, the hopper not full, the tip closed, and the work
 --- strip of the picker (the trailer model from the lane end) KEEP_LOWERED_BUFFER inside the field itself (not the
---- ground next to it) and away from every heap. Obstacles: the approach was checked when it was prepared.
+--- ground next to it) Obstacles: the approach was checked when it was prepared.
 ---@return boolean
 ---@return number|string the approach length, or why not
 function AIDriveStrategyRockPicker:canKeepLoweredTo(prepared)
@@ -3141,13 +3029,13 @@ function AIDriveStrategyRockPicker:canKeepLoweredTo(prepared)
         return false, 'the picker did not report working on this lane'
     end
     G.simulateTrailer(self.rig, points, G.toAngle(lane.h))
-    local field = G.withoutOutside(self.planningField or self.field)
+    local field = G.withoutOutside(self.field)
     local b, w = C.KEEP_LOWERED_BUFFER, self.rig.work.width / 2
     for _, n in ipairs(points) do
         local uTrailer = G.fromAngle(n.tTrailer)
         local c = G.getWorkCentre(self.rig, n, G.fromAngle(n.t), uTrailer)
         if not G.isOutlineInsideField(G.makeBox(c, uTrailer, -0.5 - b, 0.5 + b, -w - b, w + b), field) then
-            return false, 'the work strip would leave the field or touch a heap'
+            return false, 'the work strip would leave the field'
         end
     end
     return true, length
@@ -3255,24 +3143,10 @@ function AIDriveStrategyRockPicker:setUpDumpSites()
     })
     self:info('Dump sites: %d lines, heap radius %.1f m, spacing %.1f m', #self.dumpSites:getLines(),
             self.heapRadius, spacing)
-    self:forgetRemovedHeaps()
     local first = self.dumpSites:getNextCandidate(self:getPose(), self:getHeapProbe())
     if first then
         local up, down = RockPickerDumpSites.getLineEnds(first.line)
         self.priorityLine = { a = up, b = down }
-    end
-end
-
---- A heap of an earlier job that the player has hauled away blocks nothing: the known heaps of this field with no
---- stones left on the ground are forgotten.
-function AIDriveStrategyRockPicker:forgetRemovedHeaps()
-    local heaps = self:getKnownHeaps()
-    local hasStones = self:getHeapProbe()
-    for i = #heaps, 1, -1 do
-        if not hasStones(heaps[i]) then
-            table.remove(heaps, i)
-            self.planningField = nil
-        end
     end
 end
 
@@ -3368,7 +3242,7 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             -- (b) the engine checks the land at every discharge tick, E14
             self:debug('Dump candidate %s: land not accessible for farm %d', candidate.key, self.farmId)
             self.dumpSites:markFailed(candidate)
-        elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate)) then
+        elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate), true) then
             -- (c) for instance the last heap in the exit zone: go on from this point
             self:debug('Dump candidate %s: blocked', candidate.key)
             self.dumpSites:markFailed(candidate)
@@ -3416,13 +3290,6 @@ function AIDriveStrategyRockPicker:updateDump(dt)
         self.numEmptyDumpsInRow = 0
         self.numDumps = self.numDumps + 1
         self.session.dumpSites[self.fieldKey] = RockPickerDumpSites.toSharedState(candidate)
-        -- the heap is an obstacle for every later path on this field (createNodeValidator); where the node
-        -- really is when it ends, and the planned point if the rig stopped somewhere else
-        self:addKnownHeap(candidate.D)
-        local actual = self:getDischargePoint()
-        if actual then
-            self:addKnownHeap(actual)
-        end
         local b = G.getRigBounds(self.rig)
         local n = self.ledger:excludeAround(candidate.D, self.heapRadius + (b.left - b.right) / 2 + 1)
         if n > 0 then
@@ -3547,12 +3414,7 @@ function AIDriveStrategyRockPicker:updateFolding(dt)
             local dx, _, dz = localDirectionToWorld(self.invertedStartPositionMarkerNode, 0, 0, 1)
             local u = G.normalize({ x = dx, y = -dz })
             local goal, tail = self:getFinishGoal(toPure(x, z), u)
-            if goal then
-                self:startPathfinding(goal, u, { kind = 'finish', goal = goal, tail = tail })
-            else
-                self:info('A heap is at the start position, the job ends here')
-                self:finish()
-            end
+            self:startPathfinding(goal, u, { kind = 'finish', goal = goal, tail = tail })
         else
             self:finish()
         end
@@ -3565,49 +3427,24 @@ end
 --- the field, so the whole path to the finish was searched without the field rule and took the rig 2.5 m (box 4.5 m)
 --- outside. Only when the rig at the marker itself is off the field (the player started the job off it) the path
 --- goes there without the field rule.
---- No goal and no straight after it is on a known heap: the straight is not searched, and in loads45 (a87d1761) a
---- dump 2 m from the marker put the tractor and the picker over its heap. Then the rig stops short of the marker.
 ---@param marker table pure position of the finish marker
 ---@param u table its heading
----@return table|nil goal nil: no clear finish position, the job ends where the rig stands
----@return table|nil tail where the straight after the goal ends (nil: the goal is the position)
+---@return table goal
+---@return table|nil tail where the straight after the goal ends (nil: the goal is the marker)
 function AIDriveStrategyRockPicker:getFinishGoal(marker, u)
     local length = AIUtil.getLength(self.vehicle)
     if self.rig and self.field then
         for _, k in ipairs({ 1.5, 1, 0.5 }) do
             local goal = G.offset(marker, u, -k * length, 0)
-            local outlines = G.getSweptRigOutlines(self.rig, goal, u, k * length, 0)
-            if G.areOutlinesInsideField(outlines, self.field) and self:areOutlinesOffKnownHeaps(outlines) then
+            if G.areOutlinesInsideField(G.getSweptRigOutlines(self.rig, goal, u, k * length, 0), self.field) then
                 return goal, marker
             end
         end
-        -- the marker itself without the straight, then short of it where the rig is clear of the heaps
-        for _, k in ipairs({ 0, 1, 2, 3 }) do
-            local goal = G.offset(marker, u, -k * length, 0)
-            local outlines = G.getRigOutlines(self.rig, goal, u, 0)
-            if G.areOutlinesInsideField(outlines, self.field) and self:areOutlinesOffKnownHeaps(outlines) then
-                return goal, nil
-            end
+        if G.areOutlinesInsideField(G.getRigOutlines(self.rig, marker, u, 0), self.field) then
+            return marker, nil
         end
     end
-    local goal = G.offset(marker, u, -1.5 * length, 0)
-    if self.rig and not self:areOutlinesOffKnownHeaps(G.getSweptRigOutlines(self.rig, goal, u, 1.5 * length, 0)) then
-        return nil, nil
-    end
-    return goal, marker
-end
-
---- Does every outline keep off the discs of the known heaps (the radius of the pathfinder node check)?
-function AIDriveStrategyRockPicker:areOutlinesOffKnownHeaps(outlines)
-    local r = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
-    for _, h in ipairs(self:getKnownHeaps()) do
-        for _, o in ipairs(outlines) do
-            if G.outlineIntersectsCircle(o, h, r) then
-                return false
-            end
-        end
-    end
-    return true
+    return G.offset(marker, u, -1.5 * length, 0), marker
 end
 
 function AIDriveStrategyRockPicker:finish()

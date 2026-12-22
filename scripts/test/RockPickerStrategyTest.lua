@@ -1338,48 +1338,6 @@ function TestRockPickerStrategy:testParkedVehicleReportedEveryUpdate()
     lu.assertEquals(countStones(), 0)
 end
 
---- A STONE heap from an earlier session lies in the stone patch: the rig never drives over it (E2: STONE heaps
---- are obstacles of the sweep, the lanes that reach it are clipped or blocked).
-function TestRockPickerStrategy:testOldHeapInThePatchIsNotDrivenOver()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(30, 30, 60, 36)
-    local heap = { x = 45, z = -33, litres = 1000 }
-    table.insert(sim.heaps, heap)
-    local overruns = 0
-    run(40000, function(sim)
-        local p = tractorPose()
-        local w = workCentre()
-        for _, q in ipairs({ p, w }) do
-            if math.sqrt((q.x - heap.x) ^ 2 + (q.y + heap.z) ^ 2) < 1.5 then
-                overruns = overruns + 1
-            end
-        end
-        return false
-    end)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(overruns, 0, 'drove over the old heap')
-end
-
---- A manure heap in the patch is an obstacle like a STONE heap (only windrows are driven over).
-function TestRockPickerStrategy:testManureHeapInThePatchIsNotDrivenOver()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(30, 30, 60, 36)
-    sim.groundFill = { { x = 45, z = -33, litres = 5000, fillType = FillType.MANURE } }
-    local overruns = 0
-    run(40000, function(sim)
-        local p = tractorPose()
-        local w = workCentre()
-        for _, q in ipairs({ p, w }) do
-            if math.sqrt((q.x - 45) ^ 2 + (q.y - 33) ^ 2) < 1.5 then
-                overruns = overruns + 1
-            end
-        end
-        return false
-    end)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(overruns, 0, 'drove over the manure heap')
-end
-
 --- Right after a dump the pathfinder finds an obstacle at the start (the picker next to its heap): the forward
 --- move is allowed, the heap under the back of the rig is not in its way.
 function TestRockPickerStrategy:testForwardMoveAfterADump()
@@ -1647,33 +1605,6 @@ function TestRockPickerStrategy:testEveryPathKeepsTheRigInTheField()
     lu.assertTrue(kinds.lane and kinds.dump, 'lane and dump paths checked')
 end
 
---- In game the picker drove over the first heap on the way to the next lane (samples 2 to 6 of ab-1220-f).
---- After a dump every path treats the job's heaps as discs to keep off, except the fresh heap under the back
---- of the picker at the start of the path, which the rig drives away from.
-function TestRockPickerStrategy:testPathsAfterADumpKeepOffTheHeaps()
-    newSim(120, 80, { capacity = 200 })
-    -- the pathfinder rows: no direct course (every path here is a search)
-    sim.directBlocked = true
-    addStones(30, 30, 50, 36)
-    run(40000)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertTrue(#sim.heaps >= 2, 'dumps')
-    local checked = 0
-    for _, c in ipairs(sim.contexts) do
-        if c.numHeaps > 0 then
-            local isValid = c.context._nodeValidator
-            local h = sim.heaps[1]
-            -- the tractor on the first heap, far along the path
-            lu.assertFalse(isValid(pathNode(h.x, -h.z, 0, 100)), 'over a heap')
-            -- the start pose of the path is valid, also right after a dump with the heap under the picker
-            lu.assertTrue(isValid(pathNode(c.pose.x, c.pose.y, G.toAngle(c.u), 0)), 'start pose')
-            checked = checked + 1
-        end
-    end
-    lu.assertTrue(checked > 0, 'paths after a dump')
-    lu.assertTrue(#sim.s:getKnownHeaps() >= 1, 'heaps known to the session')
-end
-
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
 --- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
 function TestRockPickerStrategy:testNoFieldBoundaryStops()
@@ -1722,41 +1653,6 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Fix rows of the second in-game run (ab-1220-g, 2026-12-20): a field used again after dumps
 ------------------------------------------------------------------------------------------------------------------------
-
---- A heap an earlier job dumped on this field (known to the session, on the ground).
-local function addKnownHeap(x, y, litres)
-    local session = RockPickerSession.get(g_currentMission)
-    session.heaps = session.heaps or {}
-    session.heaps.field7 = session.heaps.field7 or {}
-    table.insert(session.heaps.field7, { x = x, y = y })
-    table.insert(sim.heaps, { x = x, z = -y, litres = litres or 1100 })
-end
-
---- The scene of ab-1220-g: the first job dumped its first heap on the west dump line, 9 m before the stone patch
---- and inside its rows. The second job planned every lane to start at the west end, next to the heap: the
---- pathfinder goal was invalid (the rig at the lead-in start touches the heap disc) or there was no path, the
---- retry budget ran out and the job stopped with "no path" (413 m2 left, 0 passes). Now the lanes are planned
---- with the known heaps as islands: no lead-in, lane or exit zone on a heap, every goal valid, the job ends.
-function TestRockPickerStrategy:testSecondJobWithAHeapBeforeThePatch()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(17, 30, 57, 40)
-    addKnownHeap(8, 32.6)
-    local overruns = 0
-    run(60000, function()
-        local p, w = tractorPose(), workCentre()
-        for _, q in ipairs({ p, w }) do
-            if math.sqrt((q.x - 8) ^ 2 + (q.y - 32.6) ^ 2) < 2 then
-                overruns = overruns + 1
-            end
-        end
-        return false
-    end)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(sim.numGoalInvalid or 0, 0, 'lane goals on the heap')
-    lu.assertEquals(overruns, 0, 'drove over the heap')
-    -- the patch is picked except next to the heap (cells within the heap disc or its lead-in shadow)
-    lu.assertTrue(countStones() <= 0.15 * sim.numStones, string.format('%d of %d stones left', countStones(), sim.numStones))
-end
 
 --- A lane whose approach is blocked from one end (the pathfinder finds no path, goal valid) is driven from the
 --- other end, and that first failure does not use up the retry budget. Before, every such lane counted, the job
@@ -1998,27 +1894,6 @@ function TestRockPickerStrategy:testPreparedApproachDiscardedWhenCellsArePicked(
             end
             local scanned, occupied = sim.s.scanner:rescanCells({ c })
             sim.s.ledger:updateOccupancy(scanned, occupied)
-        end
-        return false
-    end)
-    lu.assertTrue(done, 'an approach was prepared')
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    lu.assertEquals(countStones(), 0)
-    lu.assertEquals(sim.s.stats.preparedHits, 0)
-    lu.assertTrue(sim.s.stats.preparedDiscards >= 1)
-end
-
---- A heap is added after the approach was prepared (another picker dumped): discarded, planned again.
-function TestRockPickerStrategy:testPreparedApproachDiscardedWhenAHeapIsAdded()
-    newSim(160, 80, { capacity = 4000 })
-    addStones(30, 30, 45, 32)
-    -- 55 m from the first row: a lane of its own
-    addStones(100, 30, 115, 32)
-    local done = false
-    run(40000, function(sim)
-        if sim.s.prepared and not done then
-            done = true
-            addKnownHeap(150, 70)
         end
         return false
     end)
@@ -2314,44 +2189,6 @@ function TestRockPickerStrategy:testFinishPathKeepsTheRigInTheField()
     local goal = sim.s.pathTarget.goal
     lu.assertTrue(G.areOutlinesInsideField(G.getRigOutlines(sim.s.rig, goal, { x = 0, y = 1 }, 0), sim.s.field))
     lu.assertNotNil(sim.s.pathTarget.tail, 'a closer goal with the straight to the marker, not the marker itself')
-end
-
---- A heap between the finish goal and the start marker (loads45 a87d1761: dump 4 lay 2 m from where the job had
---- started, and the straight back to the marker took the tractor and the picker over it at 12 km/h). The finish
---- goal and the straight after it keep off every known heap.
-function TestRockPickerStrategy:testFinishStraightKeepsOffAHeap()
-    newSim(120, 80, { capacity = 4000 })
-    sim.startPosition = { 20, -40, 0 }
-    addStones(60, 40, 70, 41)
-    sim.directBlocked = true
-    -- behind the marker (heading into +y there), inside the straight from the goal to the marker
-    addKnownHeap(20, 30)
-    run(60000)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    local target = sim.s.pathTarget
-    lu.assertEquals(target.kind, 'finish')
-    local G, u = RockPickerGeometry, { x = 0, y = 1 }
-    local r = sim.s.heapRadius + RockPickerConstants.PATH_HEAP_CLEARANCE
-    local d = target.tail and G.distance(target.goal, target.tail) or 0
-    for _, o in ipairs(G.getSweptRigOutlines(sim.s.rig, target.goal, u, d, 0)) do
-        lu.assertFalse(G.outlineIntersectsCircle(o, { x = 20, y = 30 }, r), 'the finish straight crosses the heap')
-    end
-end
-
---- Heaps all around the start marker: there is no clear finish position, the job ends where the rig stands
---- instead of driving over one.
-function TestRockPickerStrategy:testNoClearFinishPositionEndsInPlace()
-    newSim(120, 80, { capacity = 4000 })
-    sim.startPosition = { 20, -40, 0 }
-    addStones(60, 40, 70, 41)
-    for y = 0, 45, 5 do
-        addKnownHeap(20, y)
-    end
-    run(60000)
-    lu.assertEquals(sim.message.name, 'SUCCESS')
-    for _, c in ipairs(sim.contexts) do
-        lu.assertNotEquals(c.kind, 'finish', 'no drive to a finish position')
-    end
 end
 
 --- A tree on one side of a lane end: the U-turn to the other side is free, the lane is driven whole in one pass
@@ -3195,7 +3032,7 @@ function TestRockPickerStrategy:testLoggedFieldEndGoalsHaveNoApproachRoom()
         local W = G.getWorkCentre(s.rig, G.offset(TL, h, s.leadIn, 0), h, h)
         local lane = RockPickerPlanner.createLane({ RockPickerPlanner.createCell(0, 0, 1.97, 1, 1) }, h, W, 1.97)
         lane.start, lane.finish, lane.length = W, G.offset(W, h, 1, 0), 1
-        return RockPickerPlanner.hasApproachRoom(lane, s:getPlanningField(), s.rig, s.leadIn, C.RIG_BOX_BUFFER)
+        return RockPickerPlanner.hasApproachRoom(lane, s.field, s.rig, s.leadIn, C.RIG_BOX_BUFFER)
     end
     lu.assertFalse(hasRoom(-7.7, -183.4, 180))
     lu.assertFalse(hasRoom(-11.7, -193.2, 180))
@@ -4033,18 +3870,15 @@ function TestRockPickerStrategy:testNoLoweredApproachThatReversesOrLeavesTheFiel
     lu.assertFalse(s:canKeepLoweredTo({ lane = prepared.lane, course = course({ ahead(0), ahead(C.KEEP_LOWERED_MAX_HOP + 1) }) }),
             'too long')
     -- straight on 8 m: the work strip (2.6 m to the right of the tractor, rig()) in a field that holds it, then in
-    -- one that holds the tractor path only, then past a heap
+    -- one that holds the tractor path only
     local straight = { lane = prepared.lane, course = course({ ahead(0), ahead(4), ahead(8) }) }
     local function strip(right)
         return { boundary = G.preparePolygon(G.makeBox(TE, h, -12, 20, -right, 3)) }
     end
-    s.planningField = strip(6)
+    s.field = strip(6)
     lu.assertTrue(s:canKeepLoweredTo(straight), 'the work strip stays in the field')
-    s.planningField = strip(1.5)
+    s.field = strip(1.5)
     lu.assertFalse(s:canKeepLoweredTo(straight), 'the work strip leaves the field')
-    local w = G.getWorkCentre(s.rig, G.offset(TE, h, 4, 0), h)
-    s.planningField = G.addHeapIslands(strip(6), { w }, 0.5)
-    lu.assertFalse(s:canKeepLoweredTo(straight), 'the work strip touches a heap')
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -4082,34 +3916,6 @@ function TestRockPickerStrategy:testAStandingRigInEverySweepEndsTheJob()
     lu.assertTrue(sim.stopped)
 end
 
---- The heap just dumped lies under the picker: it is no reason to judge the rig boxed in (U-turn room is ahead),
---- and no search may reverse into it.
-function TestRockPickerStrategy:testTheHeapUnderThePickerDoesNotBoxTheRigIn()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(40, 30, 70, 32)
-    local boxedBefore, boxedAfter, reversed
-    local done = false
-    run(2000, function(sim)
-        local s = sim.s
-        if not done and s.state == s.states.SELECTING_LANE and s.rig then
-            done = true
-            local pose, u = s:getPose()
-            local box = s.rig.boxes[#s.rig.boxes]
-            local heap = G.offset(pose, u, (box.front + box.back) / 2, (box.left + box.right) / 2)
-            boxedBefore = s:isBoxedIn()
-            s.heapRadius = s.heapRadius or 2
-            s:addKnownHeap(heap)
-            boxedAfter = s:isBoxedIn()
-            reversed = s:startReverseSearch({ kind = 'lane', searchGoal = G.offset(pose, u, 20, 0), searchH = u })
-            return true
-        end
-        return false
-    end)
-    lu.assertTrue(done)
-    lu.assertEquals(boxedAfter, boxedBefore)
-    lu.assertFalse(reversed)
-end
-
 --- No path to the dump point from a pose with no room to turn: back out and go for the same point again.
 function TestRockPickerStrategy:testNoPathToADumpWhenBoxedInBacksOut()
     newSim(120, 80, { capacity = 200 })
@@ -4135,23 +3941,6 @@ function TestRockPickerStrategy:testNoPathToADumpWhenBoxedInBacksOut()
     lu.assertEquals(state, 'REVERSING_OUT')
     lu.assertEquals(after, 'SELECTING_DUMP')
     lu.assertTrue(same)
-end
-
---- A heap the player hauled away since the last job no longer blocks its spot.
-function TestRockPickerStrategy:testAHauledHeapIsForgotten()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(17, 30, 57, 40)
-    addKnownHeap(8, 32.6)
-    table.remove(sim.heaps)
-    local heaps
-    run(2000, function(sim)
-        if sim.s.dumpSites then
-            heaps = #sim.s:getKnownHeaps()
-            return true
-        end
-        return false
-    end)
-    lu.assertEquals(heaps, 0)
 end
 
 --- A client of a multiplayer game is told what was left: the server sends the figures, the client of the farm
@@ -4188,31 +3977,6 @@ function TestRockPickerStrategy:testTheFinishReportReachesTheClients()
     NetworkUtil = nil
 end
 
---- No path from the heap just dumped: a short move forward first, the lane's try not counted.
-function TestRockPickerStrategy:testNoPathFromTheDumpedHeapMovesForwardFirst()
-    newSim(120, 80, { capacity = 4000 })
-    addStones(40, 30, 70, 32)
-    local state, failed
-    local done = false
-    run(2000, function(sim)
-        local s = sim.s
-        if not done and s.state == s.states.SELECTING_LANE and s.rig and s.lanes and s.lanes[1] then
-            done = true
-            local pose, u = s:getPose()
-            local box = s.rig.boxes[#s.rig.boxes]
-            s.heapRadius = s.heapRadius or 2
-            s:addKnownHeap(G.offset(pose, u, (box.front + box.back) / 2, (box.left + box.right) / 2))
-            s.failedSearchesInRow = 0
-            s:onPathfindingFailedFor({ kind = 'lane', lane = s.lanes[1] }, false)
-            state, failed = s.state.name, s.failedSearchesInRow
-            return true
-        end
-        return false
-    end)
-    lu.assertEquals(state, 'MOVING_FORWARD')
-    lu.assertEquals(failed, 0)
-end
-
 --- A rebuilt rest keeps the failed passes on every heading; a blocked back-out still dumps; a passed dump search
 --- ends the line's wait.
 function TestRockPickerStrategy:testSecondReviewOfTheFixes()
@@ -4236,6 +4000,27 @@ function TestRockPickerStrategy:testSecondReviewOfTheFixes()
     end
     lu.assertEquals(state, 'SELECTING_DUMP')
     lu.assertTrue(same)
+end
+
+--- A heap lies where the first dump point is, one the look along the dump line did not see (it was not there then):
+--- the sweep of the dump point finds it and the job dumps elsewhere.
+function TestRockPickerStrategy:testNoDumpOnAnExistingHeap()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local heap
+    atFirstDump(function(s)
+        local D = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe()).D
+        heap = { x = D.x, z = -D.y, litres = 1000 }
+        table.insert(sim.heaps, heap)
+    end)
+    lu.assertTrue(#sim.heaps >= 2, 'dumps')
+    lu.assertEquals(heap.litres, 1000, 'dumped onto the heap')
+    for _, h in ipairs(sim.heaps) do
+        if h ~= heap then
+            local d = math.sqrt((h.x - heap.x) ^ 2 + (h.z - heap.z) ^ 2)
+            lu.assertTrue(d >= sim.s.heapRadius, string.format('a dump %.1f m from the heap', d))
+        end
+    end
 end
 
 os.exit(lu.LuaUnit.run())

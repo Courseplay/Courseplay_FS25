@@ -1522,38 +1522,6 @@ function TestRigNodeValidator:testPickerHeadingOfTheNode()
     lu.assertTrue(isValid(node(30, 5.5, 0, math.rad(100))))
 end
 
---- Known heaps are discs the rig must not touch, except the heap the rig just dumped, near the start.
-function TestRigNodeValidator:testHeapsAndTheStartHeap()
-    local heap = v(50, 50)
-    local options = { heaps = { heap }, heapRadius = 2.5 }
-    local isValid = G.createRigNodeValidator(hitchedRig(), options)
-    -- the tractor on the heap
-    lu.assertFalse(isValid(node(50, 50, 0, 0)))
-    -- the picker on the heap: 2.6 m to the right and 4.5 m behind the tractor
-    lu.assertFalse(isValid(node(54.5, 52.6, 0, 0)))
-    -- clear of it
-    lu.assertTrue(isValid(node(50, 60, 0, 0)))
-    -- the same heap is the one under the picker at the start: not counted within the start radius
-    options.exempt = { { point = v(57, 52.6), radius = 10, heaps = { [heap] = true }, alongPath = true } }
-    isValid = G.createRigNodeValidator(hitchedRig(), options)
-    lu.assertTrue(isValid(node(57, 52.6, 0, 0)), 'the start over the fresh heap')
-    lu.assertTrue(isValid(node(59, 52.6, 0, 0)), 'driving away from it')
-    -- close to the start again, but after a loop of 50 m along the path: the heap counts
-    local back = node(54.5, 52.6, 0, 0)
-    back.d = 50
-    lu.assertFalse(isValid(back), 'back over the heap after a loop')
-    -- a path that comes back over the heap after more than the start radius
-    lu.assertFalse(G.createRigNodeValidator(hitchedRig(), { heaps = { heap }, heapRadius = 2.5,
-        exempt = { { point = v(80, 80), radius = 10, heaps = { [heap] = true }, alongPath = true } } })(node(50, 50, 0, 0)))
-    -- a second heap next to the exempt one still counts
-    local other = v(54.5, 47)
-    lu.assertFalse(G.createRigNodeValidator(hitchedRig(), { heaps = { heap, other }, heapRadius = 2.5,
-        exempt = { { point = v(57, 52.6), radius = 10, heaps = { [heap] = true } } } })(node(57, 52.6, 0, 0)))
-    lu.assertTrue(G.getHeapsUnderRig(hitchedRig(), v(57, 52.6), v(1, 0), { heap, other }, 2.5)[heap])
-    local far = v(80, 80)
-    lu.assertNil(G.getHeapsUnderRig(hitchedRig(), v(57, 52.6), v(1, 0), { heap, far }, 2.5)[far])
-end
-
 --- The quick check (tractor far enough inside) gives the same answer as the outline check, on a wavy field
 --- with an island, for random nodes of any picker heading.
 function TestRigNodeValidator:testQuickCheckAgreesWithTheOutlines()
@@ -1577,14 +1545,6 @@ function TestRigNodeValidator:testQuickCheckAgreesWithTheOutlines()
         quick = quick + (G.isFarInsideField(f, v(n.x, n.y), G.getRigReach(rig)) and 1 or 0)
     end
     lu.assertTrue(valid > 500 and quick > 200, string.format('%d valid, %d quick', valid, quick))
-end
-
-function TestRigNodeValidator:testOutlineIntersectsCircle()
-    local box = rectangle(0, 0, 4, 2)
-    lu.assertTrue(G.outlineIntersectsCircle(box, v(2, 1), 0.1), 'centre inside')
-    lu.assertTrue(G.outlineIntersectsCircle(box, v(5, 1), 1.01))
-    lu.assertFalse(G.outlineIntersectsCircle(box, v(5, 1), 0.99))
-    lu.assertFalse(G.outlineIntersectsCircle(box, v(6, 4), 2))
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -1929,27 +1889,6 @@ function TestScatter:testTrailerHeadingsAlongAPath()
     lu.assertTrue(math.abs(points[#points].tTrailer - math.pi / 2) < math.rad(5))
 end
 
---- ab-1220-g: the second job planned every lane to start next to the heap the first job had dumped 9 m before
---- the patch (goal invalid or no path for all). With the known heaps as islands of the planning field no lane,
---- lead-in or exit zone touches a heap disc, and the cells under the heap are reported, not planned.
-function TestScatter:testLanesKeepOffKnownHeaps()
-    local rig = degelmanRig()
-    local f = field(rectangle(0, 0, 120, 80))
-    local cells = cellsInBox(9, 15, 28, 19, 2)
-    local heap, r = v(10, 33), 1.9 + C.PATH_HEAP_CLEARANCE
-    local planningField = G.addHeapIslands(f, { heap }, r)
-    lu.assertEquals(#planningField.islands, 1)
-    local planner = RockPickerPlanner(cells, planningField, rig, 1.8, 2)
-    local lanes = planner:planAll()
-    lu.assertTrue(#lanes > 0)
-    local leadIn = planner:getLeadInLength()
-    for _, l in ipairs(lanes) do
-        for _, o in ipairs(P.getLaneOutlines(l, rig, leadIn, l.exitTurnLeft, 0)) do
-            lu.assertFalse(G.outlineIntersectsCircle(o, heap, r), 'lane ' .. l.id .. ' touches the heap')
-        end
-    end
-end
-
 --- The plan predicts the litres of each cell once: lanes overlap (spacing = work width - 0.2 m), a cell in two
 --- lanes was counted twice (ab-1220-g: plan 5075 l against 4658 l in one read of the square).
 function TestScatter:testPlannedLitresCountEachCellOnce()
@@ -1996,8 +1935,6 @@ function TestOutsideField:testOutlinesOnClearGroundNextToTheField()
     bad.all = true
     lu.assertFalse(G.isOutlineInsideField(box(-3, 10, 2, 14), f), 'bad ground')
     lu.assertTrue(G.isOutlineInsideField(box(10, 10, 20, 14), f), 'inside needs no ground check')
-    -- the heap islands keep the allowance
-    lu.assertNotNil(G.addHeapIslands(f, { v(60, 30) }, 3).outside)
     lu.assertNil(G.withoutOutside(f).outside)
     -- a pass whose work line leaves the field does not fit, its rig may
     bad.all = false
