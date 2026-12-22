@@ -3108,6 +3108,60 @@ function TestRockPickerStrategy:testOutsideGroundCacheIsPruned()
     lu.assertEquals(size(), 1, 'only the cell checked now is kept')
 end
 
+--- The planned rig outline 0.5 m past the field edge, a creek 2.0 m out: the real rig swings about 1.2 m wider than
+--- planned in a U-turn (bench E), so the ground check next to the field reads the outline grown by OUTSIDE_PLAN_MARGIN
+--- and the pose is not drivable. The 8 m reach (OUTSIDE_FIELD_MARGIN) is measured on the planned outline as before.
+function TestRockPickerStrategy:testGroundCheckCoversTheWiderRealSwing()
+    local asked = 0
+    local field = { boundary = G.preparePolygon({ { x = 0, y = 0 }, { x = 50, y = 0 }, { x = 50, y = 50 }, { x = 0, y = 50 } }),
+                    islands = {},
+                    outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function(p)
+                        asked = asked + 1
+                        return p.x < 52
+                    end } }
+    local box = { { x = 45, y = 10 }, { x = 50.5, y = 10 }, { x = 50.5, y = 20 }, { x = 45, y = 20 } }
+    lu.assertFalse(G.isOutlineInsideField(box, field), 'the creek 2 m out is inside the real swing')
+    lu.assertTrue(asked > 0)
+    -- a box 7 m out on clear ground is still within reach (the margin is not grown)
+    field.outside.isGroundOk = function() return true end
+    local far = { { x = 45, y = 10 }, { x = 57, y = 10 }, { x = 57, y = 20 }, { x = 45, y = 20 } }
+    lu.assertTrue(G.isOutlineInsideField(far, field))
+end
+
+--- The grown outline changes nothing in the field: the planned lanes (cells and headings) on fixtures with stones
+--- inside and near every edge are the same with OUTSIDE_PLAN_MARGIN 0 and with its value, and so is the result.
+function TestRockPickerStrategy:testPlanIsUnchangedByThePlanMargin()
+    local function plan(margin)
+        local saved = C.OUTSIDE_PLAN_MARGIN
+        C.OUTSIDE_PLAN_MARGIN = margin
+        newSim(120, 80, { capacity = 4000, outsideClear = true })
+        addStones(40, 30, 46, 31)
+        addStones(2, 40, 4, 42)
+        addStones(116, 10, 118, 12)
+        addStones(60, 1, 62, 2)
+        addStones(80, 77, 82, 78)
+        local lanes
+        run(150000, function(sim)
+            if not lanes and sim.s.lanes and #sim.s.lanes > 0 then
+                lanes = {}
+                for _, l in ipairs(sim.s.lanes) do
+                    table.insert(lanes, string.format('%d:%.2f:%.2f', #l.cells, l.h.x, l.h.y))
+                end
+                table.sort(lanes)
+            end
+            return false
+        end)
+        C.OUTSIDE_PLAN_MARGIN = saved
+        return table.concat(lanes or {}, ' '), countStones(), sim.message and sim.message.name
+    end
+    local a, leftA, msgA = plan(0)
+    local b, leftB, msgB = plan(C.OUTSIDE_PLAN_MARGIN)
+    lu.assertEquals(b, a)
+    lu.assertEquals(msgB, msgA)
+    if os.getenv('RP_COUNT') then print('stones left without, with the margin', leftA, leftB) end
+    lu.assertEquals(leftB, leftA, 'stones left near the field edges')
+end
+
 --- A vehicle parked on the ground next to the field (the other picker): a lane whose exit turn there would hit it
 --- is not clear (the physics check covers the ground outside too).
 function TestRockPickerStrategy:testVehicleNextToTheFieldBlocksTheTurnThere()

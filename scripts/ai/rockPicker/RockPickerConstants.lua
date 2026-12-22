@@ -357,6 +357,10 @@ RockPickerConstants = {
     --- Ground check results next to the field older than OUTSIDE_GROUND_CACHE_MS are removed from the cache at most
     --- this often, ms (real time). No source; it bounds the cache to the cells checked in about this long.
     OUTSIDE_GROUND_PRUNE_MS = 30000,
+    --- m the planned rig outline is grown by for the ground and object check next to the field (not in the field):
+    --- bench E (c8c3ba3f) U-turn, the real picker 12 degrees less behind the turn than the trailer model, about 1.2 m
+    --- at its corners. No source for the value; it covers that one measured gap.
+    OUTSIDE_PLAN_MARGIN = 1.5,
 }
 --- The most path checks (makeCheckedCourse: the node check on every point and the obstacle sweep) one update runs:
 --- lane selection makes one lane choice per update (MANEUVER_CHECKS_PER_CHOICE manoeuvre checks, plus the direct

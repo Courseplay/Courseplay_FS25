@@ -207,41 +207,59 @@ end
 ---@param outline table array of {x, y}
 ---@param field table {boundary = prepared polygon, islands = {prepared polygons}}
 ---@return boolean
---- Is the point on ground the rig may drive on next to the field: outside the boundary, at most
---- field.outside.margin from it, where field.outside.isGroundOk(p) (if given) says the ground is clear?
-local function isDrivableOutside(field, p)
-    local o = field.outside
-    if G.isPointInPolygon(field.boundary, p) then
-        return true
+--- The outline grown by m at every corner (along both edges that meet there): a convex outline in order.
+local function inflateOutline(outline, m)
+    local n, out = #outline, {}
+    for i = 1, n do
+        local p, a, b = outline[i], outline[(i - 2) % n + 1], outline[i % n + 1]
+        local da, db = G.sub(p, a), G.sub(p, b)
+        local la, lb = G.length(da), G.length(db)
+        local q = { x = p.x, y = p.y }
+        if la > 1e-9 then q = G.add(q, G.scale(da, m / la)) end
+        if lb > 1e-9 then q = G.add(q, G.scale(db, m / lb)) end
+        table.insert(out, q)
     end
-    if G.distanceToBoundary(field.boundary, p) > o.margin then
-        return false
-    end
-    return not o.isGroundOk or o.isGroundOk(p)
+    return out
 end
 
---- With field.outside: every point of the outline edges, OUTSIDE_SAMPLE_SPACING apart, inside the field or on
---- drivable ground next to it (the obstacles there are the physics checks' job: isSweepClear, the pathfinder).
 local function isOutlineOnDrivableGround(outline, field)
     local step = RockPickerConstants.OUTSIDE_SAMPLE_SPACING
-    local n = #outline
-    -- the corners first: most outlines that do not fit fail there
-    for i = 1, n do
-        if not isDrivableOutside(field, outline[i]) then
-            return false
-        end
-    end
-    for i = 1, n do
-        local a, b = outline[i], outline[i % n + 1]
-        local l = G.distance(a, b)
-        local k = math.max(1, math.ceil(l / step))
-        for j = 0, k - 1 do
-            if not isDrivableOutside(field, G.add(a, G.scale(G.sub(b, a), j / k))) then
+    local o = field.outside
+    -- every edge point, the corners first (most outlines that do not fit fail there); check(p) false ends it
+    local function eachPoint(points, check)
+        local n = #points
+        for k = 1, n do
+            if not check(points[k]) then
                 return false
             end
         end
+        for k = 1, n do
+            local a, b = points[k], points[k % n + 1]
+            local l = G.distance(a, b)
+            local m = math.max(1, math.ceil(l / step))
+            for j = 0, m - 1 do
+                if not check(G.add(a, G.scale(G.sub(b, a), j / m))) then
+                    return false
+                end
+            end
+        end
+        return true
     end
-    return true
+    -- the planned outline within the margin of the field
+    if not eachPoint(outline, function(p)
+        return G.isPointInPolygon(field.boundary, p) or G.distanceToBoundary(field.boundary, p) <= o.margin
+    end) then
+        return false
+    end
+    if not o.isGroundOk then
+        return true
+    end
+    -- the ground and objects: the outline grown by OUTSIDE_PLAN_MARGIN, as the real rig swings wider than planned
+    -- (bench E: the picker 12 degrees less behind the turn than the trailer model, about 1.2 m at its corners); the
+    -- margin above and the coverage in the field are unchanged
+    return eachPoint(inflateOutline(outline, RockPickerConstants.OUTSIDE_PLAN_MARGIN or 0), function(p)
+        return G.isPointInPolygon(field.boundary, p) or o.isGroundOk(p)
+    end)
 end
 
 function G.isOutlineInsideField(outline, field)

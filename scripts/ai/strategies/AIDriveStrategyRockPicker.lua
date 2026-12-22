@@ -1947,7 +1947,9 @@ end
 ---@return Course|nil
 ---@return number|nil length, m
 function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, accept)
-    G.setTrailerHeadings(points, self.rig.hitchToAxle, start.tTrailer or start.t)
+    -- the measured off-axle hitch (simulateTrailer), closer to the real picker heading in a U-turn than the
+    -- hitch-at-the-direction-node model (bench E: 12 degrees off in the loop)
+    G.simulateTrailer(self.rig, points, start.tTrailer or start.t)
     -- d: the distance along the path, as on the pathfinder's nodes (the heap at the start is exempt only near it)
     local d = 0
     for i, n in ipairs(points) do
