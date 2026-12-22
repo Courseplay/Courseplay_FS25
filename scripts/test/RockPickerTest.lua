@@ -879,6 +879,40 @@ function TestDumpSites:testLinesOnTheInsetRing()
     end
 end
 
+function TestDumpSites:testHeapsGoNextToTheFieldFirst()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 200, 150))
+    f.outside = { margin = C.OUTSIDE_FIELD_MARGIN }
+    local params = dumpParams(rig, 2.0)
+    params.outsideDistance = 5.5
+    local sites = RockPickerDumpSites(f, rig, params)
+    lu.assertEquals(#sites:getLines(), 8)
+    local candidate = sites:getNextCandidate(v(100, 75))
+    lu.assertNotNil(candidate)
+    lu.assertTrue(candidate.line.outside, 'a line next to the field')
+    lu.assertFalse(G.isPointInPolygon(f.boundary, candidate.D))
+    assertAlmost(G.distanceToBoundary(f.boundary, candidate.D), 5.5, 0.6)
+    local reach = 0
+    for _, p in ipairs(sites:getLandCheckPoints(candidate)) do
+        reach = math.max(reach, G.distance(p, candidate.D))
+    end
+    lu.assertTrue(reach >= 2.0 + C.HEAP_SPREAD_ALLOWANCE - C.LAND_CHECK_STEP / 2, 'the spread is checked, ' .. reach)
+end
+
+--- Where nothing next to the field passes, the job dumps inside the edge rather than stop full.
+function TestDumpSites:testNoRoomNextToTheFieldFallsBackInside()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 200, 150))
+    f.outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function() return false end }
+    local params = dumpParams(rig, 2.0)
+    params.outsideDistance = 5.5
+    local sites = RockPickerDumpSites(f, rig, params)
+    local candidate = sites:getNextCandidate(v(100, 75))
+    lu.assertNotNil(candidate)
+    lu.assertFalse(candidate.line.outside)
+    assertAlmost(G.distanceToBoundary(f.boundary, candidate.D), C.DUMP_RING_INSET, 0.6)
+end
+
 function TestDumpSites:testCornersFirst()
     local rig = centredRig()
     local f = bentField()

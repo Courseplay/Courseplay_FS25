@@ -25,7 +25,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --- game at run time.
 ---@class RockPickerConstants
 RockPickerConstants = {
-    --- Dump line distance from the field edge, m (spec F14).
+    --- Heaps go next to the field: their near edge at least this far outside the boundary, m (the user, 2026-12-22:
+    --- "at least 2m outside of field").
+    DUMP_OUTSIDE_CLEARANCE = 2,
+    --- Stones spread further than the computed heap radius: added to it for the distance of an outside dump point,
+    --- m. In game (loads45-7d39619f-r4, six heaps of the Degelman) the farthest stone lay 3.2 m from the point with
+    --- a computed radius of 2.0 m.
+    HEAP_SPREAD_ALLOWANCE = 1.5,
+    --- Dump line distance inside the field edge, m (spec F14). Used only where no point next to the field passes.
     DUMP_RING_INSET = 8,
     --- End a pass at once when the free capacity is at or below this share of the capacity (D10).
     FULL_FREE_SHARE = 0.01,
@@ -53,8 +60,9 @@ RockPickerConstants = {
     --- (isSweepClear, the pathfinder's collision check), heaps by the heap islands. The margin is the
     --- coordinator's conservative cap; no source for any of these values.
     ALLOW_OUTSIDE_FIELD = true,
-    --- m
-    OUTSIDE_FIELD_MARGIN = 8,
+    --- m. 11: after a dump DUMP_OUTSIDE_CLEARANCE out of the field the offset picker swings out to 9.9 m on the U-turn
+    --- back (the Degelman, computed by G.getUTurnExtents in testHeapsGoNextToTheFieldFirst's set up); it was 8.
+    OUTSIDE_FIELD_MARGIN = 11,
     --- m between the checked points of a rig box edge outside the field
     OUTSIDE_SAMPLE_SPACING = 1,
     --- rise over run between terrain points OUTSIDE_SLOPE_BASE apart (0.25: 14 degrees)

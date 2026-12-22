@@ -1149,9 +1149,9 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 TestRockPickerStrategy = {}
 
---- Three patches, a hopper that holds less than the field: lanes, dumps on the inset ring, field clean.
+--- Three patches, a hopper that holds less than the field: lanes, dumps next to the field, field clean.
 function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
-    newSim(120, 80, { capacity = 400 })
+    newSim(120, 80, { capacity = 400, outsideClear = true })
     addStones(30, 30, 40, 36)
     addStones(60, 20, 68, 28)
     addStones(85, 50, 95, 56)
@@ -1167,8 +1167,12 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
     local dumped = 0
     for _, h in ipairs(sim.heaps) do
         dumped = dumped + h.litres
-        local d = minDistanceToBoundary({ x = h.x, y = -h.z })
-        lu.assertTrue(d >= C.DUMP_RING_INSET - 0.5, string.format('heap %.1f m from the edge', d))
+        -- the heap's near edge DUMP_OUTSIDE_CLEARANCE out of the field
+        local p = { x = h.x, y = -h.z }
+        local d = minDistanceToBoundary(p)
+        lu.assertFalse(G.isPointInPolygon(sim.s.field.boundary, p), 'a heap in the field')
+        lu.assertTrue(d - sim.s.heapRadius >= C.DUMP_OUTSIDE_CLEARANCE - 0.5,
+                string.format('heap %.1f m out, radius %.1f m', d, sim.s.heapRadius))
     end
     lu.assertEquals(dumped + sim.fill, total * LITRES_PER_SQM)
     -- a dump that empties the hopper is not followed by a dump on top of the same heap
@@ -1321,7 +1325,8 @@ function TestRockPickerStrategy:testTheWaitedLineIsLeftWhenAnotherIsChosen()
             waitedKey = s:getDumpSiteKey(s.dumpCandidate)
             -- the session's last dump is on another line now
             for _, line in ipairs(s.dumpSites:getLines()) do
-                if s.fieldKey .. ':' .. line.key ~= waitedKey then
+                -- a line in the field: the ground next to this field is not clear
+                if not line.outside and s.fieldKey .. ':' .. line.key ~= waitedKey then
                     s.session.dumpSites[s.fieldKey] = { lineKey = line.key, row = 0, s = line.length }
                     break
                 end
@@ -3069,13 +3074,19 @@ end
 --- Stones at the west end of a 26 m wide field the rig can reach only over the ground next to it, with a row of
 --- trees there: the report says they are blocked by an object next to the field, not just out of reach.
 function TestRockPickerStrategy:testReportNamesTheObjectNextToTheField()
+    -- a narrow strip of ground next to the field, so that the trees really shut the west end (with 11 m the rig
+    -- gets round them)
+    local margin = C.OUTSIDE_FIELD_MARGIN
+    C.OUTSIDE_FIELD_MARGIN = 8
     newSim(120, 26, { capacity = 4000, outsideClear = true })
     sim.x, sim.z, sim.dx, sim.dz = 60, -13, 1, 0
     addStones(9, 6, 13, 7)
-    for y = -4, 30, 2 do
+    -- past the field's sides by more than OUTSIDE_FIELD_MARGIN: no way round
+    for y = -14, 40, 2 do
         table.insert(sim.obstacles, { x = -3, y = y, r = 1 })
     end
     run(200000)
+    C.OUTSIDE_FIELD_MARGIN = margin
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertTrue(countStones() > 0, 'the case needs stones the trees keep the rig from')
     local _, byReason = sim.s.ledger:getAreas()
@@ -4155,11 +4166,11 @@ function TestRockPickerStrategy:testSecondPickerJoinsMidJob()
     lu.assertEquals(countStones(), 0)
 end
 
---- A contract field: the farm may pick there but the land is not its own, so the engine refuses the ground dump
+--- A contract field with the land around it not the farm's either: the engine refuses the ground dump
 --- (Dischargeable.lua:910-935, canFarmAccessLand false off own land). When full the job stops with the rock picker
 --- full message, does not dump and destroys nothing (spec 17); the stones up to then are picked.
 function TestRockPickerStrategy:testContractFieldStopsWhenFull()
-    newSim(120, 80, { capacity = 200, accessLand = function(x, z) return not isInSimField(x, z) end })
+    newSim(120, 80, { capacity = 200, accessLand = function() return false end })
     addStones(30, 30, 45, 40)
     local before = countStones()
     local dumps = 0

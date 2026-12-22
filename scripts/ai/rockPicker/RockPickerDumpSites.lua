@@ -18,7 +18,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 --- Pure dump site planner of the rock picker job (spec F14 to F16 with E2, E9, E14). No engine calls.
 ---
---- * dump lines are straight sections of the inset ring (field boundary moved DUMP_RING_INSET into the field)
+--- * dump lines are straight sections of a ring: first the boundary moved params.outsideDistance OUT of the field
+---   (when the ground next to the field is allowed, field.outside), then, only for when no point out there passes,
+---   the boundary moved DUMP_RING_INSET into the field
 --- * the rig drives forward along a line, stops with the discharge node on the dump point, tips and leaves
 ---   forward, turning into the field; the tractor drives on the field side of the line
 --- * the first dump of a line is at its downstream end, every next dump lies one spacing BEFORE the previous
@@ -35,7 +37,7 @@ local G = RockPickerGeometry
 
 ---@param field table {boundary = prepared polygon, islands = {prepared polygons}}
 ---@param rig table measured rig, see RockPickerGeometry
----@param params table {heapRadius, spacing, rowDistance, leadIn, buffer}
+---@param params table {heapRadius, spacing, rowDistance, leadIn, buffer, outsideDistance}
 function RockPickerDumpSites:init(field, rig, params)
     self.field = field
     self.rig = rig
@@ -60,8 +62,15 @@ local function isRingPoint(self, p, minDistance)
     return G.distanceToBoundary(self.field.boundary, p) >= minDistance - RockPickerConstants.STRAIGHT_SECTION_TOLERANCE
 end
 
+--- A point of the ring next to the field: out of the field, at least the distance from its boundary.
+local function isOutsideRingPoint(self, p, minDistance)
+    return not G.isPointInPolygon(self.field.boundary, p) and
+            G.distanceToBoundary(self.field.boundary, p) >= minDistance - RockPickerConstants.STRAIGHT_SECTION_TOLERANCE
+end
+
 --- Splits the segment a-b in runs of valid ring points.
-local function getValidRuns(self, a, b, minDistance)
+local function getValidRuns(self, a, b, minDistance, isValid)
+    isValid = isValid or isRingPoint
     local u = G.normalize(G.sub(b, a))
     local length = G.distance(a, b)
     local runs, runStart, last = {}, nil, nil
@@ -69,7 +78,7 @@ local function getValidRuns(self, a, b, minDistance)
     local s = 0
     while s <= length + 1e-6 do
         local p = G.add(a, G.scale(u, s))
-        if isRingPoint(self, p, minDistance) then
+        if isValid(self, p, minDistance) then
             runStart = runStart or s
             last = s
         elseif runStart then
@@ -90,25 +99,37 @@ local function getValidRuns(self, a, b, minDistance)
     return result
 end
 
---- Builds the dump lines of the inset ring (row 0).
+--- Builds the dump lines (row 0): next to the field, then on the inset ring.
 function RockPickerDumpSites:buildLines()
+    local lines = {}
+    if self.field.outside and self.params.outsideDistance then
+        self:addRingLines(lines, self.params.outsideDistance, true)
+    end
+    self:addRingLines(lines, self.inset, false)
+    return lines
+end
+
+--- Adds the lines of one ring, distance from the boundary, out of the field or into it.
+function RockPickerDumpSites:addRingLines(lines, distance, outside)
+    local isValid = outside and isOutsideRingPoint or isRingPoint
     local points = self.field.boundary.points
     local sections = G.getStraightSections(points, RockPickerConstants.STRAIGHT_SECTION_TOLERANCE)
     local ccw = G.signedArea(points) > 0
     local cornerAngle = math.rad(RockPickerConstants.CORNER_ANGLE_DEG)
-    local lines = {}
+    local offset = outside and -distance or distance
     for ix, section in ipairs(sections) do
         local inward = ccw and G.left(section.u) or G.scale(G.left(section.u), -1)
         local nextSection = sections[ix % #sections + 1]
         local prevSection = sections[(ix - 2) % #sections + 1]
         local cornerAtB = G.getTurnAngle(section.u, nextSection.u) > cornerAngle
         local cornerAtA = G.getTurnAngle(prevSection.u, section.u) > cornerAngle
-        local a = G.add(section.a, G.scale(inward, self.inset))
-        local b = G.add(section.b, G.scale(inward, self.inset))
-        local runs = getValidRuns(self, a, b, self.inset)
+        local a = G.add(section.a, G.scale(inward, offset))
+        local b = G.add(section.b, G.scale(inward, offset))
+        local runs = getValidRuns(self, a, b, distance, isValid)
         for runIx, run in ipairs(runs) do
             local line = {
-                key = ix .. ':' .. runIx,
+                key = (outside and 'out' or '') .. ix .. ':' .. runIx,
+                outside = outside, distance = distance,
                 sectionIx = ix,
                 a = run.a, b = run.b,
                 u = section.u, inward = inward,
@@ -121,7 +142,6 @@ function RockPickerDumpSites:buildLines()
             table.insert(lines, line)
         end
     end
-    return lines
 end
 
 --- Travel heading on a line: the tractor drives on the field side (E2). For a picker with the discharge node
@@ -167,7 +187,7 @@ function RockPickerDumpSites:getRow(line, row)
         local up, down = RockPickerDumpSites.getLineEnds(line)
         local offset = G.scale(line.inward, row * self.params.rowDistance)
         local a, b = G.add(up, offset), G.add(down, offset)
-        local runs = getValidRuns(self, a, b, self.inset)
+        local runs = getValidRuns(self, a, b, line.distance, line.outside and isOutsideRingPoint or isRingPoint)
         -- the run closest to the downstream end
         line.rows[row] = runs[#runs] or false
     end
@@ -235,7 +255,7 @@ function RockPickerDumpSites:makeCandidate(line, row, s)
     }
 end
 
---- Candidate lines ordered: existing heap first, then a corner at the downstream end, then the distance from
+--- Candidate lines ordered: the lines next to the field before the ones in it; then an existing heap first, then a corner at the downstream end, then the distance from
 --- the given position to the downstream end (F15).
 ---@param position table {x, y} of the picker
 ---@param heapProbe function|nil (point) -> true if a STONE heap is at the point
@@ -260,12 +280,16 @@ function RockPickerDumpSites:getOrderedLines(position, heapProbe, skipLines)
             end
             table.insert(ordered, {
                 line = line,
+                side = line.outside and 0 or 1,
                 rank = (line.heapS and 0) or (RockPickerDumpSites.isCornerDownstream(line) and 1) or 2,
                 d = G.distance(position, down)
             })
         end
     end
     table.sort(ordered, function(a, b)
+        if a.side ~= b.side then
+            return a.side < b.side
+        end
         if a.rank ~= b.rank then
             return a.rank < b.rank
         end
@@ -353,6 +377,9 @@ end
 function RockPickerDumpSites:getLandCheckPoints(candidate)
     local points = {}
     local r = math.max(self.params.heapRadius, RockPickerConstants.LAND_CHECK_STEP)
+    if candidate.line.outside then
+        r = r + RockPickerConstants.HEAP_SPREAD_ALLOWANCE
+    end
     local step = RockPickerConstants.LAND_CHECK_STEP
     local l = G.left(candidate.h)
     local k = math.ceil(r / step)

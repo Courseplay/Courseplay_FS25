@@ -3471,6 +3471,8 @@ function AIDriveStrategyRockPicker:setUpDumpSites()
         spacing = spacing,
         rowDistance = G.getDumpRowDistance(self.heapRadius),
         leadIn = self.leadIn,
+        -- the near edge of a heap DUMP_OUTSIDE_CLEARANCE out of the field
+        outsideDistance = C.DUMP_OUTSIDE_CLEARANCE + self.heapRadius + C.HEAP_SPREAD_ALLOWANCE,
     })
     self:info('Dump sites: %d lines, heap radius %.1f m, spacing %.1f m', #self.dumpSites:getLines(),
             self.heapRadius, spacing)
@@ -3560,6 +3562,11 @@ function AIDriveStrategyRockPicker:isLandAccessible(candidate)
         if not g_currentMission.accessHandler:canFarmAccessLand(self.farmId, x, z) then
             return false
         end
+        -- next to the field the heap needs the same clear ground as the rig: no other field, water or object
+        if candidate.line.outside and not G.isPointInPolygon(self.field.boundary, p) and
+                not self:isOutsideGroundOk(p) then
+            return false
+        end
     end
     return true
 end
@@ -3613,6 +3620,10 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             self.dumpSites:markFailed(candidate)
             self.nextDumpCandidate = self.dumpSites:getPointAfterFailed(candidate)
         else
+            if self.field.outside and not candidate.line.outside and not self.loggedDumpInside then
+                self.loggedDumpInside = true
+                self:info('No room to dump next to the field here: dumping inside its edge')
+            end
             self.dumpCandidate = candidate
             self.waitMs = 0
             self:tryToGoToDumpSite()
