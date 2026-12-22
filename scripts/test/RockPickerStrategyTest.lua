@@ -1633,6 +1633,41 @@ function TestRockPickerStrategy:testSearchedPathsKeepOffGoodsHeaps()
     lu.assertTrue(isValid(pathNode(100, 60, 0)), 'stone heaps are not kept off yet')
 end
 
+--- A rig that starts a search on a goods heap may drive off it, and still keeps off every other heap.
+function TestRockPickerStrategy:testAStartOnAHeapStillKeepsOffOtherHeaps()
+    newSim(120, 80, { capacity = 4000 })
+    sim.directBlocked = true
+    addStones(30, 30, 40, 36)
+    run(40000)
+    local s = sim.s
+    s.rig = sim.rig
+    sim.groundFill = { { x = 20, z = -20, litres = 5000, fillType = FillType.MANURE },
+                       { x = 80, z = -60, litres = 5000, fillType = FillType.MANURE } }
+    local isValid = s:createNodeValidator({ x = 60, y = 60 }, 0, { kind = 'lane' }, { x = 20, y = 20 }, { x = 1, y = 0 })
+    lu.assertTrue(isValid(pathNode(21, 20, 0)), 'leaving the heap it stands on')
+    lu.assertFalse(isValid(pathNode(80, 60, 0)), 'another heap')
+end
+
+--- The node check of a search reads each ground square once, also where straw or snow covers the field.
+function TestRockPickerStrategy:testTheNodeCheckReadsEachGroundSquareOnce()
+    newSim(120, 80, { capacity = 4000 })
+    sim.directBlocked = true
+    addStones(30, 30, 40, 36)
+    run(40000)
+    local isValid = sim.contexts[1].context._nodeValidator
+    local saved, reads = DensityMapHeightUtil.getFillTypeAtArea, 0
+    DensityMapHeightUtil.getFillTypeAtArea = function(...)
+        reads = reads + 1
+        return saved(...)
+    end
+    isValid(pathNode(60, 60, 0))
+    local first = reads
+    isValid(pathNode(60, 60, 0))
+    DensityMapHeightUtil.getFillTypeAtArea = saved
+    lu.assertTrue(first > 0, 'read once')
+    lu.assertEquals(reads, first, 'not again')
+end
+
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
 --- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
 function TestRockPickerStrategy:testNoFieldBoundaryStops()

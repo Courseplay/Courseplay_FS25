@@ -295,7 +295,13 @@ function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
     local onField = true
     CpFieldUtil = { isOnField = function() return onField end }
     CpAIJob = CpObject()
-    function CpAIJob:applyCurrentState() end
+    -- as CpAIJob.applyCurrentState: an empty start position is filled with the tractor's pose
+    function CpAIJob:applyCurrentState()
+        local p = self.cpJobParameters.startPosition
+        if p:getPosition() == nil then
+            p.x, p.z, p.angle = 500, 600, 0
+        end
+    end
     FieldPlot = CpObject()
     getWorldTranslation = function() return 500, 0, 600 end
     localDirectionToWorld = function() return 0, 0, 1 end
@@ -305,17 +311,22 @@ function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
         local p = { x = 10, z = 20 }
         p.setPosition = function(self, x, z) self.x, self.z = x, z end
         p.getPosition = function(self) return self.x, self.z end
-        p.setAngle = function() end
+        p.setAngle = function(self, a) self.angle = a end
         return p
     end
-    local function start(reset)
+    local function start(reset, noMarker)
         local job = { cpJobParameters = { validateSettings = function() end, fieldPosition = position(),
                                           startPosition = position() }, copyFrom = function() end }
-        CpAIJobRockPicker.applyCurrentState(job, { rootNode = 1, getCpRockPickerJob = function() end }, nil, 1,
-                true, reset)
+        if noMarker then
+            job.cpJobParameters.startPosition.x, job.cpJobParameters.startPosition.z = nil, nil
+        end
+        -- a HUD start runs on the vehicle's own saved job
+        CpAIJobRockPicker.applyCurrentState(job, { rootNode = 1, getCpRockPickerJob = function() return job end },
+                nil, 1, true, reset)
         return job.cpJobParameters
     end
     local hud, script = start(true), start(nil)
+    local unmarked = start(true, true)
     -- beside the field (at a dump line): the field of the last job is kept
     onField = false
     local beside = start(true)
@@ -324,6 +335,8 @@ function TestRockPickerConfig:testAHudStartTakesTheTractorsField()
     -- the finish marker of the AI menu is never moved
     lu.assertEquals({ hud.fieldPosition.x, hud.fieldPosition.z, hud.startPosition.x }, { 500, 600, 10 })
     lu.assertEquals({ beside.fieldPosition.x, beside.fieldPosition.z }, { 10, 20 })
+    -- no marker set: none is made from where the tractor stands
+    lu.assertNil(unmarked.startPosition.x)
     lu.assertEquals({ script.fieldPosition.x, script.fieldPosition.z }, { 10, 20 })
 end
 

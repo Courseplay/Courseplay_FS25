@@ -680,6 +680,62 @@ function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone, quiet)
     return true
 end
 
+--- The goods heap check of one path search. The pathfinder's own does not see them (PathfinderConstraints passes its
+--- collision mask as ignoreFruitHeaps). The ground is read in squares of HEAP_CHECK_CELL, each once. A heap the rig
+--- stands on at the start is let through, or it could not leave; every other heap is kept off.
+---@return function isGroundFree(outlines)
+function AIDriveStrategyRockPicker:createHeapCheck(pose, u)
+    local size = C.HEAP_CHECK_CELL
+    local free = {}
+    local function isCellFree(i, j)
+        local key = i .. ':' .. j
+        if free[key] == nil then
+            local x, y = i * size, j * size
+            free[key] = self:isFreeOfHeaps({ { { x = x, y = y }, { x = x + size, y = y },
+                    { x = x + size, y = y + size }, { x = x, y = y + size } } }, false, true)
+        end
+        return free[key]
+    end
+    --- calls f(i, j) for the squares under the outlines until it returns false
+    local function eachCell(outlines, f)
+        for _, o in ipairs(outlines) do
+            local along, across = G.sub(o[2], o[1]), G.sub(o[4], o[1])
+            local n = math.max(1, math.ceil(G.length(along) / size))
+            local m = math.max(1, math.ceil(G.length(across) / size))
+            for a = 0, n do
+                for b = 0, m do
+                    local p = G.add(G.add(o[1], G.scale(along, a / n)), G.scale(across, b / m))
+                    if f(math.floor(p.x / size), math.floor(p.y / size)) == false then
+                        return false
+                    end
+                end
+            end
+        end
+        return true
+    end
+    local under = {}
+    eachCell(G.getRigOutlines(self.rig, pose, u, size), function(i, j)
+        if not isCellFree(i, j) then
+            table.insert(under, { i, j })
+        end
+    end)
+    -- the whole heap under the start, square by square; bounded, a heap is some tens of squares
+    local numLet = 0
+    while #under > 0 and numLet < C.HEAP_CHECK_MAX_CELLS do
+        local i, j = unpack(table.remove(under))
+        if not isCellFree(i, j) then
+            free[i .. ':' .. j] = true
+            numLet = numLet + 1
+            for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                table.insert(under, { i + d[1], j + d[2] })
+            end
+        end
+    end
+    return function(outlines)
+        return eachCell(outlines, isCellFree)
+    end
+end
+
 --- Is the area of every outline (rectangles from RockPickerGeometry.makeBox) clear of obstacles and of heaps?
 ---@param withStone boolean|nil STONE heaps count too (a dump point)
 function AIDriveStrategyRockPicker:isSweepClear(outlines, withStone)
@@ -1535,16 +1591,8 @@ function AIDriveStrategyRockPicker:createNodeValidator(goalPoint, h, target, fro
     local stats = { calls = 0, outsideField = 0 }
     local info = { stats = stats, fieldChecked = field ~= nil, from = pose, fromU = u, goal = goalPoint, h = h,
                    target = target }
-    -- goods heaps are kept off by this check: the pathfinder's own does not see them (PathfinderConstraints passes
-    -- its collision mask as ignoreFruitHeaps). Not when the rig starts on one: every node there would be rejected.
-    local isGroundFree
-    if self:isFreeOfHeaps(G.getRigOutlines(self.rig, pose, u, 0), false, true) then
-        isGroundFree = function(outlines)
-            return self:isFreeOfHeaps(outlines, false, true)
-        end
-    end
     return G.createRigNodeValidator(self.rig, {
-        isGroundFree = isGroundFree,
+        isGroundFree = self:createHeapCheck(pose, u),
         field = field,
         maxArticulation = math.rad(C.MAX_TRUSTED_ARTICULATION_DEG),
         stats = stats,
@@ -1569,9 +1617,9 @@ function AIDriveStrategyRockPicker:logFailedSearch(info, maxIterations, how)
     local st = info.stats
     self:info('No path to %s (%s): from %.1f/%.1f heading %.0f to %.1f/%.1f heading %.0f, %.0f m, at most %d ' ..
             'iterations; field rule %s, picker box moved by its hitch offset; node check %d nodes, %d outside the ' ..
-            'field; U-turn room at the start %s', what, how or 'search', fx, fz,
+            'field, %d on a heap; U-turn room at the start %s', what, how or 'search', fx, fz,
             math.deg(G.toAngle(info.fromU)), gx, gz, math.deg(G.toAngle(info.h)), G.distance(info.from, info.goal),
-            maxIterations or 0, info.fieldChecked and 'on' or 'off', st.calls, st.outsideField,
+            maxIterations or 0, info.fieldChecked and 'on' or 'off', st.calls, st.outsideField, st.onHeap or 0,
             G.canTurnBack(self.rig, info.from, info.fromU, self.field, 0) and 'yes' or 'no')
 end
 

@@ -95,9 +95,13 @@ RockPickerConstants = {
     LOWERING_TIME_MARGIN = 0.5,
     --- Less than this on the ground in a checked box is spillage, not a heap, l. No source.
     HEAP_MIN_LITRES = 50,
+    --- m; the ground squares of a path search's goods heap check. No source.
+    HEAP_CHECK_CELL = 2,
+    --- the most squares of the heap under the start of a search that are let through. No source.
+    HEAP_CHECK_MAX_CELLS = 200,
     --- Approaches to a lane blocked before the picker was lowered, after which its cells are left over. Counted
-    --- apart from failed passes, as someone crossing is not one. Below MAX_BLOCKS_IN_ROW, so a way that stays shut
-    --- gives up the lane and does not stop the job. No source.
+    --- apart from failed passes, as someone crossing is not one. Below MAX_BLOCKS_IN_ROW, so one shut way alone
+    --- gives up its lane first; MAX_BLOCKS_IN_ROW blocks with no lane completed still stop the job. No source.
     BLACKLIST_BLOCKED_APPROACHES = 2,
     --- Completed passes after which a cell that still holds stones is blacklisted (D10).
     BLACKLIST_PASSES = 2,

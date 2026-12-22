@@ -653,6 +653,9 @@ function G.createRigNodeValidator(rig, options)
         end
         -- options.isGroundFree(outlines): false where the rig would be on something it keeps off
         if options.isGroundFree and not options.isGroundFree(outlines) then
+            if stats then
+                stats.onHeap = (stats.onHeap or 0) + 1
+            end
             return false
         end
         return true

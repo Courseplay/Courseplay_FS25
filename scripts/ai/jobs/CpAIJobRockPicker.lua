@@ -35,10 +35,18 @@ end
 ---@param resetToVehiclePosition boolean|nil a start from the HUD or key (CpAIWorker:cpStartStopDriver), as the
 --- fieldwork job: work the field the tractor is on, not the one of an earlier job
 function CpAIJobRockPicker:applyCurrentState(vehicle, mission, farmId, isDirectStart, resetToVehiclePosition)
+	-- CpAIJob fills an empty start position with the tractor's place; on the vehicle's own job (a HUD start) it
+	-- would stay there and be taken for a finish marker by every later start
+	local saved = resetToVehiclePosition and vehicle:getCpRockPickerJob()
+	local noMarker = saved and saved.cpJobParameters.startPosition:getPosition() == nil
 	CpAIJob.applyCurrentState(self, vehicle, mission, farmId, isDirectStart)
 	self.cpJobParameters:validateSettings()
 
 	self:copyFrom(vehicle:getCpRockPickerJob())
+	if noMarker then
+		self.cpJobParameters.startPosition:setPosition(nil, nil)
+		self.cpJobParameters.startPosition.angle = nil
+	end
 	if resetToVehiclePosition then
 		local x, _, z = getWorldTranslation(vehicle.rootNode)
 		-- beside the field (stopped at a dump line) the field of the last job stays. The start position is the
