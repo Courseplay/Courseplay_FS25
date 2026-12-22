@@ -188,8 +188,8 @@ function RockPickerController:measureRig()
         work.left = (minX + maxX) / 2
         work.forward = sumZ / n
     end
-    -- tractor box (the tractor alone)
-    local tractorData = PathfinderUtil.VehicleData(vehicle, false, 0)
+    -- tractor box with every implement but the towed picker (a front weight or loader reaches past the nose)
+    local tractorData = PathfinderUtil.VehicleData(vehicle, true, 0)
     local p = tractorData:getVehicleOverlapBoxParams()
     local tractorBox = { front = p.zOffset + p.length, back = p.zOffset - p.length,
                          left = p.xOffset + p.width, right = p.xOffset - p.width }

@@ -182,7 +182,8 @@ local function copyAttributes(lane)
     return { patchId = lane.patchId, isEdgeLane = lane.isEdgeLane, isSingleLanePatch = lane.isSingleLanePatch,
              patchCells = lane.patchCells, parentId = lane.parentId or lane.id, sectionIx = lane.sectionIx,
              forcedHeading = lane.forcedHeading, isScatter = lane.isScatter, maxGap = lane.maxGap,
-             directionFixed = lane.directionFixed, clusterId = lane.clusterId }
+             directionFixed = lane.directionFixed, clusterId = lane.clusterId, isCluster = lane.isCluster,
+             reverseOut = lane.reverseOut, failedPasses = lane.failedPasses }
 end
 
 --- A copy of the lane with the cells firstIx..lastIx, same heading and attributes.
@@ -674,6 +675,16 @@ function RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
         end
     end
     return false
+end
+
+--- Does the lane fit the way it is driven: with a U-turn at its end, or reversing out (a .reverseOut sweep)?
+---@return boolean fits
+---@return boolean|nil side of the turn
+function RockPickerPlanner.doesLaneFitAsDriven(lane, field, rig, leadIn, buffer)
+    if lane.reverseOut then
+        return RockPickerPlanner.fitsWithReverseOut(lane, field, rig, leadIn, buffer), lane.exitTurnLeft
+    end
+    return RockPickerPlanner.doesLaneFit(lane, field, rig, leadIn, buffer)
 end
 
 local function doesLeadInFit(lane, field, rig, leadIn, buffer)

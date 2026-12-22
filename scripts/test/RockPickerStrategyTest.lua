@@ -17,6 +17,12 @@ require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
 require('RockPickerCollision')
 require('RockPickerScanner')
+-- the engine's event base class, for scripts/events/RockPickerReportEvent.lua
+Event = { new = function(mt) return setmetatable({}, mt) end }
+function Class(class) return { __index = class } end
+function InitEventClass() end
+package.path = package.path .. ";../events/?.lua"
+pcall(require, 'RockPickerReportEvent')
 -- the real Dubins solver (pathfinder/Dubins.lua) for the manoeuvre tests (newSim option realDubins), hidden otherwise
 package.path = package.path .. ";../pathfinder/?.lua"
 -- Dubins.lua takes math.atan2 as an upvalue (the game's Lua 5.1); Lua 5.3+ has only math.atan
@@ -646,9 +652,9 @@ function FakeController:isWorkAreaReady()
     end
     return false, isSimFolded() and 'fold position' or (sim.lowered and 'still lowering' or 'not lowered')
 end
---- sim.raiseMs: the picker is up this long after the raise command (0 if nil)
+--- sim.raiseMs: the picker is up this long after the raise command (0 if nil; never raised: it is up)
 function FakeController:isRaised()
-    return not sim.lowered and g_time - (sim.raisedAtMs or 0) >= (sim.raiseMs or 0)
+    return not sim.lowered and g_time - (sim.raisedAtMs or -math.huge) >= (sim.raiseMs or 0)
 end
 function FakeController:measureRig()
     return sim.rig
@@ -819,7 +825,7 @@ local function move(speed)
             sim.reverseMoves = (sim.reverseMoves or 0) + 1
             if sim.lowered then
                 sim.movedLoweredInReverse = (sim.movedLoweredInReverse or 0) + 1
-            elseif g_time - (sim.raisedAtMs or 0) < (sim.raiseMs or 0) then
+            elseif g_time - (sim.raisedAtMs or -math.huge) < (sim.raiseMs or 0) then
                 -- raise commanded, the picker not up yet (the engine's getIsLowered is already false)
                 sim.movedRisingInReverse = (sim.movedRisingInReverse or 0) + 1
             end
@@ -833,7 +839,7 @@ local function move(speed)
         -- lowered approach on the same line)
         sim.movedBeforeReady = (sim.movedBeforeReady or 0) + 1
     end
-    if not sim.lowered and not (g_time - (sim.raisedAtMs or 0) >= (sim.raiseMs or 0)) then
+    if not sim.lowered and not (g_time - (sim.raisedAtMs or -math.huge) >= (sim.raiseMs or 0)) then
         sim.movedWhileRising = (sim.movedWhileRising or 0) + 1
         sim.topSpeedWhileRising = math.max(sim.topSpeedWhileRising or 0, speed)
     end
@@ -4432,6 +4438,224 @@ function TestRockPickerStrategy:testNoLoweredApproachThatReversesOrLeavesTheFiel
     local w = G.getWorkCentre(s.rig, G.offset(TE, h, 4, 0), h)
     s.planningField = G.addHeapIslands(strip(6), { w }, 0.5)
     lu.assertFalse(s:canKeepLoweredTo(straight), 'the work strip touches a heap')
+end
+
+------------------------------------------------------------------------------------------------------------------------
+--- Code review of 2026-12-22
+------------------------------------------------------------------------------------------------------------------------
+--- Stops the run at the first dump choice, after calling check(s).
+local function atFirstDump(check)
+    local done = false
+    run(80000, function(sim)
+        local s = sim.s
+        if not done and s.dumpSites and s.state == s.states.SELECTING_DUMP then
+            done = true
+            check(s, sim)
+        end
+        return false
+    end)
+    lu.assertTrue(done, 'no dump')
+end
+
+--- Another picker drives through the dump line for 10 s: its box blocks every sweep there. The points are not
+--- failed (before, every point of every line was, and the job stopped full).
+function TestRockPickerStrategy:testAnotherRigInASweepDoesNotFailDumpPoints()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
+    local blockedUntil, numFailed = nil, 0
+    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
+        if blockedUntil and g_time < blockedUntil and self.state == self.states.SELECTING_DUMP then
+            self.lastSweepHit = { text = 'other picker', x = 0, z = 0, byRig = true }
+            return false
+        end
+        return isSweepClear(self, ...)
+    end
+    atFirstDump(function(s)
+        blockedUntil = g_time + 10000
+        local markFailed = s.dumpSites.markFailed
+        s.dumpSites.markFailed = function(...)
+            if g_time < blockedUntil then
+                numFailed = numFailed + 1
+            end
+            return markFailed(...)
+        end
+    end)
+    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
+    lu.assertEquals(numFailed, 0)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
+--- A rig that stands in every sweep for ever: the wait is bounded, the job ends.
+function TestRockPickerStrategy:testAStandingRigInEverySweepEndsTheJob()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local isSweepClear = AIDriveStrategyRockPicker.isSweepClear
+    local blocked = false
+    AIDriveStrategyRockPicker.isSweepClear = function(self, ...)
+        if blocked and self.state == self.states.SELECTING_DUMP then
+            self.lastSweepHit = { text = 'other picker', x = 0, z = 0, byRig = true }
+            return false
+        end
+        return isSweepClear(self, ...)
+    end
+    atFirstDump(function() blocked = true end)
+    AIDriveStrategyRockPicker.isSweepClear = isSweepClear
+    lu.assertTrue(sim.stopped)
+end
+
+--- The heap just dumped lies under the picker: it is no reason to judge the rig boxed in (U-turn room is ahead),
+--- and no search may reverse into it.
+function TestRockPickerStrategy:testTheHeapUnderThePickerDoesNotBoxTheRigIn()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 30, 70, 32)
+    local boxedBefore, boxedAfter, reversed
+    local done = false
+    run(2000, function(sim)
+        local s = sim.s
+        if not done and s.state == s.states.SELECTING_LANE and s.rig then
+            done = true
+            local pose, u = s:getPose()
+            local box = s.rig.boxes[#s.rig.boxes]
+            local heap = G.offset(pose, u, (box.front + box.back) / 2, (box.left + box.right) / 2)
+            boxedBefore = s:isBoxedIn()
+            s.heapRadius = s.heapRadius or 2
+            s:addKnownHeap(heap)
+            boxedAfter = s:isBoxedIn()
+            reversed = s:startReverseSearch({ kind = 'lane', searchGoal = G.offset(pose, u, 20, 0), searchH = u })
+            return true
+        end
+        return false
+    end)
+    lu.assertTrue(done)
+    lu.assertEquals(boxedAfter, boxedBefore)
+    lu.assertFalse(reversed)
+end
+
+--- No path to the dump point while another rig is near: the line waits, it is not dropped for the job.
+function TestRockPickerStrategy:testNoPathToADumpNextToAnotherRigKeepsTheLine()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local failed, state = 0, nil
+    local isOtherRigNear = AIDriveStrategyRockPicker.isOtherRigNear
+    atFirstDump(function(s)
+        AIDriveStrategyRockPicker.isOtherRigNear = function() return true, false end
+        local markLineFailed = s.dumpSites.markLineFailed
+        s.dumpSites.markLineFailed = function(...)
+            failed = failed + 1
+            return markLineFailed(...)
+        end
+        local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+        s:onPathfindingFailedFor({ kind = 'dump', candidate = candidate }, false)
+        state = s.state.name
+        AIDriveStrategyRockPicker.isOtherRigNear = isOtherRigNear
+    end)
+    AIDriveStrategyRockPicker.isOtherRigNear = isOtherRigNear
+    lu.assertEquals(failed, 0)
+    lu.assertEquals(state, 'SELECTING_DUMP')
+end
+
+--- No path to the dump point from a pose with no room to turn: back out and go for the same point again.
+function TestRockPickerStrategy:testNoPathToADumpWhenBoxedInBacksOut()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local failed, state, after, same = 0, nil, nil, nil
+    atFirstDump(function(s)
+        local markLineFailed = s.dumpSites.markLineFailed
+        s.dumpSites.markLineFailed = function(...)
+            failed = failed + 1
+            return markLineFailed(...)
+        end
+        local isBoxedIn, findBackOutLength = s.isBoxedIn, s.findBackOutLength
+        s.isBoxedIn = function() return true end
+        s.findBackOutLength = function() return 5 end
+        local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+        s:onPathfindingFailedFor({ kind = 'dump', candidate = candidate }, false)
+        state = s.state.name
+        s.isBoxedIn, s.findBackOutLength = isBoxedIn, findBackOutLength
+        s:onWaypointPassed(s.course:getNumberOfWaypoints(), { isLastWaypointIx = function() return true end })
+        after, same = s.state.name, s.nextDumpCandidate == candidate
+    end)
+    lu.assertEquals(failed, 0)
+    lu.assertEquals(state, 'REVERSING_OUT')
+    lu.assertEquals(after, 'SELECTING_DUMP')
+    lu.assertTrue(same)
+end
+
+--- A heap the player hauled away since the last job no longer blocks its spot.
+function TestRockPickerStrategy:testAHauledHeapIsForgotten()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(17, 30, 57, 40)
+    addKnownHeap(8, 32.6)
+    table.remove(sim.heaps)
+    local heaps
+    run(2000, function(sim)
+        if sim.s.dumpSites then
+            heaps = #sim.s:getKnownHeaps()
+            return true
+        end
+        return false
+    end)
+    lu.assertEquals(heaps, 0)
+end
+
+--- A client of a multiplayer game is told what was left: the server sends the figures, the client of the farm
+--- shows them.
+function TestRockPickerStrategy:testTheFinishReportReachesTheClients()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 30, 70, 32)
+    local sent = {}
+    g_server = { broadcastEvent = function(_, event) table.insert(sent, event) end }
+    run(60000)
+    g_server = nil
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(#sent, 1)
+    local stream, readIx = {}, 0
+    local function write(_, v) table.insert(stream, v) end
+    local function read() readIx = readIx + 1 return stream[readIx] end
+    streamWriteInt32, streamWriteUInt8, streamWriteFloat32, streamWriteBool = write, write, write, write
+    streamReadInt32, streamReadUInt8, streamReadFloat32, streamReadBool = read, read, read, read
+    local vehicle = sent[1].vehicle
+    NetworkUtil = { getObjectId = function() return 1 end, getObject = function() return vehicle end }
+    sent[1]:writeStream(1)
+    vehicle.getOwnerFarmId = function() return 1 end
+    local shown = sim.notifications
+    local n = #shown
+    g_currentMission.getFarmId = function() return 2 end
+    local connection = { getIsServer = function() return true end }
+    RockPickerReportEvent.emptyNew():readStream(1, connection)
+    lu.assertEquals(#shown, n, 'another farm is not told')
+    readIx = 0
+    g_currentMission.getFarmId = function() return 1 end
+    RockPickerReportEvent.emptyNew():readStream(1, connection)
+    lu.assertEquals(#shown, n + 1)
+    lu.assertEquals(shown[n + 1], shown[n])
+    NetworkUtil = nil
+end
+
+--- No path from the heap just dumped: a short move forward first, the lane's try not counted.
+function TestRockPickerStrategy:testNoPathFromTheDumpedHeapMovesForwardFirst()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 30, 70, 32)
+    local state, failed
+    local done = false
+    run(2000, function(sim)
+        local s = sim.s
+        if not done and s.state == s.states.SELECTING_LANE and s.rig and s.lanes and s.lanes[1] then
+            done = true
+            local pose, u = s:getPose()
+            local box = s.rig.boxes[#s.rig.boxes]
+            s.heapRadius = s.heapRadius or 2
+            s:addKnownHeap(G.offset(pose, u, (box.front + box.back) / 2, (box.left + box.right) / 2))
+            s.failedSearchesInRow = 0
+            s:onPathfindingFailedFor({ kind = 'lane', lane = s.lanes[1] }, false)
+            state, failed = s.state.name, s.failedSearchesInRow
+            return true
+        end
+        return false
+    end)
+    lu.assertEquals(state, 'MOVING_FORWARD')
+    lu.assertEquals(failed, 0)
 end
 
 os.exit(lu.LuaUnit.run())

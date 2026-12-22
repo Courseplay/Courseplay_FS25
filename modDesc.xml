@@ -361,6 +361,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/editor/EditorCourseWrapper.lua"/>
 		<sourceFile filename="scripts/editor/CourseEditor.lua"/>
 
+		<sourceFile filename="scripts/events/RockPickerReportEvent.lua"/>
 		<sourceFile filename="scripts/events/CoursesEvent.lua"/>
 		<sourceFile filename="scripts/events/CpJoinEvent.lua"/>
 		<sourceFile filename="scripts/events/GlobalSettingsEvent.lua"/>

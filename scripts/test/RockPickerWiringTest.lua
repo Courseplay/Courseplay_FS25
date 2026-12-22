@@ -751,4 +751,31 @@ function TestRockPickerPathfinder:testTheJobsDetectorSeesAnObjectBehindTheTerrai
     lu.assertEquals(creekBoxHits(function(v) return RockPickerCollision.createDetector(v) end), 1)
 end
 
+TestRockPickerRigMeasure = {}
+
+--- The tractor box takes the attached implements (a front weight, a front loader); VehicleData leaves the towed
+--- picker out of it by itself.
+function TestRockPickerRigMeasure:testTheTractorBoxTakesTheFrontImplements()
+    local asked
+    local saved = { PathfinderUtil = PathfinderUtil, ImplementController = ImplementController,
+                    RockPickerController = RockPickerController, localToLocal = localToLocal }
+    ImplementController = CpObject()
+    PathfinderUtil = { VehicleData = function(_, withImplements)
+        asked = withImplements
+        error('measured')
+    end }
+    localToLocal = function() return 0, 0, 0 end
+    dofile('../ai/rockPicker/RockPickerController.lua')
+    local area = { start = {}, width = {}, height = {} }
+    local ok = pcall(RockPickerController.measureRig, {
+        vehicle = { getAIDirectionNode = function() return {} end }, implement = { rootNode = {} },
+        createPickerToTractorTransform = function() return function(x, z) return x, z end end,
+        getWorkAreas = function() return { area } end,
+    })
+    PathfinderUtil, ImplementController = saved.PathfinderUtil, saved.ImplementController
+    RockPickerController, localToLocal = saved.RockPickerController, saved.localToLocal
+    lu.assertFalse(ok)
+    lu.assertTrue(asked)
+end
+
 os.exit(lu.LuaUnit.run())
