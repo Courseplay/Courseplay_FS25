@@ -537,6 +537,7 @@
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Aucune palette disponible"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Le véhicule est trop éloigné du champ."/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_infoTexts_noManualUnloaderAvailable" text="No available unloader"/>
     <!---->
     <!--Custom field manager-->
     <!---->

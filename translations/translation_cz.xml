@@ -537,6 +537,7 @@
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Žádné palety"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Vozidlo je příliš daleko od pole."/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_infoTexts_noManualUnloaderAvailable" text="No available unloader"/>
     <!---->
     <!--Custom field manager-->
     <!---->

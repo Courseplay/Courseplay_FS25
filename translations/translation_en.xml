@@ -540,6 +540,7 @@ The course is saved automatically on closing of the editor and overrides the sel
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="No pallets"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Vehicle is too far away from the field."/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_infoTexts_noManualUnloaderAvailable" text="No available unloader"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1140,6 +1141,5 @@ Now your selection should look similar to the image.
     <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
-      <text name="CP_infoTexts_noManualUnloaderAvailable" text="No available unloader"/>
-</texts>
+  </texts>
 </l10n>

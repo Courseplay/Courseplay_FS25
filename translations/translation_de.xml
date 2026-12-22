@@ -540,6 +540,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Keine Paletten"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="Fahrzeug ist zu weit vom Feld entfernt."/>
     <text name="CP_infoTexts_manualChopperWaiting" text="Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung"/>
+    <text name="CP_infoTexts_noManualUnloaderAvailable" text="Kein freier Abfahrer verfügbar"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -1124,6 +1125,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
-      <text name="CP_infoTexts_noManualUnloaderAvailable" text="Kein freier Abfahrer verfügbar"/>
-</texts>
+  </texts>
 </l10n>
