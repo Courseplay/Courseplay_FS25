@@ -213,8 +213,8 @@ function AIDriveStrategyUnloadCombine:init(task, job)
     self.vehicleInFrontOfUS = CpTemporaryObject()
     self.vehicleRequestingBackUp = CpTemporaryObject()
     self.driveUnloadNowRequested = CpTemporaryObject(false)
-    -- Sticky flag: true for the entire lifetime of a manual-combine unload job so the
-    -- off-track guard in update() stays active even after the proxy is deleted on release.
+    -- Records the current assignment; releaseCombine() clears it. Synthetic follow
+    -- courses carry their own marker because the PPC can still hold one after release.
     self.servingManualCombine = false
     self.movingAwayDelay = CpTemporaryObject(false)
     self.unloadAfterLastCombine = false
@@ -728,7 +728,9 @@ end
 function AIDriveStrategyUnloadCombine:startWaitingForSomethingToDo()
     if self.state ~= self.states.IDLE then
         self:releaseCombine()
-        self.course = Course.createStraightForwardCourse(self.vehicle, 25)
+        -- Replace the PPC course as well as self.course. Otherwise it keeps tracking
+        -- the previous (possibly distant) follow course after its temporary exemption expires.
+        self:startCourse(Course.createStraightForwardCourse(self.vehicle, 25), 1)
         self:setNewState(self.states.IDLE)
     end
 end
@@ -1612,6 +1614,9 @@ function AIDriveStrategyUnloadCombine:setupFollowCourse()
         local placeholder = Course.createStraightForwardCourse(self.combineToUnload, 100, 0,
                 self.combineToUnload:getAIDirectionNode())
         if placeholder then
+            -- Steering follows the live harvester, not these fixed waypoints. This
+            -- transient marker belongs to this course only, never to a real approach route.
+            placeholder.cpManualUnloaderPlaceholder = true
             self:debug('Manual combine: created placeholder follow course (steering via driveBesideCombine)')
             return placeholder, 1
         end
@@ -3373,10 +3378,10 @@ end
 
 function AIDriveStrategyUnloadCombine:update(dt)
     -- Must run before AIDriveStrategyCourse.update() because that calls ppc:update() which
-    -- contains the off-track cutout check. Use the sticky servingManualCombine flag rather
-    -- than isManualCombine() so the disable stays active even after the proxy is deleted
-    -- when the player releases the unloader â€” preventing a late cutout during job wind-down.
-    if self.servingManualCombine then
+    -- contains the off-track cutout check. Assignment state alone cannot identify a stale
+    -- manual placeholder after release; inspect the actual PPC course until it is replaced.
+    local ppcCourse = self.ppc:getCourse()
+    if self.servingManualCombine or (ppcCourse and ppcCourse.cpManualUnloaderPlaceholder) then
         self.ppc:disableStopWhenOffTrack(2000)
     end
     AIDriveStrategyCourse.update(self)
