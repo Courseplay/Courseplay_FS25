@@ -1668,6 +1668,23 @@ function TestRockPickerStrategy:testTheNodeCheckReadsEachGroundSquareOnce()
     lu.assertEquals(reads, first, 'not again')
 end
 
+--- A heap next to the field needs clear ground under its whole footprint: farm access alone is not enough.
+function TestRockPickerStrategy:testAHeapNextToTheFieldNeedsClearGround()
+    newSim(120, 80, {})
+    local saved = g_currentMission.accessHandler
+    g_currentMission.accessHandler = { canFarmAccessLand = function() return true end }
+    local field = { { x = 0, y = 0 }, { x = 120, y = 0 }, { x = 120, y = 80 }, { x = 0, y = 80 } }
+    local function accessible(outside, groundOk)
+        local strategy = { farmId = 1, field = { boundary = field },
+                           dumpSites = { getLandCheckPoints = function() return { { x = -4, y = 20 } } end },
+                           isOutsideGroundOk = function() return groundOk end }
+        return AIDriveStrategyRockPicker.isLandAccessible(strategy, { line = { outside = outside } })
+    end
+    local results = { accessible(true, false), accessible(true, true), accessible(false, false) }
+    g_currentMission.accessHandler = saved
+    lu.assertEquals(results, { false, true, true })
+end
+
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
 --- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
 function TestRockPickerStrategy:testNoFieldBoundaryStops()
