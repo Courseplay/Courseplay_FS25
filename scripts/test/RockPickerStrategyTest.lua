@@ -2784,6 +2784,27 @@ function TestRockPickerStrategy:testNoReversingUntilThePickerIsUp()
     lu.assertEquals(countStones(), 0)
 end
 
+--- A picker that does not report raised within RAISE_WAIT_MAX_MS: the rig reverses anyway and says so in the log,
+--- once per hold.
+function TestRockPickerStrategy:testReverseHoldGivingUpIsLogged()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    sim.raiseMs = C.RAISE_WAIT_MAX_MS + 5000
+    sim.directBlocked = true
+    sim.noPathTo = function() return true end
+    sim.reversePathTo = function() return true end
+    sim.lowerOnReverse = true
+    run(60000, function(sim) return (sim.reverseMoves or 0) > 0 end)
+    lu.assertTrue((sim.reverseMoves or 0) > 0, 'the case needs a reverse move')
+    local n = 0
+    for _, line in ipairs(sim.log) do
+        if line:find('reversing anyway', 1, true) then
+            n = n + 1
+        end
+    end
+    lu.assertEquals(n, 1, 'one log line for the hold that gave up')
+end
+
 --- A path with a reverse part longer than MAX_REVERSE_SEGMENT is not driven (no source for the cap: a design
 --- value). Unit check of the path test.
 function TestRockPickerStrategy:testLongReversePartIsRejected()
@@ -2965,6 +2986,40 @@ function TestRockPickerStrategy:testRigTurnsOnClearGroundNextToTheField()
     lu.assertTrue(worstRig <= C.OUTSIDE_FIELD_MARGIN + 1, string.format('rig %.1f m outside', worstRig))
     lu.assertTrue(worstWork <= sim.s:getLoweringDistance(sim.s:getPickingSpeed()) + 0.5,
             string.format('work area lowered %.1f m outside', worstWork))
+end
+
+--- Lanes locked by another picker, and each retry finds a lane that is then dropped (prepareLane false): the wait
+--- still ends after DUMP_SITE_WAIT_MS. Before, the choice after a dropped lane started the wait again, 60 s for
+--- each lane that failed.
+function TestRockPickerStrategy:testLockedLaneWaitIsNotRestartedByAFailedRetry()
+    newSim(60, 40, { capacity = 4000 })
+    addStones(20, 10, 24, 12)
+    local s, waitFrom, finishedAt
+    run(40000, function(sim)
+        if not s and sim.s.lanes and #sim.s.lanes > 0 and sim.s.state == sim.s.states.SELECTING_LANE then
+            s = sim.s
+            local fakeLane = s.lanes[1]
+            s.takePreparedLane = function() return nil end
+            s.chooseLane = function(self)
+                if self.state == self.states.WAITING_FOR_LOCKED_LANES then
+                    return fakeLane
+                end
+                return nil, true
+            end
+            s.prepareLane = function() return false end
+            local startFinishing = s.startFinishing
+            s.startFinishing = function(self, ...)
+                finishedAt = finishedAt or g_time
+                return startFinishing(self, ...)
+            end
+            waitFrom = g_time
+        end
+        return finishedAt ~= nil
+    end)
+    lu.assertNotNil(waitFrom, 'the case needs a lane choice')
+    lu.assertNotNil(finishedAt, 'the wait for locked lanes never ended')
+    lu.assertTrue(finishedAt - waitFrom <= C.DUMP_SITE_WAIT_MS + 5000,
+            string.format('waited %.0f s', (finishedAt - waitFrom) / 1000))
 end
 
 --- Stones at the west end of a 26 m wide field the rig can reach only over the ground next to it, with a row of

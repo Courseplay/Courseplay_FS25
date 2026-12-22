@@ -368,10 +368,11 @@ RockPickerConstants = {
     --- at its corners. No source for the value; it covers that one measured gap.
     OUTSIDE_PLAN_MARGIN = 1.5,
 }
---- The most path checks (makeCheckedCourse: the node check on every point and the obstacle sweep) one update runs:
---- lane selection makes one lane choice per update (MANEUVER_CHECKS_PER_CHOICE manoeuvre checks, plus the direct
---- course of each candidate and its cluster sweeps), then the approach to the chosen lane (one direct course and
---- MANEUVER_MAX_CHECKS manoeuvres). Derived from those values, no source of its own.
+--- A design bound, asserted by a test (testLaneSelectionIsSpreadOverUpdates), not a cap the code applies at run
+--- time: the most path checks (makeCheckedCourse: the node check on every point and the obstacle sweep) one update
+--- should run. Lane selection makes one lane choice per update (MANEUVER_CHECKS_PER_CHOICE manoeuvre checks, plus
+--- the direct course of each candidate and its cluster sweeps), then the approach to the chosen lane (one direct
+--- course and MANEUVER_MAX_CHECKS manoeuvres). Derived from those values, no source of its own.
 RockPickerConstants.PATH_CHECKS_PER_UPDATE = RockPickerConstants.MANEUVER_CHECKS_PER_CHOICE +
         RockPickerConstants.LANE_CANDIDATES * RockPickerConstants.CLUSTER_EXACT_SWEEPS +
         RockPickerConstants.MANEUVER_MAX_CHECKS + 1

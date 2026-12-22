@@ -420,7 +420,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     local gx, gz
     if moveForwards then
         gx, _, gz = self.ppc:getGoalPointPosition()
-        self.reverseRaiseWaitSince = nil
+        self.reverseRaiseWaitSince, self.reverseRaiseGaveUp = nil, nil
     else
         -- the reverse fallback (startReverseSearch): never with the picker lowered or the tip open
         local lowered = self.isLowered or (self.picker and self.picker.getIsLowered and self.picker:getIsLowered())
@@ -439,9 +439,13 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
             self.reverseRaiseWaitSince = self.reverseRaiseWaitSince or g_time
             if g_time - self.reverseRaiseWaitSince <= C.RAISE_WAIT_MAX_MS then
                 self:setMaxSpeed(0)
+            elseif not self.reverseRaiseGaveUp then
+                -- once per hold: the picker did not report raised in time, the rig reverses anyway
+                self.reverseRaiseGaveUp = true
+                self:info('Picker not raised after %.0f s, reversing anyway', C.RAISE_WAIT_MAX_MS / 1000)
             end
         else
-            self.reverseRaiseWaitSince = nil
+            self.reverseRaiseWaitSince, self.reverseRaiseGaveUp = nil, nil
         end
         local maxSpeed
         gx, gz, maxSpeed = self:getReverseDriveData()
@@ -1116,6 +1120,10 @@ end
 --- Selects the next lane and starts driving to it, or decides to dump, wait, rescan or finish.
 ---@param isRetry boolean|nil called from the waiting state
 function AIDriveStrategyRockPicker:selectLane(isRetry)
+    -- the choice goes on from a wait for locked lanes whose retry dropped a lane: the wait goes on too (its
+    -- DUMP_SITE_WAIT_MS is not started again, or each lane that fails would add a whole wait)
+    local resumesWait = self.resumesLockedWait
+    self.resumesLockedWait = nil
     -- the approach prepared while the last pass was driven, if it still holds (F10)
     local preparedLane = self:takePreparedLane()
     -- one lane choice per update (each costs up to MANEUVER_CHECKS_PER_CHOICE path checks): a lane that is dropped,
@@ -1141,7 +1149,9 @@ function AIDriveStrategyRockPicker:selectLane(isRetry)
         if not lane then
             if lockedByOther then
                 if not isRetry then
-                    self.waitMs = 0
+                    if not resumesWait then
+                        self.waitMs = 0
+                    end
                     self.state = self.states.WAITING_FOR_LOCKED_LANES
                 end
                 return
@@ -1153,13 +1163,16 @@ function AIDriveStrategyRockPicker:selectLane(isRetry)
                 end
                 self.rigBlockedLanes = {}
                 if not isRetry then
-                    self.waitMs = 0
+                    if not resumesWait then
+                        self.waitMs = 0
+                    end
                     self.state = self.states.WAITING_FOR_LOCKED_LANES
                 end
                 return
             elseif next(self.skipLanes) ~= nil then
                 -- everything was skipped (blocked or no path): one more round over all lanes
                 self.skipLanes = {}
+                self.resumesLockedWait = resumesWait
             else
                 self:startFinishing()
                 return
@@ -1168,8 +1181,11 @@ function AIDriveStrategyRockPicker:selectLane(isRetry)
             return
         end
         if self.state == self.states.WAITING_FOR_LOCKED_LANES then
-            -- the lane was dropped or blocked: choose again in the next update, not in 60
+            -- the lane was dropped or blocked: choose again in the next update, not in 60, in the same wait
             self.state = self.states.SELECTING_LANE
+            self.resumesLockedWait = true
+        elseif self.state == self.states.SELECTING_LANE then
+            self.resumesLockedWait = resumesWait
         end
     until true
     self:discardPrepared()
