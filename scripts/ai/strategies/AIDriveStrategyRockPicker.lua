@@ -1125,10 +1125,7 @@ function AIDriveStrategyRockPicker:getRestOfLane(lane, firstIx)
     rest.exitTurnLeft = lane.exitTurnLeft
     if lane.isCluster then
         local rebuilt = self:rebuildCluster(rest, rest.cells)
-        if rebuilt then
-            rebuilt.failedPasses = rest.failedPasses
-            rest = rebuilt
-        end
+        rest = rebuilt or rest
     end
     return rest
 end
@@ -1137,7 +1134,8 @@ end
 function AIDriveStrategyRockPicker:rebuildCluster(lane, cells)
     local sweeps = RockPickerPlanner.getClusterSweeps(cells, self:getPlanningField(), self.rig, self.leadIn,
             C.RIG_BOX_BUFFER, self.cellSize, self.rig.work.width,
-            { isCluster = true, clusterId = lane.clusterId, patchId = lane.patchId, maxGap = lane.maxGap })
+            { isCluster = true, clusterId = lane.clusterId, patchId = lane.patchId, maxGap = lane.maxGap,
+              failedPasses = lane.failedPasses })
     return sweeps[1]
 end
 
@@ -2168,6 +2166,10 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         return
     end
     self.ignoredTrailerAtStart = false
+    if target.kind == 'dump' then
+        -- past its sweep and its search: a later rig on this line is waited for afresh
+        self.rigBlockedSince['dump:' .. target.candidate.line.key] = nil
+    end
     if target.reverseSearch and course and course.adjustForTowedImplements and course.isForwardOnly and
             not course:isForwardOnly() then
         -- as AIDriveStrategyDriveToFieldWorkStart.lua:189 does for a path with reversing and a towed implement
@@ -2427,7 +2429,7 @@ function AIDriveStrategyRockPicker:startBackingOut()
         return false
     end
     self.backOutsInRow = (self.backOutsInRow or 0) + 1
-    self:info('No room to turn back here: backing out %d m, then the lanes are searched again', d)
+    self:info('No room to turn back here: backing out %d m, then searching again', d)
     if self.isLowered then
         self:raiseImplements()
         self.isLowered = false
@@ -2949,7 +2951,11 @@ function AIDriveStrategyRockPicker:endPassEarly(reason)
         self:finishLaneBookKeeping(lane, numCovered)
         if numCovered < #lane.cells then
             rest = self:getRestOfLane(lane, numCovered + 1)
-            rest.failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and 1 or 0)
+            local failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and 1 or 0)
+            -- every heading of a rebuilt sweep: the next choice may take another one
+            for _, s in ipairs(rest.variants or { rest }) do
+                s.failedPasses = failedPasses
+            end
             if rest.failedPasses >= C.BLACKLIST_PASSES then
                 self:info('Lane %d failed %d times, cells left over', lane.id, rest.failedPasses)
                 self.ledger:exclude(rest.cells, RockPickerLedger.BLOCKED)
@@ -3431,6 +3437,10 @@ function AIDriveStrategyRockPicker:onBlocked(what)
         self.vehicle:stopCurrentAIJob(AIMessageErrorBlockedByObject.new())
     elseif state == self.states.DRIVING_TO_DUMP then
         self.nextDumpCandidate = nil
+        self.state = self.states.SELECTING_DUMP
+    elseif state == self.states.REVERSING_OUT and self.dumpAfterReverse then
+        -- the back-out on the way to a dump: the dump is still due
+        self.nextDumpCandidate, self.dumpAfterReverse = self.dumpAfterReverse, nil
         self.state = self.states.SELECTING_DUMP
     elseif state == self.states.DRIVING_TO_FINISH then
         self:finish()

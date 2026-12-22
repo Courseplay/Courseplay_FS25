@@ -4658,4 +4658,37 @@ function TestRockPickerStrategy:testNoPathFromTheDumpedHeapMovesForwardFirst()
     lu.assertEquals(failed, 0)
 end
 
+--- A rebuilt rest keeps the failed passes on every heading; a blocked back-out still dumps; a passed dump search
+--- ends the line's wait.
+function TestRockPickerStrategy:testSecondReviewOfTheFixes()
+    newSim(120, 80, { capacity = 200 })
+    addStones(30, 30, 50, 36)
+    local counts, state, same, waitKey = {}, nil, nil, 1
+    atFirstDump(function(s)
+        local cells = { RockPickerPlanner.createCell(30, 20, 2, 4, 10) }
+        local sweep = s:rebuildCluster({ clusterId = 1, patchId = 'c', failedPasses = 1 }, cells)
+        for _, v in ipairs(sweep.variants) do
+            table.insert(counts, v.failedPasses or 0)
+        end
+        local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+        s.rigBlockedSince['dump:' .. candidate.line.key] = 1
+        s.pathTarget = { kind = 'dump', candidate = candidate }
+        local startCourse = s.startCourse
+        s.startCourse = function() end
+        s:onPathfindingFinished(nil, true, s.course or Course.createStraightForwardCourse(s.vehicle, 5))
+        s.startCourse = startCourse
+        waitKey = s.rigBlockedSince['dump:' .. candidate.line.key]
+        s.state, s.dumpAfterReverse, s.blockCooldownMs = s.states.REVERSING_OUT, candidate, 0
+        s:onBlocked('a vehicle')
+        state, same = s.state.name, s.nextDumpCandidate == candidate and s.dumpAfterReverse == nil
+    end)
+    lu.assertTrue(#counts > 1)
+    for _, n in ipairs(counts) do
+        lu.assertEquals(n, 1)
+    end
+    lu.assertNil(waitKey)
+    lu.assertEquals(state, 'SELECTING_DUMP')
+    lu.assertTrue(same)
+end
+
 os.exit(lu.LuaUnit.run())

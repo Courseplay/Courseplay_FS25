@@ -753,29 +753,43 @@ end
 
 TestRockPickerRigMeasure = {}
 
---- The tractor box takes the attached implements (a front weight, a front loader); VehicleData leaves the towed
---- picker out of it by itself.
-function TestRockPickerRigMeasure:testTheTractorBoxTakesTheFrontImplements()
-    local asked
+--- The tractor box takes everything attached but the picker, also a loader's tool.
+function TestRockPickerRigMeasure:testTheTractorBoxTakesEverythingAttachedButThePicker()
+    local measured = {}
     local saved = { PathfinderUtil = PathfinderUtil, ImplementController = ImplementController,
                     RockPickerController = RockPickerController, localToLocal = localToLocal }
     ImplementController = CpObject()
-    PathfinderUtil = { VehicleData = function(_, withImplements)
-        asked = withImplements
-        error('measured')
+    PathfinderUtil = { VehicleData = function()
+        return { calculateSizeOfObjectList = function(_, _, parts)
+            for _, part in ipairs(parts) do
+                table.insert(measured, part.object.name)
+            end
+            error('measured')
+        end }
     end }
     localToLocal = function() return 0, 0, 0 end
     dofile('../ai/rockPicker/RockPickerController.lua')
     local area = { start = {}, width = {}, height = {} }
+    local function object(name, ...)
+        local attached = {}
+        for _, o in ipairs({ ... }) do
+            table.insert(attached, { object = o })
+        end
+        return { name = name, rootNode = {}, getAttachedImplements = function() return attached end }
+    end
+    local picker = object('picker')
+    local tractor = object('tractor', object('loader', object('fork')), picker)
+    tractor.getAIDirectionNode = function() return {} end
     local ok = pcall(RockPickerController.measureRig, {
-        vehicle = { getAIDirectionNode = function() return {} end }, implement = { rootNode = {} },
+        vehicle = tractor, implement = picker,
         createPickerToTractorTransform = function() return function(x, z) return x, z end end,
         getWorkAreas = function() return { area } end,
     })
     PathfinderUtil, ImplementController = saved.PathfinderUtil, saved.ImplementController
     RockPickerController, localToLocal = saved.RockPickerController, saved.localToLocal
     lu.assertFalse(ok)
-    lu.assertTrue(asked)
+    table.sort(measured)
+    lu.assertEquals(measured, { 'fork', 'loader', 'tractor' })
 end
 
 os.exit(lu.LuaUnit.run())

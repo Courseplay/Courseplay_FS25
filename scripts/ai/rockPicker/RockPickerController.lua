@@ -188,9 +188,20 @@ function RockPickerController:measureRig()
         work.left = (minX + maxX) / 2
         work.forward = sumZ / n
     end
-    -- tractor box with every implement but the towed picker (a front weight or loader reaches past the nose)
-    local tractorData = PathfinderUtil.VehicleData(vehicle, true, 0)
-    local p = tractorData:getVehicleOverlapBoxParams()
+    -- tractor box with everything attached but the picker, also what hangs on an implement (a front weight, a
+    -- loader and its tool reach past the nose)
+    local tractorData = PathfinderUtil.VehicleData(vehicle, false, 0)
+    local parts = { { object = vehicle } }
+    local function addAttached(object)
+        for _, attached in ipairs(object.getAttachedImplements and object:getAttachedImplements() or {}) do
+            if attached.object ~= implement then
+                table.insert(parts, attached)
+                addAttached(attached.object)
+            end
+        end
+    end
+    addAttached(vehicle)
+    local p = tractorData:calculateOverlapBoxParams(tractorData:calculateSizeOfObjectList(vehicle, parts, 0))
     local tractorBox = { front = p.zOffset + p.length, back = p.zOffset - p.length,
                          left = p.xOffset + p.width, right = p.xOffset - p.width }
     -- picker box from its size, in its root frame (Vehicle size: width, length, lengthOffset, widthOffset)

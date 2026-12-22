@@ -2032,13 +2032,13 @@ function TestScatter:testClusterSweepsKeepASteeringMargin()
     lu.assertTrue(#P.getClusterSweeps({ full }, f, rig, leadIn, C.RIG_BOX_BUFFER, 2, rig.work.width) > 0)
 end
 
---- A piece of a cluster sweep is still one: driven out the way the whole sweep was (reversing), failed passes kept.
+--- A piece of a cluster sweep is driven out the way the whole sweep was (reversing), failed passes kept.
 function TestLanes:testPiecesOfASweepKeepHowItIsDriven()
     local cells = { P.createCell(10, 0, 2, 4, 10), P.createCell(12, 0, 2, 4, 10), P.createCell(14, 0, 2, 4, 10) }
     local lane = P.createLane(cells, v(1, 0), v(0, 1), 2, { isCluster = true, reverseOut = true, failedPasses = 1 },
             { 1, 1, 1 })
     for _, piece in ipairs({ P.subLane(lane, 1, 2), P.reverseLane(lane) }) do
-        lu.assertTrue(piece.isCluster)
+        lu.assertNil(piece.isCluster, 'no sweeps of its own: handled as a lane')
         lu.assertTrue(piece.reverseOut)
         lu.assertEquals(piece.failedPasses, 1)
     end

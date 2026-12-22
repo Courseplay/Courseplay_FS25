@@ -182,7 +182,8 @@ local function copyAttributes(lane)
     return { patchId = lane.patchId, isEdgeLane = lane.isEdgeLane, isSingleLanePatch = lane.isSingleLanePatch,
              patchCells = lane.patchCells, parentId = lane.parentId or lane.id, sectionIx = lane.sectionIx,
              forcedHeading = lane.forcedHeading, isScatter = lane.isScatter, maxGap = lane.maxGap,
-             directionFixed = lane.directionFixed, clusterId = lane.clusterId, isCluster = lane.isCluster,
+             directionFixed = lane.directionFixed, clusterId = lane.clusterId,
+             -- not isCluster: a piece has no sweeps of its own (.variants), rebuildCluster gives it those
              reverseOut = lane.reverseOut, failedPasses = lane.failedPasses }
 end
 
