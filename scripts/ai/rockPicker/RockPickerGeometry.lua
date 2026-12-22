@@ -752,10 +752,14 @@ function G.getSweptRigOutlines(rig, T0, u, d, buffer)
     return outlines
 end
 
+-- points on the U-turn half circle for the trailer simulation: 1 degree (0.14 m at an 8 m radius), as the pulled
+-- trailer model depends on the step and the driven course has waypoints about 1 m apart or closer
+local UTURN_STEPS = 180
+
 --- Extents (in the frame of the tractor at the start, x forward, y left) of the rig in a U-turn of the turning
---- radius to one side: the tractor on the half circle, the picker at its own heading by the pathfinder's recursion
---- (State3D.lua:180-186, setTrailerHeadings), and the rig straight after the turn. 5 degree steps plus 0.1 m.
---- Computed once per rig and side.
+--- radius to one side: the tractor on the half circle, the picker pulled behind it as makeCheckedCourse models the
+--- driven course (simulateTrailer), and the rig straight after the turn. 1 degree steps plus 0.1 m. Computed once per
+--- rig and side.
 function G.getUTurnExtents(rig, turnLeft)
     rig.uTurnExtents = rig.uTurnExtents or {}
     local key = turnLeft and 'left' or 'right'
@@ -764,11 +768,11 @@ function G.getUTurnExtents(rig, turnLeft)
     end
     local r, side = rig.turningRadius, turnLeft and 1 or -1
     local points = {}
-    for k = 0, 36 do
-        local phi = math.pi * k / 36
+    for k = 0, UTURN_STEPS do
+        local phi = math.pi * k / UTURN_STEPS
         table.insert(points, { x = r * math.sin(phi), y = side * (r - r * math.cos(phi)), t = side * phi })
     end
-    G.setTrailerHeadings(points, rig.hitchToAxle or 0, 0)
+    G.simulateTrailer(rig, points, 0)
     local e = { back = huge, front = -huge, right = huge, left = -huge }
     local function add(outlines)
         for _, o in ipairs(outlines) do
@@ -800,14 +804,14 @@ function G.getUTurnOutlines(rig, T, u, turnLeft, buffer)
     if not local_ then
         local r, side = rig.turningRadius, turnLeft and 1 or -1
         local points = {}
-        for k = 0, 36 do
-            local phi = math.pi * k / 36
+        for k = 0, UTURN_STEPS do
+            local phi = math.pi * k / UTURN_STEPS
             table.insert(points, { x = r * math.sin(phi), y = side * (r - r * math.cos(phi)), t = side * phi })
         end
-        G.setTrailerHeadings(points, rig.hitchToAxle or 0, 0)
+        G.simulateTrailer(rig, points, 0)
         local_ = {}
         for k, n in ipairs(points) do
-            if (k - 1) % 3 == 0 then
+            if (k - 1) % (UTURN_STEPS / 12) == 0 then
                 for _, o in ipairs(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), G.fromAngle(n.tTrailer), buffer)) do
                     table.insert(local_, o)
                 end

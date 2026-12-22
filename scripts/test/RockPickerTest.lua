@@ -432,8 +432,8 @@ function TestLanes:testAlternativeHeadingsOnlyForSingleLanePatch()
 end
 
 --- The rig outlines along a U-turn of the turning radius from T, u to one side, in 1 degree steps: the tractor on
---- the half circle, the picker at its own heading (the pathfinder's recursion), then the rig straight.
-local function uTurnOutlines(rig, T, u, turnLeft)
+--- the half circle, the picker pulled behind it as on the driven course (simulateTrailer), then the rig straight.
+local function uTurnOutlines(rig, T, u, turnLeft, every)
     local r, side = rig.turningRadius, turnLeft and 1 or -1
     local points = {}
     for k = 0, 180 do
@@ -441,12 +441,14 @@ local function uTurnOutlines(rig, T, u, turnLeft)
         table.insert(points, G.offset(T, u, r * math.sin(phi), side * (r - r * math.cos(phi))))
         points[#points].t = G.toAngle(u) + side * phi
     end
-    G.setTrailerHeadings(points, rig.hitchToAxle, G.toAngle(u))
+    G.simulateTrailer(rig, points, G.toAngle(u))
     local outlines = {}
-    for _, n in ipairs(points) do
-        local uTrailer = rig.hitch and G.fromAngle(n.tTrailer) or nil
-        for _, o in ipairs(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), uTrailer, 0)) do
-            table.insert(outlines, o)
+    for k, n in ipairs(points) do
+        if (k - 1) % (every or 1) == 0 then
+            local uTrailer = rig.hitch and G.fromAngle(n.tTrailer) or nil
+            for _, o in ipairs(G.getRigOutlinesWithTrailer(rig, n, G.fromAngle(n.t), uTrailer, 0)) do
+                table.insert(outlines, o)
+            end
         end
     end
     local last = points[#points]
@@ -469,6 +471,36 @@ function TestLanes:testExitZoneHoldsAUTurn()
         for k, o in ipairs(uTurnOutlines(rig, T, u, turnLeft)) do
             lu.assertTrue(G.isOutlineInsideField(o, zone),
                     string.format('turn %s, outline %d of the U-turn', turnLeft and 'left' or 'right', k))
+        end
+    end
+end
+
+--- The U-turn the exit zone and the obstacle sweep at a lane end check is the swing the rig drives: the picker
+--- pulled behind the tractor as makeCheckedCourse models it (simulateTrailer), not the pathfinder's recursion
+--- (setTrailerHeadings, which puts the picker about 12 degrees more behind the turn: bench E, creek findings).
+function TestLanes:testUTurnSweepFollowsTheDrivenModel()
+    for _, rig in ipairs({ degelmanRig(), centredRig() }) do
+        rig.hitch = { left = 0, forward = -0.77 }
+        local T, u = v(0, 0), v(1, 0)
+        for _, turnLeft in ipairs({ true, false }) do
+            local side = turnLeft and 'left' or 'right'
+            local e = G.getUTurnExtents(rig, turnLeft)
+            for k, o in ipairs(uTurnOutlines(rig, T, u, turnLeft)) do
+                for _, q in ipairs(o) do
+                    lu.assertTrue(q.x >= e.back and q.x <= e.front and q.y >= e.right and q.y <= e.left,
+                            string.format('turn %s, outline %d: %.2f/%.2f outside the extents', side, k, q.x, q.y))
+                end
+            end
+            -- every 15 degrees the boxes the sweep checks are the driven ones, within 5 cm
+            local driven = uTurnOutlines(rig, T, u, turnLeft, 15)
+            local swept = G.getUTurnOutlines(rig, T, u, turnLeft, 0)
+            for k = 1, math.min(#driven, #swept) - #rig.boxes do
+                for c = 1, #driven[k] do
+                    lu.assertTrue(G.distance(driven[k][c], swept[k][c]) <= 0.05,
+                            string.format('turn %s, box %d corner %d is %.2f m off', side, k, c,
+                                    G.distance(driven[k][c], swept[k][c])))
+                end
+            end
         end
     end
 end
