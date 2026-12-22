@@ -1726,6 +1726,20 @@ function TestRockPickerStrategy:testTheReportNamesWhatWasBlocked()
     lu.assertStrContains(sim.notifications[#sim.notifications], 'blocked 40')
 end
 
+--- An obstacle at the start of a dump drive with no room to move forward takes the failed search's way out
+--- (back out, another dump point), it does not end the job with no path found.
+function TestRockPickerStrategy:testAnObstacleAtTheStartOfADumpDriveDoesNotStopTheJob()
+    newSim(120, 80, {})
+    local failedFor
+    local strategy = { recordSearch = function() end, startMovingForward = function() return false end,
+                       pathTarget = { kind = 'dump' }, info = function() end,
+                       onPathfindingFailedFor = function(_, target) failedFor = target.kind end,
+                       vehicle = sim.vehicle }
+    AIDriveStrategyRockPicker.onPathfindingObstacleAtStart(strategy, nil, {}, 10, false)
+    lu.assertEquals(failedFor, 'dump')
+    lu.assertNil(sim.message)
+end
+
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
 --- for ever in WAITING_FOR_FIELD_BOUNDARY_DETECTION. Now it stops with a message after a short grace.
 function TestRockPickerStrategy:testNoFieldBoundaryStops()

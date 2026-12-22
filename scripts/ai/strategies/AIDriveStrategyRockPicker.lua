@@ -1414,8 +1414,8 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 ---@param maxIterations number|nil search budget, default PATH_MAX_ITERATIONS (a lane approach)
 function AIDriveStrategyRockPicker:createContext(nodeValidator, maxIterations)
-    -- forward only (the picker forbids reversing); ignoreFruitHeaps is never set, its default (false) makes the
-    -- STONE heaps obstacles
+    -- forward only (the picker forbids reversing); goods heaps are kept off by the node check (createHeapCheck),
+    -- STONE heaps are not yet
     -- the iteration budget caps what a search that finds nothing costs (F10)
     return PathfinderContext(self.vehicle):allowReverse(false)
                                           :maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
@@ -2366,9 +2366,9 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         -- the drive to the finish position is optional, as on a failed path to it: the work is done
         self:info('Obstacle at start on the way to the finish position, finishing here')
         self:finish()
-    elseif self.pathTarget and self.pathTarget.kind == 'lane' then
-        -- a failed approach to this lane, not the end of the job (scatter-1221-a part B stopped here)
-        self:info('Obstacle at start and no room to move forward, trying another lane')
+    elseif self.pathTarget and (self.pathTarget.kind == 'lane' or self.pathTarget.kind == 'dump') then
+        -- a failed approach to this lane or dump point, not the end of the job (scatter-1221-a part B stopped here)
+        self:info('Obstacle at start and no room to move forward, handled as no path to the %s', self.pathTarget.kind)
         self:onPathfindingFailedFor(self.pathTarget, false)
     else
         self:info('Obstacle at start and no room to move forward')
