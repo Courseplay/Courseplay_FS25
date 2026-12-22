@@ -127,7 +127,8 @@ end
 --- on the server, where the local player is the host or nobody.
 local function startJob(vehicle, job)
     local farmId = vehicle:getOwnerFarmId()
-    job:applyCurrentState(vehicle, g_currentMission, farmId, true)
+    -- the field the tractor is on, as for the HUD start: AutoDrive takes the picker from field to field
+    job:applyCurrentState(vehicle, g_currentMission, farmId, true, true)
     job:setValues()
     local success = job:validate(false)
     if success then

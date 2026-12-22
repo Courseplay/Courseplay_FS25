@@ -6,8 +6,8 @@ local RockPickerReportEvent_mt = Class(RockPickerReportEvent, Event)
 
 InitEventClass(RockPickerReportEvent, 'RockPickerReportEvent')
 
--- total, unpickable, unreachable, under a heap, next to an object, sparse (m2)
-local NUM_AREAS = 6
+-- total, unpickable, unreachable, under a heap, next to an object, sparse, blocked or missed (m2)
+local NUM_AREAS = 7
 
 function RockPickerReportEvent.emptyNew()
     return Event.new(RockPickerReportEvent_mt)

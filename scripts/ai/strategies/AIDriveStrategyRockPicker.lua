@@ -2713,7 +2713,7 @@ function AIDriveStrategyRockPicker:endPassEarly(reason)
         self:finishLaneBookKeeping(lane, numCovered)
         if numCovered < #lane.cells then
             rest = self:getRestOfLane(lane, numCovered + 1)
-            local failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and not blockedApproach and 1 or 0)
+            local failedPasses = (lane.failedPasses or 0) + (numCovered == 0 and not blockedApproach and reason ~= 'full' and 1 or 0)
             local blockedApproaches = (lane.blockedApproaches or 0) + (blockedApproach and 1 or 0)
             -- every heading of a rebuilt sweep: the next choice may take another one
             for _, s in ipairs(rest.variants or { rest }) do
@@ -3537,7 +3537,8 @@ function AIDriveStrategyRockPicker:reportAreas()
             'CP_rockPicker_finishReport'), total,
             self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
             byReason[RockPickerLedger.UNDER_PILE] or 0, byReason[RockPickerLedger.NEXT_TO_OBJECT] or 0,
-            self.areas.sparse or 0)
+            self.areas.sparse or 0, (byReason[RockPickerLedger.BLOCKED] or 0) +
+            (byReason[RockPickerLedger.BLACKLISTED] or 0))
     self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,
             byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
             self.numPasses, self.numDumps)
@@ -3561,7 +3562,8 @@ function AIDriveStrategyRockPicker:reportAreas()
         g_server:broadcastEvent(RockPickerReportEvent.new(self.vehicle, self.largeOnly, { total,
                 self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
                 byReason[RockPickerLedger.UNDER_PILE] or 0, byReason[RockPickerLedger.NEXT_TO_OBJECT] or 0,
-                self.areas.sparse or 0 }))
+                self.areas.sparse or 0, (byReason[RockPickerLedger.BLOCKED] or 0) +
+                (byReason[RockPickerLedger.BLACKLISTED] or 0) }))
     end
 end
 

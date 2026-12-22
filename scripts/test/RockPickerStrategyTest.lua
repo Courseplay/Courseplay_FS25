@@ -82,9 +82,11 @@ dofile('../ai/AIMessages.lua')
 g_i18n = {
     getText = function(_, key)
         if key == 'CP_rockPicker_finishReport' then
-            return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f'
+            return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f, sparse %.0f, ' ..
+                    'blocked %.0f'
         elseif key == 'CP_rockPicker_finishReportLarge' then
-            return 'Large rocks left: %.0f m2, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f'
+            return 'Large rocks left: %.0f m2, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f, ' ..
+                    'sparse %.0f, blocked %.0f'
         end
         return key
     end
@@ -1683,6 +1685,45 @@ function TestRockPickerStrategy:testAHeapNextToTheFieldNeedsClearGround()
     local results = { accessible(true, false), accessible(true, true), accessible(false, false) }
     g_currentMission.accessHandler = saved
     lu.assertEquals(results, { false, true, true })
+end
+
+--- A hopper that fills before the first cell of a pass is covered is no failed pass of that lane.
+function TestRockPickerStrategy:testAFullHopperIsNoFailedPass()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    local rest, done
+    run(40000, function(sim)
+        local s = sim.s
+        if not done and s.state == s.states.DRIVING_TO_LANE and s.currentLane then
+            done = true
+            s.state, s.isLowered = s.states.PICKING, true
+            rest = s:endPassEarly('full')
+            return true
+        end
+        return false
+    end)
+    lu.assertNotNil(rest)
+    lu.assertEquals(rest.failedPasses, 0)
+end
+
+--- What is left because it was blocked or missed twice is in the report the player sees.
+function TestRockPickerStrategy:testTheReportNamesWhatWasBlocked()
+    newSim(120, 80, {})
+    local strategy = { ledger = { getAreas = function()
+        return 40, { [RockPickerLedger.BLOCKED] = 30, [RockPickerLedger.BLACKLISTED] = 10 }
+    end } }
+    for k, v in pairs({ areas = {}, numPasses = 0, numDumps = 0, info = function() end,
+                        stats = { lanesPlanned = 0, pathfinderCalls = 0, pathfinderFailures = 0, directDrives = 0,
+                                  preparedHits = 0, preparedDiscards = 0, searchMsMax = 0, searchMsTotal = 0,
+                                  distance = 0 },
+                        getFirstFillRiseText = function() return '' end,
+                        getStationaryLoweringText = function() return '' end,
+                        vehicle = { getName = function() return 'tractor' end } }) do
+        strategy[k] = v
+    end
+    AIDriveStrategyRockPicker.reportAreas(strategy)
+    lu.assertStrContains(sim.notifications[#sim.notifications], 'left 40')
+    lu.assertStrContains(sim.notifications[#sim.notifications], 'blocked 40')
 end
 
 --- The boundary detection ended without a polygon (start position off the field): before, the helper waited
