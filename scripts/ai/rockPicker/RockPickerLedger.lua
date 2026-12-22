@@ -31,6 +31,8 @@ RockPickerLedger.UNPICKABLE = 'unpickable'
 RockPickerLedger.UNREACHABLE = 'unreachable'
 RockPickerLedger.UNDER_PILE = 'underPile'
 RockPickerLedger.BLOCKED = 'blocked'
+--- out of reach, with an object next to the field near it (a tree, fence, creek bank or vehicle the rig would swing into)
+RockPickerLedger.NEXT_TO_OBJECT = 'nextToObject'
 
 function RockPickerLedger:init()
     --- key -> {passes, notCovered, excluded = reason or nil, stoneArea, cell}

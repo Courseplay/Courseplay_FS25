@@ -76,9 +76,9 @@ dofile('../ai/AIMessages.lua')
 g_i18n = {
     getText = function(_, key)
         if key == 'CP_rockPicker_finishReport' then
-            return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f'
+            return 'left %.0f, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f'
         elseif key == 'CP_rockPicker_finishReportLarge' then
-            return 'Large rocks left: %.0f m2, unpickable %.0f, unreachable %.0f, under heaps %.0f'
+            return 'Large rocks left: %.0f m2, unpickable %.0f, unreachable %.0f, under heaps %.0f, next to objects %.0f'
         end
         return key
     end
@@ -2965,6 +2965,25 @@ function TestRockPickerStrategy:testRigTurnsOnClearGroundNextToTheField()
     lu.assertTrue(worstRig <= C.OUTSIDE_FIELD_MARGIN + 1, string.format('rig %.1f m outside', worstRig))
     lu.assertTrue(worstWork <= sim.s:getLoweringDistance(sim.s:getPickingSpeed()) + 0.5,
             string.format('work area lowered %.1f m outside', worstWork))
+end
+
+--- Stones at the west end of a 26 m wide field the rig can reach only over the ground next to it, with a row of
+--- trees there: the report says they are blocked by an object next to the field, not just out of reach.
+function TestRockPickerStrategy:testReportNamesTheObjectNextToTheField()
+    newSim(120, 26, { capacity = 4000, outsideClear = true })
+    sim.x, sim.z, sim.dx, sim.dz = 60, -13, 1, 0
+    addStones(9, 6, 13, 7)
+    for y = -4, 30, 2 do
+        table.insert(sim.obstacles, { x = -3, y = y, r = 1 })
+    end
+    run(200000)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(countStones() > 0, 'the case needs stones the trees keep the rig from')
+    local _, byReason = sim.s.ledger:getAreas()
+    lu.assertTrue((byReason[RockPickerLedger.NEXT_TO_OBJECT] or 0) > 0, 'left over as next to an object')
+    local text = sim.notifications[#sim.notifications] or ''
+    local area = tonumber(text:match('next to objects (%d+)'))
+    lu.assertTrue(area and area > 0, 'the report names the area next to objects: ' .. text)
 end
 
 --- The ground check next to the field: the farm's land, no field ground, no water, not steep (C.OUTSIDE_MAX_SLOPE).

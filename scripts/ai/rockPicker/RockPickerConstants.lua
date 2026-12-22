@@ -72,6 +72,12 @@ RockPickerConstants = {
     OUTSIDE_OBJECT_CLEARANCE = 1,
     --- ms a ground check result is kept: vehicles move, the ground is read again after this; no source
     OUTSIDE_GROUND_CACHE_MS = 30000,
+    --- m; a cell out of reach is reported as blocked by an object next to the field when such an object was found
+    --- this close to it: a U-turn of the 8 m turning radius with the picker about 4 m to the side reaches about
+    --- 12 m from the work area. For the report only, it changes no plan. No source.
+    OBJECT_REPORT_REACH = 12,
+    --- the most objects next to the field kept for the report (each found ground cell once)
+    OBJECT_REPORT_MAX = 500,
     --- Lead-in = this factor x the hitch to axle distance of the picker (E6).
     LEAD_IN_HITCH_FACTOR = 2.5,
     --- Lower the picker this far before the first stone cell, m (F18), on top of the distance the rig drives while

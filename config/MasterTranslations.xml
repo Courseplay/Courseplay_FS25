@@ -233,7 +233,7 @@
 			<Text language="en"><![CDATA[Large rocks left:]]></Text>
 		</Translation>
 		<Translation name="CP_rockPicker_finishReportLarge">
-			<Text language="en"><![CDATA[Large rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
+			<Text language="en"><![CDATA[Large rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, blocked by an object next to the field: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
 		</Translation>
 		<Translation name="CP_rockPickerJobParameters_subTitle_rockSize">
 			<Text language="de"><![CDATA[Zu sammelnde Steine]]></Text>
@@ -279,7 +279,7 @@
 			<Text language="en"><![CDATA[Top speed in the field on the way to a far pass, to the dump and to the finish position. Never above the field speed setting or the picker's own speed limit.]]></Text>
 		</Translation>
 		<Translation name="CP_rockPicker_finishReport">
-			<Text language="en"><![CDATA[Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
+			<Text language="en"><![CDATA[Rocks left: %.0f m2 (not pickable: %.0f m2, out of reach: %.0f m2, under heaps: %.0f m2, blocked by an object next to the field: %.0f m2, too thin for a pass: %.0f m2)]]></Text>
 		</Translation>		
 	</Category>
 	<Category name="AI combine unloader job parameters">

@@ -563,8 +563,9 @@ function AIDriveStrategyRockPicker:onPlanFinished()
         table.insert(self:isUnderKnownHeap(c) and underHeaps or unreachable, c)
     end
     if #unreachable > 0 then
-        self.ledger:exclude(unreachable, RockPickerLedger.UNREACHABLE)
-        self:info('%d cells can not be reached by any lane (field edge or islands)', #unreachable)
+        local n = self:excludeUnreachable(unreachable)
+        self:info('%d cells can not be reached by any lane (field edge or islands), %d of them next to an object ' ..
+                'outside the field', #unreachable, n)
     end
     if #underHeaps > 0 then
         self.ledger:exclude(underHeaps, RockPickerLedger.UNDER_PILE)
@@ -1616,11 +1617,42 @@ function AIDriveStrategyRockPicker:hasObjectNear(x, y, z)
     if hits > 0 then
         self:debug('Ground at %.1f/%.1f next to the field: an object within %.1f m (%s)', x, z, half,
                 tostring(self.outsideDetector.collidingShapesText))
+        -- for the report of what was left over (excludeUnreachable), each ground cell once
+        local p = toPure(x, z)
+        local size = C.OUTSIDE_GROUND_CELL
+        local key = math.floor(p.x / size) .. ':' .. math.floor(p.y / size)
+        self.objectsNextToField = self.objectsNextToField or {}
+        self.numObjectsNextToField = self.numObjectsNextToField or 0
+        if not self.objectsNextToField[key] and self.numObjectsNextToField < C.OBJECT_REPORT_MAX then
+            self.objectsNextToField[key] = p
+            self.numObjectsNextToField = self.numObjectsNextToField + 1
+        end
     end
     return hits > 0
 end
 
 --- Is the cell under a known heap disc?
+--- Excludes cells out of reach: NEXT_TO_OBJECT those with an object found next to the field within
+--- OBJECT_REPORT_REACH (hasObjectNear), UNREACHABLE the others.
+---@return number the cells next to an object
+function AIDriveStrategyRockPicker:excludeUnreachable(cells)
+    local nearObject, other = {}, {}
+    local r = C.OBJECT_REPORT_REACH
+    for _, c in ipairs(cells) do
+        local near = false
+        for _, o in pairs(self.objectsNextToField or {}) do
+            if G.distance(o, c) <= r then
+                near = true
+                break
+            end
+        end
+        table.insert(near and nearObject or other, c)
+    end
+    self.ledger:exclude(nearObject, RockPickerLedger.NEXT_TO_OBJECT)
+    self.ledger:exclude(other, RockPickerLedger.UNREACHABLE)
+    return #nearObject
+end
+
 function AIDriveStrategyRockPicker:isUnderKnownHeap(cell)
     local r = (self.heapRadius or 0) + C.PATH_HEAP_CLEARANCE
     for _, h in ipairs(self:getKnownHeaps()) do
@@ -2352,7 +2384,7 @@ function AIDriveStrategyRockPicker:giveUpTheRest()
             end
         end
     end
-    self.ledger:exclude(cells, RockPickerLedger.UNREACHABLE)
+    self:excludeUnreachable(cells)
     local p = self:getPose()
     local x, z = toWorld(p)
     self:info('No lane reached in %d searches in a row, %d cells left over as out of reach (rig at %.1f/%.1f, %s)',
@@ -3619,7 +3651,8 @@ function AIDriveStrategyRockPicker:reopenLeftOverCells()
     local rework = self.stats.rework or { secondTries = 0, rescans = 0, reopened = 0 }
     self.stats.rework = rework
     rework.reopened = rework.reopened + 1
-    local n = self.ledger:reopen({ [RockPickerLedger.BLOCKED] = true, [RockPickerLedger.UNREACHABLE] = true })
+    local n = self.ledger:reopen({ [RockPickerLedger.BLOCKED] = true, [RockPickerLedger.UNREACHABLE] = true,
+                                   [RockPickerLedger.NEXT_TO_OBJECT] = true })
     if n == 0 then
         return false
     end
@@ -3712,7 +3745,8 @@ function AIDriveStrategyRockPicker:reportAreas()
     local text = string.format(g_i18n:getText(self.largeOnly and 'CP_rockPicker_finishReportLarge' or
             'CP_rockPicker_finishReport'), total,
             self.areas.unpickable or 0, byReason[RockPickerLedger.UNREACHABLE] or 0,
-            byReason[RockPickerLedger.UNDER_PILE] or 0, self.areas.sparse or 0)
+            byReason[RockPickerLedger.UNDER_PILE] or 0, byReason[RockPickerLedger.NEXT_TO_OBJECT] or 0,
+            self.areas.sparse or 0)
     self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,
             byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
             self.numPasses, self.numDumps)
