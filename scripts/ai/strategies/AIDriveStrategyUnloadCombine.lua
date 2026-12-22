@@ -526,8 +526,7 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
     end
 
     if self:hasToWaitForAssignedCombine() then
-        --- Assigned combine stopped or finished while we were driving to/unloading it:
-        --- release it cleanly and return to IDLE (or unload immediately if full / last combine on field).
+        -- Assigned combine stopped or finished while we were driving to/unloading it.
         local lostCombine = self.combineToUnload
         local wasUnloading = self.state == self.states.UNLOADING_STOPPED_COMBINE or
                 self.state == self.states.UNLOADING_MOVING_COMBINE
@@ -1824,6 +1823,11 @@ function AIDriveStrategyUnloadCombine:isIdle()
 end
 
 function AIDriveStrategyUnloadCombine:isAllowedToBeCalled()
+    local combine = self.combineToUnload
+    if combine ~= nil and not combine.isDeleted and not combine.isDeleting and
+            self:isCombineActive() and self:getCombineStrategy() ~= nil then
+        return false
+    end
     return self:isIdle() or self:hasToWaitForAssignedCombine()
 end
 
@@ -1857,6 +1861,27 @@ end
 --- unloader to come to the combine.
 ---@return boolean true if the unloader has accepted the request
 function AIDriveStrategyUnloadCombine:call(combine, waypoint)
+    -- Selection by callers is advisory. Protect the assignment again here before
+    -- changing any state, including calls made by other integrations.
+    if combine == nil or combine.isDeleted or combine.isDeleting or
+            (self.vehicle ~= nil and self.vehicle.isServer == false) then
+        return false
+    end
+    local assignedCombine = self.combineToUnload
+    local hasValidAssignment = assignedCombine ~= nil and not assignedCombine.isDeleted and
+            not assignedCombine.isDeleting and self:isCombineActive() and self:getCombineStrategy() ~= nil
+    if hasValidAssignment then
+        -- Repeated requests from our own harvester are idempotent: do not restart
+        -- pathfinding or discard the current unloading manoeuvre.
+        return assignedCombine == combine
+    end
+    if not self:isAllowedToBeCalled() then
+        self:debug('Call rejected: unloader is busy in state %s', self.state.name)
+        return false
+    end
+    if assignedCombine ~= nil then
+        self:releaseCombine()
+    end
     self.unloadAfterLastCombine = false
     self.combineToUnload = combine
     self.servingManualCombine = self:isManualCombine()

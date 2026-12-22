@@ -1124,5 +1124,6 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
-  </texts>
+      <text name="CP_infoTexts_noManualUnloaderAvailable" text="Kein freier Abfahrer verfügbar"/>
+</texts>
 </l10n>

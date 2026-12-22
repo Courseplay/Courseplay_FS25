@@ -47,4 +47,5 @@
     <InfoText name="WAITING_FOR_HOSE_TOOL" text="waitingForHoseTool"/>
     <InfoText name="MANUAL_CHOPPER_WAITING" text="manualChopperWaiting"/>
     <InfoText name="WAITING_FOR_TPS_POSITIONS" text="waitingForTpsPositions"/>
+    <InfoText name="NO_MANUAL_UNLOADER_AVAILABLE" text="noManualUnloaderAvailable"/>
 </InfoTexts>

@@ -1140,5 +1140,6 @@ Now your selection should look similar to the image.
     <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
-  </texts>
+      <text name="CP_infoTexts_noManualUnloaderAvailable" text="No available unloader"/>
+</texts>
 </l10n>

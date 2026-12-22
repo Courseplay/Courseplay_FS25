@@ -1932,6 +1932,10 @@ The course is saved automatically on closing of the editor and overrides the sel
 			<Text language="de"><![CDATA[Manueller Abfahrer: Warte auf freie Fahrspur oder Ausrichtung]]></Text>
 			<Text language="en"><![CDATA[Manual unloader: waiting for clear ground or alignment]]></Text>
 		</Translation>
+		<Translation name="CP_infoTexts_noManualUnloaderAvailable">
+			<Text language="de"><![CDATA[Kein freier Abfahrer verfügbar]]></Text>
+			<Text language="en"><![CDATA[No available unloader]]></Text>
+		</Translation>
 	</Category>
 	<Category name="Custom field manager">	
 		<Translation name="CP_customFieldManager_hotspotName">
