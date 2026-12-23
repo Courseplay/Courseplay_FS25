@@ -5,7 +5,7 @@
 # Original implementation by: https://github.com/Thodor12
 
 # The workflow name
-name: Update-translations
+name: Update Translations
 
 # Controls when the workflow will run
 on: 
@@ -18,6 +18,8 @@ on:
     # Allows you to run this workflow manually from the Actions tab
     workflow_dispatch:
 
+permissions:
+    contents: write
 
 # The list of jobs this workflow executes
 jobs:
@@ -29,13 +31,11 @@ jobs:
             files: ${{ steps.changedFiles.outputs.all_changed_files }}
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v3
+              uses: actions/checkout@v7
               with:
-                  repository: ${{ github.event.pull_request.head.repo.full_name }}
-                  ref: ${{ github.event.pull_request.head.ref }}
                   fetch-depth: 0
             - name: Setup python
-              uses: actions/setup-python@v4
+              uses: actions/setup-python@v7
               with:
                   python-version: '3.x' # Version range or exact version of a Python version to use, using SemVer's version range syntax
                   architecture: 'x64' # optional x64 or x86. Defaults to x64 if not specified
@@ -44,23 +44,21 @@ jobs:
                   python -m pip install lxml
                   python .github/scripts/update-translations/updateTranslations.py
             - name: Commit files
-              uses: stefanzweifel/git-auto-commit-action@v4
+              uses: stefanzweifel/git-auto-commit-action@v7
               with:
                 commit_message: Updated translations
             ########  Gets all changed files to determine the contributors
             - name: Checkout repository
-              uses: actions/checkout@v3
+              uses: actions/checkout@v7
               with:
-                  repository: ${{ github.event.pull_request.head.repo.full_name }}
-                  ref: ${{ github.event.pull_request.head.ref }}
                   fetch-depth: 0
             - name: Setup node
-              uses: actions/setup-node@v3
+              uses: actions/setup-node@v7
               with:
-                node-version: 16
+                node-version: 24
             - name: Get changed files
               id: changedFiles
-              uses: tj-actions/changed-files@v41
+              uses: tj-actions/changed-files@v47.0.6
               with:
                 files: |
                   translations/**
@@ -78,10 +76,8 @@ jobs:
         needs: [update_translations]
         steps:
           - name: Checkout repository
-            uses: actions/checkout@v3
+            uses: actions/checkout@v7
             with:
-                repository: ${{ github.event.pull_request.head.repo.full_name }}
-                ref: ${{ github.event.pull_request.head.ref }}
                 fetch-depth: 0
           #Pulls the translation changes from above.
           - name: Pull changes
@@ -91,7 +87,7 @@ jobs:
                 cd .github/scripts/update-contributors
                 node index.js ${{ github.actor }} ${{ needs.update_translations.outputs.files }}
           - name: Commit files
-            uses: stefanzweifel/git-auto-commit-action@v4
+            uses: stefanzweifel/git-auto-commit-action@v7
             with:
                 commit_message: Updated contributors
     
