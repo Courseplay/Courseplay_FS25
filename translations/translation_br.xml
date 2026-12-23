@@ -230,19 +230,19 @@
     <text name="CP_vehicle_setting_refillOnTheField_tooltip" text="Reabastecer ferramenta no campo"/>
     <text name="CP_vehicle_setting_refillOnTheField_waiting" text="Esperando"/>
     <text name="CP_vehicle_setting_refillOnTheField_active" text="Ativado"/>
-    <text name="CP_vehicle_setting_manualChopperSide_title" text="Manual forage harvester: unloader position"/>
-    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Preferred CP unloader position alongside a manually driven forage harvester. If blocked, the unloader waits or follows behind."/>
-    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatic"/>
-    <text name="CP_vehicle_setting_manualChopperSide_left" text="Left"/>
-    <text name="CP_vehicle_setting_manualChopperSide_right" text="Right"/>
-    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Behind"/>
+    <text name="CP_vehicle_setting_manualChopperSide_title" text="Colheitadora de forragem manual: posição do descarregador"/>
+    <text name="CP_vehicle_setting_manualChopperSide_tooltip" text="Posição preferencial do descarregador da CP ao lado de uma colheitadora de forragem operada manualmente. Caso o caminho esteja bloqueado, o descarregador aguarda ou segue logo atrás."/>
+    <text name="CP_vehicle_setting_manualChopperSide_auto" text="Automatico"/>
+    <text name="CP_vehicle_setting_manualChopperSide_left" text="Esquerda"/>
+    <text name="CP_vehicle_setting_manualChopperSide_right" text="Direita"/>
+    <text name="CP_vehicle_setting_manualChopperSide_behind" text="Atrás"/>
     <!---->
     <!--Vehicle bunker silo settings-->
     <!---->
-    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Show trailer search area"/>
-    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Show the trailer search area in shovel mode with flat yellow and black ground corner markings."/>
-    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Use TPS positions"/>
-    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Use the four saved Tool Position Saver positions in shovel mode: 1 loading, 2 transport, 3 pre-unloading, 4 unloading. All positions must be saved for the current attachment combination. Requires Tool Position Saver version 1.0.0.1 or newer with the CP interface."/>
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_title" text="Exibir área de busca de trailers"/>
+    <text name="CP_vehicle_setting_showShovelTrailerSearchArea_tooltip" text="Scomo funciona a área de busca de carreta no modo pá carregadeira, com marcações amarelas e pretas nos cantos, sobre um solo plano."/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_title" text="Usar posições TPS"/>
+    <text name="CP_vehicle_setting_useTpsShovelPositions_tooltip" text="Utilize as quatro posições salvas no recurso Salvos de Posições de Ferramenta no modo pá: 1 carregamento, 2 transporte, 3 pré-descarregamento, 4 descarregamento. Todas as posições devem ser salvas para a combinação de implementos utilizada no momento. Requer a versão 1.0.0.1 ou mais recente do, com a interface CP."/>
     <text name="CP_vehicle_setting_subTitle_bunkerSilo" text="Configuração trabalho no silo"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_title" text="Largura de trabalho"/>
     <text name="CP_vehicle_setting_bunkerSiloWorkWidth_tooltip" text="Largura de trabalho. Valor: 0 - 50"/>
@@ -507,7 +507,7 @@
     <!---->
     <!--Info texts-->
     <!---->
-    <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
+    <text name="CP_infoTexts_waitingForTpsPositions" text="Aguardando posições TPS válidas 1–4"/>
     <text name="CP_infoTexts_isStuck" text="O ajudante está preso"/>
     <text name="CP_infoTexts_blockedByObject" text="Bloqueado por um objeto"/>
     <text name="CP_infoTexts_shouldRefuel" text="Precisa reabastecer"/>
@@ -536,7 +536,7 @@
     <text name="CP_infoTexts_errorPalletsAreFull" text="Pallet cheio"/>
     <text name="CP_infoTexts_errorPalletsAreEmpty" text="Nenhum pallet"/>
     <text name="CP_infoTexts_errorTooFarFromField" text="O veículo está muito longe do campo."/>
-    <text name="CP_infoTexts_manualChopperWaiting" text="Manual unloader: waiting for clear ground or alignment"/>
+    <text name="CP_infoTexts_manualChopperWaiting" text="Descarregador manual: aguardando área livre ou alinhamento"/>
     <!---->
     <!--Custom field manager-->
     <!---->
@@ -682,26 +682,26 @@
     <text name="input_CP_OPEN_GLOBAL_SETTINGS" text="CP: Abrir configurações globais"/>
     <text name="input_CP_OPEN_COURSEGENERATOR_SETTINGS" text="CP: Abrir gerador de rotas/menu de trabalho"/>
     <text name="input_CP_OPEN_COURSEMANAGER" text="CP: Abrir gerenciador de rotas"/>
-    <text name="input_CP_CALL_GRAIN_CART" text="CP: Toggle unloader for manually driven harvester"/>
+    <text name="input_CP_CALL_GRAIN_CART" text="CP: Descarga para colhetadoraa de operação manual"/>
     <text name="input_CP_OPEN_INGAME_MENU" text="CP: Abrir menu"/>
     <!---->
     <!--Silo area editor-->
     <!---->
-    <text name="CP_siloAreaEditor_pickSilo" text="Click inside the desired silo to select it."/>
-    <text name="CP_siloAreaEditor_title" text="Edit silo detection area"/>
-    <text name="CP_siloAreaEditor_primary" text="Place / drag point"/>
-    <text name="CP_siloAreaEditor_remove" text="Remove point"/>
-    <text name="CP_siloAreaEditor_front" text="Front side"/>
-    <text name="CP_siloAreaEditor_back" text="Back side"/>
-    <text name="CP_siloAreaEditor_draft" text="Apply changes with &quot;Apply areas&quot;"/>
-    <text name="CP_siloAreaEditor_invalid" text="Invalid area: at least 3 points, no crossings"/>
-    <text name="CP_siloAreaEditor_confirm" text="Apply areas"/>
-    <text name="CP_siloAreaEditor_side" text="Front / back"/>
-    <text name="CP_siloAreaEditor_disable" text="Disable area"/>
-    <text name="CP_siloAreaEditor_enable" text="Enable area"/>
-    <text name="CP_siloAreaEditor_active" text="ACTIVE"/>
-    <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
-    <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
-    <text name="CP_siloAreaEditor_reset" text="Default area"/>
+    <text name="CP_siloAreaEditor_pickSilo" text="Clique no silo desejado para selecioná-lo."/>
+    <text name="CP_siloAreaEditor_title" text="Editar silos na área de detectada"/>
+    <text name="CP_siloAreaEditor_primary" text="Posicionar / arrastar ponto"/>
+    <text name="CP_siloAreaEditor_remove" text="Remover ponto"/>
+    <text name="CP_siloAreaEditor_front" text="Frente"/>
+    <text name="CP_siloAreaEditor_back" text="Atrás"/>
+    <text name="CP_siloAreaEditor_draft" text="Aplicar alterações &quot;Apply areas&quot;"/>
+    <text name="CP_siloAreaEditor_invalid" text="Area inválida: ao menos 3 pontos, sem cruzamentos"/>
+    <text name="CP_siloAreaEditor_confirm" text="Aplicar areas"/>
+    <text name="CP_siloAreaEditor_side" text="Frente / atrás"/>
+    <text name="CP_siloAreaEditor_disable" text="Desativar area"/>
+    <text name="CP_siloAreaEditor_enable" text="Ativar area"/>
+    <text name="CP_siloAreaEditor_active" text="ATIVAR"/>
+    <text name="CP_siloAreaEditor_inactive" text="DESATIVAR"/>
+    <text name="CP_siloAreaEditor_disabled" text="Area disativada– pontos mantidos"/>
+    <text name="CP_siloAreaEditor_reset" text="Área padrão"/>
   </texts>
 </l10n>
