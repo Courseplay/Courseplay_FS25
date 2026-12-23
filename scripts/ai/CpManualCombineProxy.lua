@@ -151,6 +151,9 @@ end
 function CpManualCombineProxy:deregisterUnloader(driver, noEventSend)
     if self.unloader:get() == driver then
         self.unloader:reset()
+        self._manualUnloadPipeOpened = nil
+        self._wasDischarging = nil
+        self._dischargeOffTime = nil
     end
 end
 
@@ -181,7 +184,12 @@ end
 
 function CpManualCombineProxy:getPipeOffset(additionalOffsetX, additionalOffsetZ)
     local pipeOffsetX, pipeOffsetZ = 0, 0
-    if self.pipeSpec then
+    if self.pipeSpec and not self:isManualChopper() and not self:hasAutoAimPipe() then
+        -- Measured during vehicle setup, independently of a CP fieldwork job.
+        -- A folded pipe node is not the receiving position for an approaching trailer.
+        pipeOffsetX = self.vehicle:getCpSettings().pipeOffsetX:getValue()
+        pipeOffsetZ = self.vehicle:getCpSettings().pipeOffsetZ:getValue()
+    elseif self.pipeSpec then
         local pipeNode = self.pipeSpec.nodes and self.pipeSpec.nodes[1]
         if pipeNode and pipeNode.node and entityExists(pipeNode.node) then
             pipeOffsetX, _, pipeOffsetZ = localToLocal(pipeNode.node,
@@ -317,7 +325,17 @@ function CpManualCombineProxy:alwaysNeedsUnloader()
 end
 
 function CpManualCombineProxy:isReadyToUnload(noUnloadWithPipeInFruit)
-    if not self.pipeSpec or self:isPipeMoving() then return false end
+    if not self.pipeSpec then return false end
+    if not self:isManualChopper() and not self:hasAutoAimPipe() then
+        -- This query also gates assignment and the handover after pathfinding.
+        -- A fixed pipe may stay folded until the unloader has arrived.
+        if self.pipeSpec.currentState == PipeController.PIPE_STATE_OPEN then
+            self._manualUnloadPipeOpened = true
+        end
+        local node = self.pipeImplement:getDischargeNodeByIndex(self.pipeImplement:getPipeDischargeNodeIndex())
+        return node ~= nil and self.pipeImplement:getFillUnitFillLevel(node.fillUnitIndex) > 0
+    end
+    if self:isPipeMoving() then return false end
     if self.pipeSpec.numStates > 1 and self.pipeSpec.currentState ~= PipeController.PIPE_STATE_OPEN then
         return false
     end
@@ -392,8 +410,15 @@ end
 
 function CpManualCombineProxy:isUnloadFinished()
     if self:isManualChopper() then return false end
+    local fixedPipe = not self:hasAutoAimPipe()
+    if fixedPipe and self.pipeSpec and self.pipeSpec.currentState == PipeController.PIPE_STATE_OPEN then
+        self._manualUnloadPipeOpened = true
+    end
+    -- Arriving with an unopened fixed pipe is not a completed unload. Once it
+    -- has opened, retain the existing close-to-finish behaviour and debounce.
     local pipeClosed = self.pipeSpec and self.pipeSpec.numStates > 1 and
-        self.pipeSpec.currentState == PipeController.PIPE_STATE_CLOSED
+        self.pipeSpec.currentState == PipeController.PIPE_STATE_CLOSED and
+        (not fixedPipe or self._manualUnloadPipeOpened == true)
     local node = self.pipeImplement and self.pipeImplement:getDischargeNodeByIndex(
         self.pipeImplement:getPipeDischargeNodeIndex())
     local empty = node and self.pipeImplement:getFillUnitFillLevel(node.fillUnitIndex) <= 0
