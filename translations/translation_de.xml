@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Geräteversatz horizontal"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Ballenaufnahmeversatz"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Versatz für den Ballensammler"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Abfahrer links/rechts"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Zusätzlicher seitlicher Abfahrerversatz am manuell gefahrenen Drescher: rechts (+), links (-). Der Versatz am Abfahrer bleibt zusätzlich wirksam."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Versatz links/rechts"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Versatz zum Drescherrohr rechts(+) und links(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Versatz vorne/hinten"/>
@@ -1125,7 +1127,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
-      <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Abfahrer links/rechts"/>
-    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Zusätzlicher seitlicher Abfahrerversatz am manuell gefahrenen Drescher: rechts (+), links (-). Der Versatz am Abfahrer bleibt zusätzlich wirksam."/>
-</texts>
+  </texts>
 </l10n>

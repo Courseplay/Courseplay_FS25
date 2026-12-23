@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Redskab forskudt vandret"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Balle opsamling forskydning"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Forskydning til balle opsamling"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Mejetærsker forskydning frem/tilbage"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Offset for harvester pipe with forwards(+) and backwards(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Offset forwards/backwards"/>

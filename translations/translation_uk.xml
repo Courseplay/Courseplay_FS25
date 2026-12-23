@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Поперечне зміщення обладнання відносно лінії маршруту."/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Зміщення підбирача тюків"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Зміщення підбирача тюків"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Поперечне зміщення"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Зміщення від розвантажувальної труби вправо(+) чи вліво(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Поздовжнє зміщення"/>
