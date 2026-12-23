@@ -312,6 +312,11 @@ function RockPickerDumpSites:forgetRejections()
     end
 end
 
+--- Stones were dumped at this candidate: its line stays closed once it is used up.
+function RockPickerDumpSites:markLineUsed(candidate)
+    candidate.line.used = true
+end
+
 --- Point on a row at distance s from its upstream end.
 local function getRowPoint(rowLine, h, s)
     return G.add(rowLine.a, G.scale(h, s))
@@ -367,7 +372,6 @@ end
 function RockPickerDumpSites:makeCandidate(line, row, s)
     local rowLine = self:getRow(line, row)
     local D = getRowPoint(rowLine, line.h, s)
-    line.used = true
     local T, turnLeft = self:getDumpPose(line, D)
     return {
         line = line, row = row, s = s, D = D, T = T, h = line.h, turnLeft = turnLeft,

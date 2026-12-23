@@ -498,12 +498,12 @@ end
 --- The picker did not report raised for a reverse move, also after a second raise: the move is dropped and the
 --- next target is taken without reversing.
 function AIDriveStrategyRockPicker:giveUpReverseMove()
-    self.isReverseDropped = true
     if self.state == self.states.DRIVING_TO_FINISH then
         -- the drive to the finish position is optional
         self:finish()
         return
     end
+    self.isReverseDropped = true
     if self:countRaiseFailure('Picker not raised after a second raise, giving up the reverse move') then
         return
     end
@@ -3546,6 +3546,7 @@ function AIDriveStrategyRockPicker:updateDump(dt)
     if discharged > 0 then
         self.numEmptyDumpsInRow = 0
         self.numDumps = self.numDumps + 1
+        self.dumpSites:markLineUsed(candidate)
         self.session.dumpSites[self.fieldKey] = RockPickerDumpSites.toSharedState(candidate)
         local b = G.getRigBounds(self.rig)
         local n = self.ledger:excludeAround(candidate.D, self.heapRadius + (b.left - b.right) / 2 + 1)

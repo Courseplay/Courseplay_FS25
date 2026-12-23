@@ -4598,6 +4598,15 @@ function TestRockPickerStrategy:testAThirdDroppedMoveOnTheFinishDriveIsNoError()
     lu.assertEquals(sim.message.name, 'SUCCESS')
 end
 
+-- the drive to the finish position is optional: dropping it says nothing about the stones still there
+function TestRockPickerStrategy:testADroppedFinishDriveWithStonesLeftIsNoError()
+    local s = driving()
+    lu.assertTrue(s.ledger:getAreas() > 0)
+    s.state = s.states.DRIVING_TO_FINISH
+    s:giveUpReverseMove()
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
 function TestRockPickerStrategy:testStonesLeftAfterADroppedMoveAreNoSuccess()
     local s = driving()
     s:giveUpReverseMove()

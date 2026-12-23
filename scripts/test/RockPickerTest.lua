@@ -1250,11 +1250,26 @@ function TestDumpSearchInSteps:testLinesClosedByRejectionsOpenAgain()
     lu.assertTrue(sites:getNextCandidate(v(100, 75)).line.outside)
 end
 
---- A line that had a point stays closed also when a later search over all lines finds none on it.
-function TestDumpSearchInSteps:testALineThatHadAPointStaysClosed()
+--- Offering a point is no dump: the line opens again when the ground next to the field is clear.
+function TestDumpSearchInSteps:testALineOnlyOfferedOpensAgain()
     local rig = degelmanRig()
     local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
-    local used = sites:getNextCandidate(v(100, 75)).line
+    local offered = sites:getNextCandidate(v(100, 75)).line
+    local valid = sites.isDumpPointGeometryValid
+    sites.isDumpPointGeometryValid = function() return false end
+    lu.assertNil(sites:getNextCandidate(v(100, 75)))
+    sites.isDumpPointGeometryValid = valid
+    sites:forgetRejections()
+    lu.assertNil(offered.exhausted)
+end
+
+--- A line that was dumped on stays closed also when a later search over all lines finds no point on it.
+function TestDumpSearchInSteps:testALineDumpedOnStaysClosed()
+    local rig = degelmanRig()
+    local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
+    local candidate = sites:getNextCandidate(v(100, 75))
+    local used = candidate.line
+    sites:markLineUsed(candidate)
     sites.isDumpPointGeometryValid = function() return false end
     lu.assertNil(sites:getNextCandidate(v(100, 75)))
     sites:forgetRejections()
@@ -1268,6 +1283,7 @@ function TestDumpSearchInSteps:testUsedAndGivenUpLinesStayClosed()
     local first = sites:getNextCandidate(v(100, 75))
     sites:markLineFailed(first)
     local used = sites:getNextCandidate(v(100, 75))
+    sites:markLineUsed(used)
     local c = used
     while c do
         c = sites:getNextPointOnLine(c)
