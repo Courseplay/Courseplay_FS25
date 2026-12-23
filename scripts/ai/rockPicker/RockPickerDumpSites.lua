@@ -35,6 +35,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ---   call runs to its end.
 ---@class RockPickerDumpSites
 RockPickerDumpSites = CpObject()
+--- line.exhausted of a line on which the search found no point
+RockPickerDumpSites.NO_POINT = 'no point'
 
 local G = RockPickerGeometry
 
@@ -299,9 +301,15 @@ function RockPickerDumpSites:isDumpPointGeometryValid(line, D)
     return areCornersPlausible(self, outlines) and G.areOutlinesInsideField(outlines, self.field)
 end
 
---- The ground next to the field changes (a vehicle leaves): check the rejected points again.
+--- The ground next to the field changes (a vehicle leaves): check the rejected points again, also on the lines
+--- on which no point ever passed. A line used up by dumps or given up (markLineFailed) stays closed.
 function RockPickerDumpSites:forgetRejections()
     self.rejected = {}
+    for _, line in ipairs(self.lines) do
+        if line.exhausted == RockPickerDumpSites.NO_POINT and not line.used then
+            line.exhausted = nil
+        end
+    end
 end
 
 --- Point on a row at distance s from its upstream end.
@@ -359,6 +367,7 @@ end
 function RockPickerDumpSites:makeCandidate(line, row, s)
     local rowLine = self:getRow(line, row)
     local D = getRowPoint(rowLine, line.h, s)
+    line.used = true
     local T, turnLeft = self:getDumpPose(line, D)
     return {
         line = line, row = row, s = s, D = D, T = T, h = line.h, turnLeft = turnLeft,
@@ -475,7 +484,7 @@ function RockPickerDumpSites:stepSearch(search, budget)
             end
             search.row, search.cursor = search.row + 1, nil
         end
-        line.exhausted = true
+        line.exhausted = RockPickerDumpSites.NO_POINT
         search.lineIx, search.row = search.lineIx + 1, 0
     end
     return true

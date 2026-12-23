@@ -2819,21 +2819,24 @@ function TestRockPickerStrategy:testTheSecondRaiseWaitLetsTheRigReverse()
     lu.assertEquals(countStones(), 0)
 end
 
---- A picker up later than both waits: the reverse move is dropped, never driven with the picker not up.
+--- A picker up later than both waits: the reverse move is dropped, the job waits for the picker before a failed
+--- forward search counts against the lane, and picks the stones.
 function TestRockPickerStrategy:testNeverReversingWithASlowPicker()
     newReverseSim(2 * C.RAISE_WAIT_MAX_MS + 1000)
     run(60000)
     lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
     lu.assertTrue(countLines('giving up the reverse move') >= 1)
-    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
 end
 
---- A picker that never reports raised: the rig never reverses and the job ends.
+--- A picker that never reports raised: the rig never reverses and the job says why stones are left.
 function TestRockPickerStrategy:testAStuckPickerEndsTheJob()
     newReverseSim(1e12)
     run(60000)
     lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
-    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'CP_ERROR_ROCK_PICKER_NOT_RAISED')
+    lu.assertTrue(countStones() > 0)
 end
 
 --- A picker that never reports raised while forward searches still succeed: after
@@ -4548,6 +4551,201 @@ function TestRockPickerStrategy:testTheDumpSearchAfterARefusedCandidateIsCapped(
     lu.assertTrue(most <= (C.DUMP_SEARCH_POINTS_PER_UPDATE or 5), most .. ' points checked in one update')
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertTrue(#sim.heaps >= 2, 'dumps')
+end
+
+--- Runs a job until cond(strategy) holds and returns the strategy there.
+local function runTo(cond)
+    local found = false
+    run(80000, function()
+        found = cond(sim.s) and true or false
+        return found
+    end)
+    lu.assertTrue(found, 'the state was not reached')
+    return sim.s
+end
+
+local function driving(name)
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(60, 40, 70, 41)
+    return runTo(function(s) return s.state == s.states[name or 'DRIVING_TO_LANE'] end)
+end
+
+--- The strategy's next updates drive backwards, the picker up only when isUp() says so.
+local function reversing(s, isUp)
+    s.ppc.isReversing = function() return true end
+    s.getReverseDriveData = function() return 0, 0, 10 end
+    s.pickerController.isRaised = isUp
+    s.isLowered, sim.lowered = false, false
+end
+
+local function notUp()
+    return false
+end
+
+local function update(s, ms)
+    g_time = g_time + (ms or 50)
+    local _, _, _, speed = s:getDriveData(50)
+    return speed
+end
+
+--- Two dropped reverse moves before: on the optional drive to the finish a third one does not count, the work is done.
+function TestRockPickerStrategy:testAThirdDroppedMoveOnTheFinishDriveIsNoError()
+    local s = driving()
+    s.ledger.occupied = {}
+    s.numRaiseFailuresInRow = C.MAX_RAISE_FAILURES_IN_ROW - 1
+    s.state = s.states.DRIVING_TO_FINISH
+    s:giveUpReverseMove()
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
+function TestRockPickerStrategy:testStonesLeftAfterADroppedMoveAreNoSuccess()
+    local s = driving()
+    s:giveUpReverseMove()
+    s:finish()
+    lu.assertEquals(sim.message.name, 'CP_ERROR_ROCK_PICKER_NOT_RAISED')
+    -- the picker seen up again: whatever is left, it is not the raise
+    s = driving()
+    s:giveUpReverseMove()
+    s.pickerController.isRaised = function() return true end
+    update(s)
+    s:finish()
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+end
+
+function TestRockPickerStrategy:testTheRaiseFailureCountIsInARow()
+    local s = driving()
+    s.numRaiseFailuresInRow, s.forwardOnly = 2, true
+    s.pickerController.isRaised = function() return true end
+    update(s)
+    lu.assertEquals(s.numRaiseFailuresInRow, 0)
+    lu.assertFalse(s.forwardOnly)
+end
+
+function TestRockPickerStrategy:testADroppedMoveSkipsTheLaneAndForbidsReversing()
+    local s = driving()
+    local lane = s.currentLane
+    s:giveUpReverseMove()
+    lu.assertTrue(s.forwardOnly)
+    lu.assertTrue(s.skipLanes[lane.id])
+    lu.assertNil(s.currentLane)
+    lu.assertEquals(s.state, s.states.SELECTING_LANE)
+end
+
+function TestRockPickerStrategy:testADroppedMoveKeepsThePendingDump()
+    local s = driving()
+    local candidate = {}
+    s.state, s.dumpAfterReverse = s.states.REVERSING_OUT, candidate
+    s:giveUpReverseMove()
+    lu.assertEquals(s.state, s.states.SELECTING_DUMP)
+    lu.assertEquals(s.nextDumpCandidate, candidate)
+end
+
+--- A block and the second raise timeout in the same update while backing out for a dump: the dump stays due.
+function TestRockPickerStrategy:testABlockOnTheGiveUpUpdateKeepsThePendingDump()
+    local s = driving()
+    local candidate = {}
+    reversing(s, notUp)
+    s.state, s.dumpAfterReverse, s.blockCooldownMs = s.states.REVERSING_OUT, candidate, 0
+    update(s)
+    update(s, C.RAISE_WAIT_MAX_MS + 1)
+    s.checkProximitySensors = function(self) self:onBlocked('a vehicle') end
+    update(s, C.RAISE_WAIT_MAX_MS + 1)
+    lu.assertEquals(s.state, s.states.SELECTING_DUMP)
+    lu.assertEquals(s.nextDumpCandidate, candidate)
+    lu.assertNil(s.numRaiseFailuresInRow ~= 0 and s.numRaiseFailuresInRow or nil)
+end
+
+function TestRockPickerStrategy:testTheRaiseWaitStartsAfreshAfterADroppedMove()
+    local s = driving()
+    reversing(s, notUp)
+    update(s)
+    update(s, C.RAISE_WAIT_MAX_MS + 1)
+    update(s, C.RAISE_WAIT_MAX_MS + 1)
+    lu.assertEquals(s.state, s.states.SELECTING_LANE)
+    lu.assertNil(s.reverseRaiseWaitSince)
+    lu.assertNil(s.reverseRaiseRepeated)
+end
+
+--- The reverse course ended or was dropped: the rig stands until the next course is there.
+function TestRockPickerStrategy:testNoRollingBackWithoutACourse()
+    local s = driving()
+    reversing(s, function() return true end)
+    s.state = s.states.FINISHED
+    lu.assertEquals(update(s), 0)
+end
+
+function TestRockPickerStrategy:testNoBackingOutAfterADroppedMove()
+    local s = driving()
+    s.getPose = function() return { x = 60, y = 40 }, { x = 1, y = 0 } end
+    s.isSweepClear = function() return true end
+    lu.assertNotNil(s:findBackOutLength())
+    s.forwardOnly = true
+    lu.assertNil(s:findBackOutLength())
+end
+
+function TestRockPickerStrategy:testNoReverseOutAtALaneEndAfterADroppedMove()
+    for _, forwardOnly in ipairs({ false, true }) do
+        local s = driving('PICKING')
+        s.currentLane.reverseOut, s.forwardOnly, s.prepared = true, forwardOnly, nil
+        s:onLaneCompleted()
+        lu.assertEquals(s.state, forwardOnly and s.states.SELECTING_LANE or s.states.REVERSING_OUT)
+    end
+end
+
+function TestRockPickerStrategy:testTheFirstDumpLineGetsThePriority()
+    local s = driving()
+    lu.assertNotNil(s.priorityLine)
+end
+
+function TestRockPickerStrategy:testTheLaneChoiceAndTheDumpWaitForTheDumpSetUp()
+    local s = driving()
+    local chosen, searched = 0, 0
+    s.dumpSetUp, s.updateDumpSetUp = {}, function() return false end
+    s.selectLane = function() chosen = chosen + 1 end
+    s.stepDumpSearch = function() searched = searched + 1 return false end
+    s.state = s.states.SELECTING_LANE
+    update(s)
+    lu.assertEquals(chosen, 0)
+    s.state = s.states.SELECTING_DUMP
+    update(s)
+    lu.assertEquals(searched, 0)
+end
+
+function TestRockPickerStrategy:testADumpTripStartsItsSearchAfresh()
+    local s = driving()
+    local forgotten = 0
+    s.field.outside = s.field.outside or { margin = 1 }
+    s.dumpSites.forgetRejections = function() forgotten = forgotten + 1 end
+    s.dumpSearch = {}
+    s:startDump()
+    lu.assertNil(s.dumpSearch)
+    lu.assertEquals(forgotten, 1)
+end
+
+function TestRockPickerStrategy:testAGivenDumpPointDropsTheSearch()
+    local s = driving()
+    local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+    s.dumpSearch, s.nextDumpCandidate = {}, candidate
+    s.startPathfinding = function() end
+    s.isSweepClear = function() return true end
+    s.state = s.states.SELECTING_DUMP
+    s:selectDumpSite()
+    lu.assertEquals(s.dumpCandidate, candidate)
+    lu.assertNil(s.dumpSearch)
+end
+
+--- The heap reached the discharge line with stones left in the picker: the search goes on along the line.
+function TestRockPickerStrategy:testAPartialDumpGoesOnAlongTheLine()
+    local s = driving()
+    local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+    s.dumpCandidate = candidate
+    s.monitor = { update = function() return {} end, isDone = function() return true end,
+                  getResult = function() return 'STUCK' end, getDischargedLitres = function() return 10 end }
+    sim.fill = sim.capacity
+    s.state = s.states.DUMPING
+    s:updateDump(50)
+    lu.assertEquals(s.state, s.states.SELECTING_DUMP)
+    lu.assertEquals(s.dumpSearch.line, candidate.line)
 end
 
 os.exit(lu.LuaUnit.run())

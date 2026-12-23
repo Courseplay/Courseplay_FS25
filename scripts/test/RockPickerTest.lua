@@ -1187,6 +1187,96 @@ function TestDumpSearchInSteps:testSameSitesAsTheUninterruptedWalk()
     end
 end
 
+--- A row where no point passes the geometry check, the check counted per point.
+local function rejectingSites(isValid)
+    local rig = degelmanRig()
+    local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
+    local line = sites:getLines()[1]
+    sites.isDumpPointGeometryValid = function(_, _, D)
+        return isValid ~= nil and isValid(sites, line, D)
+    end
+    sites:getRow(line, 0)
+    local row = sites:getRow(line, 0)
+    return sites, line, G.distance(row.a, row.b), row
+end
+
+function TestDumpSearchInSteps:testTheCursorKeepsThePlace()
+    local sites, line, length = rejectingSites()
+    local cursor = {}
+    lu.assertFalse(sites:scanRow(line, 0, cursor, { n = 3 }))
+    assertAlmost(cursor.s, length - 3 * C.DUMP_POINT_STEP)
+end
+
+function TestDumpSearchInSteps:testARejectionIsForTheExactPoint()
+    local target
+    local sites, line, length, row = rejectingSites(function(_, l, D)
+        return math.abs(G.dot(G.sub(D, target), l.h)) < 0.01
+    end)
+    local from = math.floor(length / 2) + 0.2
+    target = G.add(row.a, G.scale(line.h, from - 0.6))
+    lu.assertNil(sites:findDumpPointOnRow(line, 0, from))
+    assertAlmost(sites:findDumpPointOnRow(line, 0, from - 0.6), from - 0.6)
+end
+
+function TestDumpSearchInSteps:testTheHeapLookIsWithinTheBudget()
+    local rig = degelmanRig()
+    local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
+    local probes = 0
+    local search = sites:startSearch(v(10, 10), function() probes = probes + 1 return false end)
+    lu.assertFalse(sites:stepSearch(search, { n = 1 }))
+    lu.assertTrue(probes <= C.DUMP_SEARCH_CHEAP_CHECKS_PER_POINT + 1, probes .. ' probes')
+end
+
+function TestDumpSearchInSteps:testALineWithoutAPointIsMarked()
+    local sites = rejectingSites()
+    lu.assertNil(sites:getNextCandidate(v(10, 10)))
+    for _, l in ipairs(sites:getLines()) do
+        lu.assertTrue(l.exhausted and true)
+    end
+end
+
+--- Something stood next to the field: the lines it closed are searched again once the rejections are forgotten.
+function TestDumpSearchInSteps:testLinesClosedByRejectionsOpenAgain()
+    local rig = degelmanRig()
+    local f = field(rectangle(0, 0, 200, 150))
+    local isClear = false
+    f.outside = { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = function() return isClear end }
+    local params = dumpParams(rig, 2.0)
+    params.outsideDistance = 5.5
+    local sites = RockPickerDumpSites(f, rig, params)
+    lu.assertFalse(sites:getNextCandidate(v(100, 75)).line.outside)
+    isClear = true
+    sites:forgetRejections()
+    lu.assertTrue(sites:getNextCandidate(v(100, 75)).line.outside)
+end
+
+--- A line that had a point stays closed also when a later search over all lines finds none on it.
+function TestDumpSearchInSteps:testALineThatHadAPointStaysClosed()
+    local rig = degelmanRig()
+    local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
+    local used = sites:getNextCandidate(v(100, 75)).line
+    sites.isDumpPointGeometryValid = function() return false end
+    lu.assertNil(sites:getNextCandidate(v(100, 75)))
+    sites:forgetRejections()
+    lu.assertTrue(used.exhausted and true)
+end
+
+--- A line given up for the way to it, or used up by dumps, stays closed.
+function TestDumpSearchInSteps:testUsedAndGivenUpLinesStayClosed()
+    local rig = degelmanRig()
+    local sites = RockPickerDumpSites(field(rectangle(0, 0, 200, 150)), rig, dumpParams(rig, 1.9))
+    local first = sites:getNextCandidate(v(100, 75))
+    sites:markLineFailed(first)
+    local used = sites:getNextCandidate(v(100, 75))
+    local c = used
+    while c do
+        c = sites:getNextPointOnLine(c)
+    end
+    sites:forgetRejections()
+    lu.assertTrue(first.line.exhausted and true)
+    lu.assertTrue(used.line.exhausted and true)
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 --- Scanner with a fake density map sampler
 ------------------------------------------------------------------------------------------------------------------------

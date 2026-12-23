@@ -283,6 +283,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     end
     self:updateLoweredHop()
     self:updateRaiseCrawl()
+    self:updateRaiseHold()
     local state = self.state
     -- the first dump search runs in steps while the field is scanned and planned; the lane choice needs its result
     local isDumpSetUpPending = self.dumpSetUp ~= nil and state ~= self.states.SELECTING_DUMP and
@@ -367,7 +368,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         end
     elseif state == self.states.SELECTING_LANE then
         self:setMaxSpeed(0)
-        if not isDumpSetUpPending then
+        if not isDumpSetUpPending and not self.raiseHoldSince then
             self:selectLane()
         end
     elseif state == self.states.WAITING_FOR_PATHFINDER then
@@ -379,7 +380,9 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         self:updateStationaryLowering()
     elseif state == self.states.SELECTING_DUMP then
         self:setMaxSpeed(0)
-        self:selectDumpSite()
+        if not self.raiseHoldSince then
+            self:selectDumpSite()
+        end
     elseif state == self.states.DRIVING_TO_DUMP then
         if self.ppc:getCurrentWaypointIx() >= (self.approachStartIx or 1) then
             self:setMaxSpeed(self:getPickingSpeed())
@@ -442,8 +445,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         -- getIsLowered is the commanded state (Attachable.lua:1596-1603, jointDesc.moveDown), false as soon as the
         -- raise is commanded: no reverse move until the picker is really up (isRaised)
         if not self:isDrivingState() then
-            -- the reverse course has ended or was dropped, the next one is not there yet
-            self:setMaxSpeed(0)
+            -- the reverse course has ended or was dropped: no wait to count, the state holds the rig
             self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
         elseif self.pickerController and not self.pickerController:isRaised() then
             self:setMaxSpeed(0)
@@ -460,17 +462,16 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
             end
         else
             self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
-            self.numRaiseFailuresInRow = 0
         end
-    end
-    if self.forwardOnly and self.pickerController and self.pickerController:isRaised() then
-        self.forwardOnly = false
     end
     -- every call: the base proximity controller does nothing unless asked
     self:checkProximitySensors(moveForwards)
     if giveUpReversing then
         self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
-        self:giveUpReverseMove()
+        -- a block reported on this update has ended the move already
+        if self:isDrivingState() then
+            self:giveUpReverseMove()
+        end
     end
     return gx, gz, moveForwards, self.maxSpeed, 100
 end
@@ -482,22 +483,33 @@ function AIDriveStrategyRockPicker:isDrivingState()
             state == self.states.REVERSING_OUT or state == self.states.DRIVING_TO_FINISH
 end
 
---- The picker did not report raised for a reverse move, also after a second raise: the move is dropped and the
---- next target is taken without reversing. After MAX_RAISE_FAILURES_IN_ROW such moves the job stops.
-function AIDriveStrategyRockPicker:giveUpReverseMove()
+--- Counts a wait for the raised picker that did not help, the job stops at MAX_RAISE_FAILURES_IN_ROW.
+---@return boolean true if the job was stopped
+function AIDriveStrategyRockPicker:countRaiseFailure(what)
     self.numRaiseFailuresInRow = (self.numRaiseFailuresInRow or 0) + 1
-    self:info('Picker not raised after a second raise, giving up the reverse move (%d of %d)',
-            self.numRaiseFailuresInRow, C.MAX_RAISE_FAILURES_IN_ROW)
+    self:info('%s (%d of %d)', what, self.numRaiseFailuresInRow, C.MAX_RAISE_FAILURES_IN_ROW)
     if self.numRaiseFailuresInRow >= C.MAX_RAISE_FAILURES_IN_ROW then
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNotRaised.new())
+        return true
+    end
+    return false
+end
+
+--- The picker did not report raised for a reverse move, also after a second raise: the move is dropped and the
+--- next target is taken without reversing.
+function AIDriveStrategyRockPicker:giveUpReverseMove()
+    self.isReverseDropped = true
+    if self.state == self.states.DRIVING_TO_FINISH then
+        -- the drive to the finish position is optional
+        self:finish()
+        return
+    end
+    if self:countRaiseFailure('Picker not raised after a second raise, giving up the reverse move') then
         return
     end
     self.forwardOnly = true
     self:discardPrepared('a dropped reverse move')
-    if self.state == self.states.DRIVING_TO_FINISH then
-        -- the drive to the finish position is optional
-        self:finish()
-    elseif self.dumpAfterReverse then
+    if self.dumpAfterReverse then
         self.nextDumpCandidate, self.dumpAfterReverse = self.dumpAfterReverse, nil
         self.state = self.states.SELECTING_DUMP
     else
@@ -507,6 +519,23 @@ function AIDriveStrategyRockPicker:giveUpReverseMove()
             self.currentLane = nil
         end
         self.state = self.states.SELECTING_LANE
+    end
+end
+
+--- Every update: the picker seen up ends the count, the hold and the ban on reversing. A hold without it is
+--- bounded by the same count.
+function AIDriveStrategyRockPicker:updateRaiseHold()
+    if not self.pickerController then
+        return
+    end
+    if self.pickerController:isRaised() then
+        self.numRaiseFailuresInRow = 0
+        self.forwardOnly, self.isReverseDropped, self.raiseHoldSince = false, false, nil
+    elseif self.raiseHoldSince and g_time - self.raiseHoldSince > C.RAISE_WAIT_MAX_MS then
+        self.raiseHoldSince = g_time
+        if not self:countRaiseFailure('Picker still not raised and no way on forward') then
+            self:raiseImplements()
+        end
     end
 end
 
@@ -2342,6 +2371,17 @@ function AIDriveStrategyRockPicker:giveUpTheRest()
 end
 
 function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvalid)
+    if self.forwardOnly and not goalNodeInvalid and (target.kind == 'lane' or target.kind == 'dump') then
+        -- the way may need the reverse move: the try counts only with the picker up, wait for it (updateRaiseHold)
+        self.raiseHoldSince = g_time
+        if target.kind == 'dump' then
+            self.nextDumpCandidate = target.candidate
+            self.state = self.states.SELECTING_DUMP
+        else
+            self.state = self.states.SELECTING_LANE
+        end
+        return
+    end
     if target.kind == 'lane' then
         local lane = target.lane
         if self:startBackingOut() then
@@ -3670,6 +3710,11 @@ end
 
 function AIDriveStrategyRockPicker:finish()
     self.state = self.states.FINISHED
+    if self.isReverseDropped and self.ledger:getAreas() > 0 then
+        -- stones left and a reverse move was not driven: not a finished job
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNotRaised.new())
+        return
+    end
     self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
 end
 
