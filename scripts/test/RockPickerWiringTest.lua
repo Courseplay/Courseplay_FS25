@@ -435,7 +435,7 @@ function TestRockPickerConfig:testTranslations()
     end
     -- 13 with the large rocks report (CP_rockPicker_finishReportLarge; the HUD label is checked in
     -- testJobParameterSetup, CpStatus is not a new file)
-    lu.assertEquals(n, 12, 'rock picker keys')
+    lu.assertEquals(n, 13, 'rock picker keys')
 end
 
 --- The job parameters: drive-to start position and field position, nothing else.

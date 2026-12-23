@@ -94,6 +94,14 @@ function AIMessageErrorRockPickerNoFieldBoundary:getI18NText()
 	return g_i18n:getText("CP_ai_messageErrorRockPickerNoFieldBoundary")
 end
 
+--- Rock picker: the picker did not report raised, so the rig can not reverse.
+---@class AIMessageErrorRockPickerNotRaised
+AIMessageErrorRockPickerNotRaised = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNotRaised.name = "CP_ERROR_ROCK_PICKER_NOT_RAISED"
+function AIMessageErrorRockPickerNotRaised:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNotRaised")
+end
+
 CpAIMessages = {}
 function CpAIMessages.register()
 	local function register(messageClass)
@@ -112,6 +120,7 @@ function CpAIMessages.register()
 	register(AIMessageErrorRockPickerNoStones)
 	register(AIMessageErrorRockPickerNoPickableStones)
 	register(AIMessageErrorRockPickerNoFieldBoundary)
+	register(AIMessageErrorRockPickerNotRaised)
 end
 
 --- Another ugly hack, as the giants code to get the message index in mp isn't working ..

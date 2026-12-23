@@ -145,6 +145,7 @@
     <text name="CP_ai_messageErrorRockPickerFull" text="AI worker %s has stopped work - the stone picker is full and there is no place to dump the stones on this field!"/>
     <text name="CP_ai_messageErrorRockPickerNoStones" text="AI worker %s has stopped work - no stones to pick on this field!"/>
     <text name="CP_ai_messageErrorRockPickerNoPickableStones" text="AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!"/>
+    <text name="CP_ai_messageErrorRockPickerNotRaised" text="AI worker %s has stopped work - the stone picker did not raise, it can not reverse safely!"/>
     <text name="CP_ai_messageErrorRockPickerNoFieldBoundary" text="AI worker %s has stopped work - the field boundary could not be detected, start the job on the field!"/>
     <!---->
     <!--AI fieldwork task descriptions-->

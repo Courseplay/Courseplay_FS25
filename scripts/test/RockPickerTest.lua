@@ -1060,6 +1060,134 @@ function TestDumpSites:testNoCandidateOnTinyField()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
+--- The search in steps picks the same points as the search in one go
+------------------------------------------------------------------------------------------------------------------------
+TestDumpSearchInSteps = {}
+
+--- The selection as one uninterrupted walk over lines, rows and points, without a memory of rejected points.
+local function walkRow(sites, line, row, maxS)
+    local rowLine = sites:getRow(line, row)
+    if not rowLine then
+        return nil
+    end
+    local length = G.distance(rowLine.a, rowLine.b)
+    local s = math.min(maxS or length, length)
+    while s >= 0 do
+        local D = G.add(rowLine.a, G.scale(line.h, s))
+        if not sites.failed[sites:getPointKey(line, row, s)] and
+                G.areOutlinesInsideField(sites:getDumpOutlines(line, D), sites.field) then
+            return s
+        end
+        s = s - C.DUMP_POINT_STEP
+    end
+end
+
+local function walkAll(sites, position, heapProbe)
+    for _, line in ipairs(sites:getOrderedLines(position, heapProbe)) do
+        for row = 0, C.MAX_DUMP_ROWS - 1 do
+            local maxS = row == 0 and line.heapS and line.heapS - sites.params.spacing or nil
+            if maxS == nil or maxS >= 0 then
+                local s = walkRow(sites, line, row, maxS)
+                if s then
+                    return sites:makeCandidate(line, row, s)
+                end
+            end
+        end
+        line.exhausted = true
+    end
+end
+
+local function walkOnLine(sites, candidate, distance)
+    local line, row, maxS = candidate.line, candidate.row, candidate.s - distance
+    while row < C.MAX_DUMP_ROWS do
+        if maxS == nil or maxS >= 0 then
+            local s = walkRow(sites, line, row, maxS)
+            if s then
+                return sites:makeCandidate(line, row, s)
+            end
+        end
+        row, maxS = row + 1, nil
+    end
+    line.exhausted = true
+end
+
+local function inSteps(sites, search)
+    for _ = 1, 100000 do
+        local done, candidate = sites:stepSearch(search, { n = 3 })
+        if done then
+            return candidate
+        end
+    end
+    error('the search never ended')
+end
+
+local function describe(c)
+    return c and string.format('%s row %d s %.6f at %.6f/%.6f', c.key, c.row, c.s, c.D.x, c.D.y) or 'none'
+end
+
+local function searchShapes()
+    local detailed = {}
+    for i = 0, 9 do table.insert(detailed, v(i * 12, (i % 2) * 0.3)) end
+    for i = 0, 9 do table.insert(detailed, v(120 + (i % 2) * 0.3, i * 8)) end
+    for i = 0, 9 do table.insert(detailed, v(120 - i * 12, 80 - (i % 2) * 0.3)) end
+    for i = 0, 9 do table.insert(detailed, v(-(i % 2) * 0.3, 80 - i * 8)) end
+    local function outside(isGroundOk)
+        return { margin = C.OUTSIDE_FIELD_MARGIN, isGroundOk = isGroundOk }
+    end
+    local shapes = {
+        { name = 'rectangle', f = field(rectangle(0, 0, 150, 100)) },
+        { name = 'bent', f = bentField() },
+        { name = 'L shape', f = field({ v(0, 0), v(160, 0), v(160, 60), v(70, 60), v(70, 140), v(0, 140) }) },
+        { name = 'island', f = field(rectangle(0, 0, 150, 100), { rectangle(20, 8, 60, 40) }) },
+        { name = 'narrow', f = field(rectangle(0, 0, 100, 30)) },
+        { name = 'too small', f = field(rectangle(0, 0, 25, 25)) },
+        { name = 'detailed', f = field(detailed) },
+        { name = 'no room outside', f = field(rectangle(0, 0, 120, 80)) },
+        { name = 'room outside on one side', f = field(rectangle(0, 0, 120, 80)) },
+        { name = 'heaps on the lines', f = field(rectangle(0, 0, 150, 100)), heaps = true },
+    }
+    shapes[8].f.outside = outside(function() return false end)
+    shapes[9].f.outside = outside(function(p) return p.y < 0 end)
+    return shapes
+end
+
+function TestDumpSearchInSteps:testSameSitesAsTheUninterruptedWalk()
+    local rig = degelmanRig()
+    for _, shape in ipairs(searchShapes()) do
+        local params = dumpParams(rig, 2.0)
+        params.outsideDistance = 5.5
+        local heapProbe = shape.heaps and function(p) return p.x > 60 and p.x < 70 end or nil
+        local reference = RockPickerDumpSites(shape.f, rig, params)
+        local stepParams = dumpParams(rig, 2.0)
+        stepParams.outsideDistance, stepParams.deferLines = 5.5, true
+        local sites = RockPickerDumpSites(shape.f, rig, stepParams)
+        local builds = 1
+        while not sites:buildMore({ n = 3 }) do
+            builds = builds + 1
+        end
+        lu.assertTrue(builds > 1, shape.name)
+        lu.assertEquals(#sites:getLines(), #reference:getLines(), shape.name)
+        local position = v(40, 30)
+        for i = 1, 6 do
+            local expected = walkAll(reference, position, heapProbe)
+            local actual = inSteps(sites, sites:startSearch(position, heapProbe))
+            lu.assertEquals(describe(actual), describe(expected), shape.name .. ', candidate ' .. i)
+            if not expected then
+                break
+            end
+            -- as after a dump, then as after a point the sweep rejects
+            for _, distance in ipairs({ params.spacing, C.DUMP_POINT_STEP }) do
+                local after = walkOnLine(reference, expected, distance)
+                lu.assertEquals(describe(inSteps(sites, sites:startSearchOnLine(actual, distance))), describe(after),
+                        shape.name .. ', on the line of candidate ' .. i)
+            end
+            reference:markFailed(expected)
+            sites:markFailed(actual)
+        end
+    end
+end
+
+------------------------------------------------------------------------------------------------------------------------
 --- Scanner with a fake density map sampler
 ------------------------------------------------------------------------------------------------------------------------
 TestScanner = {}

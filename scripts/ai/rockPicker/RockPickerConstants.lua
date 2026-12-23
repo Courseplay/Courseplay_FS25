@@ -150,6 +150,10 @@ RockPickerConstants = {
     START_FORWARD_MOVE = 6,
     --- Dump candidates validated per update loop (lazy validation).
     DUMP_CANDIDATES_PER_UPDATE = 4,
+    --- Geometry checks of dump points per update at most, shared by all candidates of the update; no source.
+    DUMP_SEARCH_POINTS_PER_UPDATE = 5,
+    --- Cheap checks of the dump search (a ring point, a heap probe) that count as one geometry check; no source.
+    DUMP_SEARCH_CHEAP_CHECKS_PER_POINT = 10,
     --- Rows of dump points per dump line, the first row on the inset ring (the spacing needs a finite number).
     MAX_DUMP_ROWS = 3,
     --- Longest wait for the picker to unfold and turn on, and to fold at the end, ms of update time.
@@ -297,6 +301,9 @@ RockPickerConstants = {
     RAISE_CRAWL_SPEED = 2,
     --- ms real time at most for that crawl; no source (the raise takes about 1 s on the Degelman).
     RAISE_WAIT_MAX_MS = 4000,
+    --- A reverse move waits for the raised picker twice (RAISE_WAIT_MAX_MS each, the raise repeated in between) and
+    --- is then dropped. Dropped moves in a row before the job stops; no source.
+    MAX_RAISE_FAILURES_IN_ROW = 3,
     --- degrees: a lowered approach (KEEP_LOWERED_MAX_HOP) only on the same line, every point within this of the
     --- lane heading; no source.
     KEEP_LOWERED_MAX_HEADING_CHANGE = 5,

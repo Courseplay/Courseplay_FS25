@@ -479,6 +479,9 @@
 		<Translation name="CP_ai_messageErrorRockPickerNoPickableStones">
 			<Text language="en"><![CDATA[AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!]]></Text>
 		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNotRaised">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stone picker did not raise, it can not reverse safely!]]></Text>
+		</Translation>
 		<Translation name="CP_ai_messageErrorRockPickerNoFieldBoundary">
 			<Text language="en"><![CDATA[AI worker %s has stopped work - the field boundary could not be detected, start the job on the field!]]></Text>
 		</Translation>

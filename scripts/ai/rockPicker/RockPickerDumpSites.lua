@@ -30,6 +30,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ---   ending in a field corner, then by distance to the picker
 --- * validation is lazy and failures are cached: (a) geometry here, (b) land, (c) collision sweep and
 ---   (d) pathfinder by the caller
+--- * the search can be run in steps: a budget {n = geometry checks left} caps the work of one call, the cheap
+---   checks (ring points, heap probes) count as 1 / DUMP_SEARCH_CHEAP_CHECKS_PER_POINT of one. Without a budget a
+---   call runs to its end.
 ---@class RockPickerDumpSites
 RockPickerDumpSites = CpObject()
 
@@ -37,7 +40,8 @@ local G = RockPickerGeometry
 
 ---@param field table {boundary = prepared polygon, islands = {prepared polygons}}
 ---@param rig table measured rig, see RockPickerGeometry
----@param params table {heapRadius, spacing, rowDistance, leadIn, buffer, outsideDistance}
+---@param params table {heapRadius, spacing, rowDistance, leadIn, buffer, outsideDistance, deferLines}
+--- deferLines: the lines are built by buildMore, not here
 function RockPickerDumpSites:init(field, rig, params)
     self.field = field
     self.rig = rig
@@ -46,7 +50,27 @@ function RockPickerDumpSites:init(field, rig, params)
     self.buffer = params.buffer or RockPickerConstants.RIG_BOX_BUFFER
     self.approachLength = params.leadIn + G.getRigLength(rig)
     self.failed = {}
-    self.lines = self:buildLines()
+    --- points the geometry check rejected, not checked again
+    self.rejected = {}
+    self.lines = {}
+    self.lineTasks, self.nextLineTask = self:getLineTasks(), 1
+    if not params.deferLines then
+        self:buildMore()
+    end
+end
+
+local function isOutOfBudget(budget)
+    return budget ~= nil and budget.n <= 0
+end
+
+local function spend(budget, cost)
+    if budget then
+        budget.n = budget.n - cost
+    end
+end
+
+local function spendCheap(budget)
+    spend(budget, 1 / RockPickerConstants.DUMP_SEARCH_CHEAP_CHECKS_PER_POINT)
 end
 
 --- Valid stretch of a line: inside the field, out of the islands, at least the inset from the boundary.
@@ -69,29 +93,36 @@ local function isOutsideRingPoint(self, p, minDistance)
 end
 
 --- Splits the segment a-b in runs of valid ring points.
-local function getValidRuns(self, a, b, minDistance, isValid)
+---@param scan table the state of the split, empty for a new one
+---@return table|nil runs, nil when the budget ran out: call again with the same scan
+local function getValidRuns(self, a, b, minDistance, isValid, scan, budget)
     isValid = isValid or isRingPoint
     local u = G.normalize(G.sub(b, a))
     local length = G.distance(a, b)
-    local runs, runStart, last = {}, nil, nil
+    scan.runs, scan.s = scan.runs or {}, scan.s or 0
     local step = RockPickerConstants.DUMP_POINT_STEP
-    local s = 0
-    while s <= length + 1e-6 do
+    while scan.s <= length + 1e-6 do
+        if isOutOfBudget(budget) then
+            return nil
+        end
+        spendCheap(budget)
+        local s = scan.s
         local p = G.add(a, G.scale(u, s))
         if isValid(self, p, minDistance) then
-            runStart = runStart or s
-            last = s
-        elseif runStart then
-            table.insert(runs, { s0 = runStart, s1 = last })
-            runStart = nil
+            scan.runStart = scan.runStart or s
+            scan.last = s
+        elseif scan.runStart then
+            table.insert(scan.runs, { s0 = scan.runStart, s1 = scan.last })
+            scan.runStart = nil
         end
-        s = s + step
+        scan.s = s + step
     end
-    if runStart then
-        table.insert(runs, { s0 = runStart, s1 = last })
+    if scan.runStart then
+        table.insert(scan.runs, { s0 = scan.runStart, s1 = scan.last })
+        scan.runStart = nil
     end
     local result = {}
-    for _, r in ipairs(runs) do
+    for _, r in ipairs(scan.runs) do
         if r.s1 - r.s0 >= RockPickerConstants.MIN_DUMP_LINE_LENGTH then
             table.insert(result, { a = G.add(a, G.scale(u, r.s0)), b = G.add(a, G.scale(u, r.s1)) })
         end
@@ -99,19 +130,18 @@ local function getValidRuns(self, a, b, minDistance, isValid)
     return result
 end
 
---- Builds the dump lines (row 0): next to the field, then on the inset ring.
-function RockPickerDumpSites:buildLines()
-    local lines = {}
+--- The sections the dump lines (row 0) are built from: next to the field, then on the inset ring.
+function RockPickerDumpSites:getLineTasks()
+    local tasks = {}
     if self.field.outside and self.params.outsideDistance then
-        self:addRingLines(lines, self.params.outsideDistance, true)
+        self:addRingTasks(tasks, self.params.outsideDistance, true)
     end
-    self:addRingLines(lines, self.inset, false)
-    return lines
+    self:addRingTasks(tasks, self.inset, false)
+    return tasks
 end
 
---- Adds the lines of one ring, distance from the boundary, out of the field or into it.
-function RockPickerDumpSites:addRingLines(lines, distance, outside)
-    local isValid = outside and isOutsideRingPoint or isRingPoint
+--- Adds the sections of one ring, distance from the boundary, out of the field or into it.
+function RockPickerDumpSites:addRingTasks(tasks, distance, outside)
     local points = self.field.boundary.points
     local sections = G.getStraightSections(points, RockPickerConstants.STRAIGHT_SECTION_TOLERANCE)
     local ccw = G.signedArea(points) > 0
@@ -121,27 +151,45 @@ function RockPickerDumpSites:addRingLines(lines, distance, outside)
         local inward = ccw and G.left(section.u) or G.scale(G.left(section.u), -1)
         local nextSection = sections[ix % #sections + 1]
         local prevSection = sections[(ix - 2) % #sections + 1]
-        local cornerAtB = G.getTurnAngle(section.u, nextSection.u) > cornerAngle
-        local cornerAtA = G.getTurnAngle(prevSection.u, section.u) > cornerAngle
-        local a = G.add(section.a, G.scale(inward, offset))
-        local b = G.add(section.b, G.scale(inward, offset))
-        local runs = getValidRuns(self, a, b, distance, isValid)
+        table.insert(tasks, {
+            ix = ix, u = section.u, inward = inward, distance = distance, outside = outside,
+            cornerAtB = G.getTurnAngle(section.u, nextSection.u) > cornerAngle,
+            cornerAtA = G.getTurnAngle(prevSection.u, section.u) > cornerAngle,
+            a = G.add(section.a, G.scale(inward, offset)),
+            b = G.add(section.b, G.scale(inward, offset)),
+            scan = {},
+        })
+    end
+end
+
+--- Builds the dump lines still missing, within the budget.
+---@return boolean true when all lines are built
+function RockPickerDumpSites:buildMore(budget)
+    while self.nextLineTask <= #self.lineTasks do
+        local task = self.lineTasks[self.nextLineTask]
+        local runs = getValidRuns(self, task.a, task.b, task.distance,
+                task.outside and isOutsideRingPoint or isRingPoint, task.scan, budget)
+        if not runs then
+            return false
+        end
         for runIx, run in ipairs(runs) do
             local line = {
-                key = (outside and 'out' or '') .. ix .. ':' .. runIx,
-                outside = outside, distance = distance,
-                sectionIx = ix,
+                key = (task.outside and 'out' or '') .. task.ix .. ':' .. runIx,
+                outside = task.outside, distance = task.distance,
+                sectionIx = task.ix,
                 a = run.a, b = run.b,
-                u = section.u, inward = inward,
+                u = task.u, inward = task.inward,
                 length = G.distance(run.a, run.b),
             }
             -- the ring is cut short near a corner, so only the first and the last run end in the corner
-            line.cornerAtA = cornerAtA and runIx == 1
-            line.cornerAtB = cornerAtB and runIx == #runs
+            line.cornerAtA = task.cornerAtA and runIx == 1
+            line.cornerAtB = task.cornerAtB and runIx == #runs
             line.h = self:getLineHeading(line)
-            table.insert(lines, line)
+            table.insert(self.lines, line)
         end
+        self.nextLineTask = self.nextLineTask + 1
     end
+    return true
 end
 
 --- Travel heading on a line: the tractor drives on the field side. For a picker with the discharge node
@@ -179,18 +227,33 @@ function RockPickerDumpSites.isCornerDownstream(line)
     end
 end
 
+--- Clips the row of a line, within the budget.
+---@return boolean true when the row is built
+function RockPickerDumpSites:buildRow(line, row, budget)
+    line.rows = line.rows or {}
+    if line.rows[row] ~= nil then
+        return true
+    end
+    local up, down = RockPickerDumpSites.getLineEnds(line)
+    local offset = G.scale(line.inward, row * self.params.rowDistance)
+    local a, b = G.add(up, offset), G.add(down, offset)
+    line.rowScans = line.rowScans or {}
+    line.rowScans[row] = line.rowScans[row] or {}
+    local runs = getValidRuns(self, a, b, line.distance, line.outside and isOutsideRingPoint or isRingPoint,
+            line.rowScans[row], budget)
+    if not runs then
+        return false
+    end
+    -- the run closest to the downstream end
+    line.rows[row] = runs[#runs] or false
+    line.rowScans[row] = nil
+    return true
+end
+
 --- The row line of a line: moved rowDistance x row further into the field and clipped again.
 ---@return table|nil {a, b} upstream to downstream, nil if no valid stretch
 function RockPickerDumpSites:getRow(line, row)
-    line.rows = line.rows or {}
-    if line.rows[row] == nil then
-        local up, down = RockPickerDumpSites.getLineEnds(line)
-        local offset = G.scale(line.inward, row * self.params.rowDistance)
-        local a, b = G.add(up, offset), G.add(down, offset)
-        local runs = getValidRuns(self, a, b, line.distance, line.outside and isOutsideRingPoint or isRingPoint)
-        -- the run closest to the downstream end
-        line.rows[row] = runs[#runs] or false
-    end
+    self:buildRow(line, row)
     return line.rows[row] or nil
 end
 
@@ -210,9 +273,35 @@ function RockPickerDumpSites:getDumpOutlines(line, D)
     return outlines
 end
 
+--- A necessary condition of the geometry check, without any engine call: every corner in the field (or within
+--- the margin next to it, where that ground is allowed) and in no island.
+local function areCornersPlausible(self, outlines)
+    local field = self.field
+    for _, outline in ipairs(outlines) do
+        for _, p in ipairs(outline) do
+            if not G.isPointInPolygon(field.boundary, p) and
+                    not (field.outside and G.distanceToBoundary(field.boundary, p) <= field.outside.margin) then
+                return false
+            end
+            for _, island in ipairs(field.islands or {}) do
+                if G.isPointInPolygon(island, p) then
+                    return false
+                end
+            end
+        end
+    end
+    return true
+end
+
 --- (a) geometry: approach, pose and exit inside the field.
 function RockPickerDumpSites:isDumpPointGeometryValid(line, D)
-    return G.areOutlinesInsideField(self:getDumpOutlines(line, D), self.field)
+    local outlines = self:getDumpOutlines(line, D)
+    return areCornersPlausible(self, outlines) and G.areOutlinesInsideField(outlines, self.field)
+end
+
+--- The ground next to the field changes (a vehicle leaves): check the rejected points again.
+function RockPickerDumpSites:forgetRejections()
+    self.rejected = {}
 end
 
 --- Point on a row at distance s from its upstream end.
@@ -220,23 +309,46 @@ local function getRowPoint(rowLine, h, s)
     return G.add(rowLine.a, G.scale(h, s))
 end
 
---- First (most downstream) valid dump point of a row, at or before maxS from the upstream end.
+--- Looks for the first (most downstream) valid dump point of a row, from cursor.s (nil: the downstream end) on.
+---@param cursor table {s = number|nil}, keeps the place when the budget runs out
+---@return boolean false when the budget ran out: call again with the same cursor
 ---@return number|nil s from the upstream end of the row
-function RockPickerDumpSites:findDumpPointOnRow(line, row, maxS)
+function RockPickerDumpSites:scanRow(line, row, cursor, budget)
+    if not self:buildRow(line, row, budget) then
+        return false
+    end
     local rowLine = self:getRow(line, row)
     if not rowLine then
-        return nil
+        return true
     end
     local length = G.distance(rowLine.a, rowLine.b)
-    local s = math.min(maxS or length, length)
+    local s = math.min(cursor.s or length, length)
     while s >= 0 do
-        local D = getRowPoint(rowLine, line.h, s)
-        if not self.failed[self:getPointKey(line, row, s)] and self:isDumpPointGeometryValid(line, D) then
-            return s
+        if not self.failed[self:getPointKey(line, row, s)] then
+            -- the exact point, the key of a failed candidate is rounded
+            local exact = string.format('%s:%d:%.6f', line.key, row, s)
+            if not self.rejected[exact] then
+                if isOutOfBudget(budget) then
+                    cursor.s = s
+                    return false
+                end
+                spend(budget, 1)
+                if self:isDumpPointGeometryValid(line, getRowPoint(rowLine, line.h, s)) then
+                    return true, s
+                end
+                self.rejected[exact] = true
+            end
         end
         s = s - RockPickerConstants.DUMP_POINT_STEP
     end
-    return nil
+    return true
+end
+
+--- First (most downstream) valid dump point of a row, at or before maxS from the upstream end.
+---@return number|nil s from the upstream end of the row
+function RockPickerDumpSites:findDumpPointOnRow(line, row, maxS)
+    local _, s = self:scanRow(line, row, { s = maxS })
+    return s
 end
 
 function RockPickerDumpSites:getPointKey(line, row, s)
@@ -255,6 +367,31 @@ function RockPickerDumpSites:makeCandidate(line, row, s)
     }
 end
 
+--- Looks along a line for an existing STONE heap, once per line.
+---@return boolean false when the budget ran out: call again
+function RockPickerDumpSites:probeHeap(line, heapProbe, budget)
+    if not heapProbe or line.heapS ~= nil then
+        return true
+    end
+    local up = RockPickerDumpSites.getLineEnds(line)
+    local s = line.heapProbeS or 0
+    while s <= line.length do
+        if isOutOfBudget(budget) then
+            line.heapProbeS = s
+            return false
+        end
+        spendCheap(budget)
+        if heapProbe(G.add(up, G.scale(line.h, s))) then
+            -- the most upstream heap counts: the next dump goes one spacing before it
+            line.heapS = s
+            return true
+        end
+        s = s + RockPickerConstants.HEAP_PROBE_STEP
+    end
+    line.heapS = false
+    return true
+end
+
 --- Candidate lines ordered: the lines next to the field before the ones in it; then an existing heap first, then a corner at the downstream end, then the distance from
 --- the given position to the downstream end.
 ---@param position table {x, y} of the picker
@@ -264,19 +401,7 @@ function RockPickerDumpSites:getOrderedLines(position, heapProbe)
     for _, line in ipairs(self.lines) do
         if not line.exhausted then
             local _, down = RockPickerDumpSites.getLineEnds(line)
-            if heapProbe and line.heapS == nil then
-                line.heapS = false
-                local up = RockPickerDumpSites.getLineEnds(line)
-                local s = 0
-                while s <= line.length do
-                    if heapProbe(G.add(up, G.scale(line.h, s))) then
-                        -- the most upstream heap counts: the next dump goes one spacing before it
-                        line.heapS = s
-                        break
-                    end
-                    s = s + RockPickerConstants.HEAP_PROBE_STEP
-                end
-            end
+            self:probeHeap(line, heapProbe)
             table.insert(ordered, {
                 line = line,
                 side = line.outside and 0 or 1,
@@ -301,58 +426,103 @@ function RockPickerDumpSites:getOrderedLines(position, heapProbe)
     return lines
 end
 
+--- A search over all lines for the next candidate that passes the geometry check (a).
+---@param position table picker position {x, y}
+---@param heapProbe function|nil
+---@return table search for stepSearch
+function RockPickerDumpSites:startSearch(position, heapProbe)
+    return { position = position, heapProbe = heapProbe }
+end
+
+--- A search on the line of a candidate, at or before distance before it on its row, else on the next rows.
+---@return table search for stepSearch
+function RockPickerDumpSites:startSearchOnLine(candidate, distance)
+    return { line = candidate.line, row = candidate.row, cursor = { s = candidate.s - distance }, maxS = candidate.s - distance }
+end
+
+--- Continues a search within the budget.
+---@return boolean done false when the budget ran out: call again with the same search
+---@return table|nil candidate nil when done: no point passes
+function RockPickerDumpSites:stepSearch(search, budget)
+    if search.line then
+        return self:stepLineSearch(search, budget)
+    end
+    if not search.lines then
+        for _, line in ipairs(self.lines) do
+            if not line.exhausted and not self:probeHeap(line, search.heapProbe, budget) then
+                return false
+            end
+        end
+        search.lines = self:getOrderedLines(search.position, search.heapProbe)
+        search.lineIx, search.row = 1, 0
+    end
+    while search.lineIx <= #search.lines do
+        local line = search.lines[search.lineIx]
+        while search.row < RockPickerConstants.MAX_DUMP_ROWS do
+            local maxS
+            if search.row == 0 and line.heapS then
+                maxS = line.heapS - self.params.spacing
+            end
+            if maxS == nil or maxS >= 0 then
+                search.cursor = search.cursor or { s = maxS }
+                local done, s = self:scanRow(line, search.row, search.cursor, budget)
+                if not done then
+                    return false
+                end
+                if s then
+                    return true, self:makeCandidate(line, search.row, s)
+                end
+            end
+            search.row, search.cursor = search.row + 1, nil
+        end
+        line.exhausted = true
+        search.lineIx, search.row = search.lineIx + 1, 0
+    end
+    return true
+end
+
+function RockPickerDumpSites:stepLineSearch(search, budget)
+    local line = search.line
+    while search.row < RockPickerConstants.MAX_DUMP_ROWS do
+        if search.maxS == nil or search.maxS >= 0 then
+            local done, s = self:scanRow(line, search.row, search.cursor, budget)
+            if not done then
+                return false
+            end
+            if s then
+                return true, self:makeCandidate(line, search.row, s)
+            end
+        end
+        -- the row is used up, the next row starts again at its downstream end
+        search.row = search.row + 1
+        search.maxS, search.cursor = nil, {}
+    end
+    line.exhausted = true
+    return true
+end
+
 --- The next candidate that passes the geometry check (a), skipping cached failures.
 ---@param position table picker position {x, y}
 ---@param heapProbe function|nil
 ---@return table|nil candidate
 function RockPickerDumpSites:getNextCandidate(position, heapProbe)
-    for _, line in ipairs(self:getOrderedLines(position, heapProbe)) do
-        for row = 0, RockPickerConstants.MAX_DUMP_ROWS - 1 do
-            local maxS
-            if row == 0 and line.heapS then
-                maxS = line.heapS - self.params.spacing
-            end
-            if maxS == nil or maxS >= 0 then
-                local s = self:findDumpPointOnRow(line, row, maxS)
-                if s then
-                    return self:makeCandidate(line, row, s)
-                end
-            end
-        end
-        line.exhausted = true
-    end
-    return nil
+    local _, candidate = self:stepSearch(self:startSearch(position, heapProbe))
+    return candidate
 end
 
 --- The point after a dump at the candidate: one spacing before it on the same row, else the next row.
 ---@return table|nil candidate on the same line, nil if the line is used up
 function RockPickerDumpSites:getNextPointOnLine(candidate)
-    return self:getPointOnLineBefore(candidate, self.params.spacing)
+    local _, next = self:stepSearch(self:startSearchOnLine(candidate, self.params.spacing))
+    return next
 end
 
 --- The point after a failed candidate: one step before it on the same row, else the next row. So a point the
 --- sweep rejects (the last heap is in its exit zone) moves on from there, not from the downstream end again.
 ---@return table|nil candidate on the same line, nil if the line is used up
 function RockPickerDumpSites:getPointAfterFailed(candidate)
-    return self:getPointOnLineBefore(candidate, RockPickerConstants.DUMP_POINT_STEP)
-end
-
-function RockPickerDumpSites:getPointOnLineBefore(candidate, distance)
-    local line = candidate.line
-    local row, maxS = candidate.row, candidate.s - distance
-    while row < RockPickerConstants.MAX_DUMP_ROWS do
-        if maxS == nil or maxS >= 0 then
-            local s = self:findDumpPointOnRow(line, row, maxS)
-            if s then
-                return self:makeCandidate(line, row, s)
-            end
-        end
-        -- the row is used up, the next row starts again at its downstream end
-        row = row + 1
-        maxS = nil
-    end
-    line.exhausted = true
-    return nil
+    local _, next = self:stepSearch(self:startSearchOnLine(candidate, RockPickerConstants.DUMP_POINT_STEP))
+    return next
 end
 
 --- Caches a failed candidate (b, c or d failed, or no progress at the point).
@@ -421,18 +591,28 @@ function RockPickerDumpSites.toSharedState(candidate)
     return { lineKey = candidate.line.key, row = candidate.row, s = candidate.s }
 end
 
---- The point after the session's one, for a later dump or job on a field that already has a dump.
----@return table|nil candidate
-function RockPickerDumpSites:getCandidateAfterSharedState(shared)
+--- The search for the point after the session's one, for a later dump or job on a field that already has a dump.
+---@return table|nil search for stepSearch, nil if the session's line is not there or used up
+function RockPickerDumpSites:startSearchAfterSharedState(shared)
     if not shared then
         return nil
     end
     for _, line in ipairs(self.lines) do
         if line.key == shared.lineKey and not line.exhausted then
-            return self:getNextPointOnLine({ line = line, row = shared.row, s = shared.s })
+            return self:startSearchOnLine({ line = line, row = shared.row, s = shared.s }, self.params.spacing)
         end
     end
     return nil
+end
+
+--- The point after the session's one.
+---@return table|nil candidate
+function RockPickerDumpSites:getCandidateAfterSharedState(shared)
+    local search = self:startSearchAfterSharedState(shared)
+    if search then
+        local _, candidate = self:stepSearch(search)
+        return candidate
+    end
 end
 
 function RockPickerDumpSites:getLines()

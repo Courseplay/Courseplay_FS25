@@ -2777,25 +2777,80 @@ function TestRockPickerStrategy:testNoReversingUntilThePickerIsUp()
     lu.assertEquals(countStones(), 0)
 end
 
---- A picker that does not report raised within RAISE_WAIT_MAX_MS: the rig reverses anyway and says so in the log,
---- once per hold.
-function TestRockPickerStrategy:testReverseHoldGivingUpIsLogged()
+--- A forward search fails and only a path with reversing reaches the goal, the picker slow or unable to report raised.
+local function newReverseSim(raiseMs)
     newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
     addStones(60, 40, 70, 41)
-    sim.raiseMs = C.RAISE_WAIT_MAX_MS + 5000
+    sim.raiseMs = raiseMs
     sim.directBlocked = true
     sim.noPathTo = function() return true end
     sim.reversePathTo = function() return true end
     sim.lowerOnReverse = true
-    run(60000, function(sim) return (sim.reverseMoves or 0) > 0 end)
-    lu.assertTrue((sim.reverseMoves or 0) > 0, 'the case needs a reverse move')
+end
+
+local function countLines(text)
     local n = 0
     for _, line in ipairs(sim.log) do
-        if line:find('reversing anyway', 1, true) then
+        if line:find(text, 1, true) then
             n = n + 1
         end
     end
-    lu.assertEquals(n, 1, 'one log line for the hold that gave up')
+    return n
+end
+
+--- The picker up only after the first wait: the raise is commanded once more and the rig reverses when it is up.
+function TestRockPickerStrategy:testTheSecondRaiseWaitLetsTheRigReverse()
+    newReverseSim(C.RAISE_WAIT_MAX_MS * 1.5)
+    local repeats = 0
+    local raiseImplements = AIDriveStrategyRockPicker.raiseImplements
+    AIDriveStrategyRockPicker.raiseImplements = function(self)
+        if self.reverseRaiseRepeated then
+            repeats = repeats + 1
+        end
+        return raiseImplements(self)
+    end
+    run(60000)
+    AIDriveStrategyRockPicker.raiseImplements = raiseImplements
+    lu.assertTrue((sim.reverseMoves or 0) > 0, 'the rig reversed')
+    lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
+    lu.assertTrue(repeats >= 1, 'the raise was repeated')
+    lu.assertEquals(countLines('giving up the reverse move'), 0)
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+end
+
+--- A picker up later than both waits: the reverse move is dropped, never driven with the picker not up.
+function TestRockPickerStrategy:testNeverReversingWithASlowPicker()
+    newReverseSim(2 * C.RAISE_WAIT_MAX_MS + 1000)
+    run(60000)
+    lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
+    lu.assertTrue(countLines('giving up the reverse move') >= 1)
+    lu.assertTrue(sim.stopped, 'the job ended')
+end
+
+--- A picker that never reports raised: the rig never reverses and the job ends.
+function TestRockPickerStrategy:testAStuckPickerEndsTheJob()
+    newReverseSim(1e12)
+    run(60000)
+    lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
+    lu.assertTrue(sim.stopped, 'the job ended')
+end
+
+--- A picker that never reports raised while forward searches still succeed: after
+--- MAX_RAISE_FAILURES_IN_ROW dropped reverse moves the job stops with its own message.
+function TestRockPickerStrategy:testRepeatedRaiseFailuresStopTheJob()
+    newReverseSim(1e12)
+    -- more patches far apart: more lanes, each with a failed forward search first
+    addStones(30, 20, 34, 21)
+    addStones(80, 60, 84, 61)
+    addStones(30, 60, 34, 61)
+    addStones(90, 20, 94, 21)
+    sim.noPathTo = function() return not sim.s.forwardOnly end
+    run(60000)
+    lu.assertEquals(sim.movedRisingInReverse or 0, 0, 'reversed with the picker not up')
+    lu.assertTrue(sim.stopped, 'the job ended')
+    lu.assertEquals(sim.message.name, 'CP_ERROR_ROCK_PICKER_NOT_RAISED')
+    lu.assertEquals(countLines('giving up the reverse move'), C.MAX_RAISE_FAILURES_IN_ROW)
 end
 
 --- A path with a reverse part longer than MAX_REVERSE_SEGMENT is not driven (no source for the cap: a design
@@ -4441,6 +4496,58 @@ function TestRockPickerStrategy:testNoDumpOnAnExistingHeap()
             lu.assertTrue(d >= sim.s.heapRadius, string.format('a dump %.1f m from the heap', d))
         end
     end
+end
+
+--- The geometry checks of dump points in the busiest update of a job, and what the job did.
+local function runCountingDumpChecks(w, h, options, setUp)
+    newSim(w, h, options)
+    addStones(30, 30, 50, 36)
+    if setUp then
+        setUp()
+    end
+    local inUpdate, most, total = 0, 0, 0
+    local isValid = RockPickerDumpSites.isDumpPointGeometryValid
+    RockPickerDumpSites.isDumpPointGeometryValid = function(...)
+        inUpdate, total = inUpdate + 1, total + 1
+        return isValid(...)
+    end
+    run(80000, function()
+        most, inUpdate = math.max(most, inUpdate), 0
+        return false
+    end)
+    RockPickerDumpSites.isDumpPointGeometryValid = isValid
+    return math.max(most, inUpdate), total
+end
+
+--- No room next to the field: every point of the outer lines is rejected. That work is spread over updates, at job
+--- start too, and the job waits for it: it dumps inside the field and does not stop.
+function TestRockPickerStrategy:testTheDumpSearchWorkPerUpdateIsCapped()
+    local most, total = runCountingDumpChecks(200, 150, { capacity = 200 })
+    lu.assertTrue(total > 100, 'the case needs a long search, ' .. total)
+    lu.assertTrue(most <= (C.DUMP_SEARCH_POINTS_PER_UPDATE or 5), most .. ' points checked in one update')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertEquals(countStones(), 0)
+    lu.assertTrue(#sim.heaps >= 2, 'dumps')
+end
+
+--- The same after candidates the land check refuses: each restart of the search is capped too.
+function TestRockPickerStrategy:testTheDumpSearchAfterARefusedCandidateIsCapped()
+    local refused = 0
+    local isLandAccessible = AIDriveStrategyRockPicker.isLandAccessible
+    local most = runCountingDumpChecks(200, 150, { capacity = 200 }, function()
+        AIDriveStrategyRockPicker.isLandAccessible = function(self, candidate)
+            if refused < 6 then
+                refused = refused + 1
+                return false
+            end
+            return isLandAccessible(self, candidate)
+        end
+    end)
+    AIDriveStrategyRockPicker.isLandAccessible = isLandAccessible
+    lu.assertEquals(refused, 6)
+    lu.assertTrue(most <= (C.DUMP_SEARCH_POINTS_PER_UPDATE or 5), most .. ' points checked in one update')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(#sim.heaps >= 2, 'dumps')
 end
 
 os.exit(lu.LuaUnit.run())

@@ -284,6 +284,9 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
     self:updateLoweredHop()
     self:updateRaiseCrawl()
     local state = self.state
+    -- the first dump search runs in steps while the field is scanned and planned; the lane choice needs its result
+    local isDumpSetUpPending = self.dumpSetUp ~= nil and state ~= self.states.SELECTING_DUMP and
+            not self:updateDumpSetUp({ n = C.DUMP_SEARCH_POINTS_PER_UPDATE })
     if state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
         self:setMaxSpeed(0)
         self.boundaryWaitMs = (self.boundaryWaitMs or 0) + dt
@@ -364,7 +367,9 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         end
     elseif state == self.states.SELECTING_LANE then
         self:setMaxSpeed(0)
-        self:selectLane()
+        if not isDumpSetUpPending then
+            self:selectLane()
+        end
     elseif state == self.states.WAITING_FOR_PATHFINDER then
         self:setMaxSpeed(0)
     elseif state == self.states.DRIVING_TO_LANE or state == self.states.PICKING then
@@ -415,9 +420,10 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
 
     local moveForwards = not self.ppc:isReversing()
     local gx, gz
+    local giveUpReversing = false
     if moveForwards then
         gx, _, gz = self.ppc:getGoalPointPosition()
-        self.reverseRaiseWaitSince, self.reverseRaiseGaveUp = nil, nil
+        self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
     else
         -- the reverse fallback (startReverseSearch): never with the picker lowered or the tip open
         local lowered = self.isLowered or (self.picker and self.picker.getIsLowered and self.picker:getIsLowered())
@@ -430,27 +436,78 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
             end
             self:setMaxSpeed(0)
         end
-        -- getIsLowered is the commanded state (Attachable.lua:1596-1603, jointDesc.moveDown), false as soon as the
-        -- raise is commanded: stand until the picker is really up (isRaised), at most RAISE_WAIT_MAX_MS
-        if self.pickerController and not self.pickerController:isRaised() then
-            self.reverseRaiseWaitSince = self.reverseRaiseWaitSince or g_time
-            if g_time - self.reverseRaiseWaitSince <= C.RAISE_WAIT_MAX_MS then
-                self:setMaxSpeed(0)
-            elseif not self.reverseRaiseGaveUp then
-                -- once per hold: the picker did not report raised in time, the rig reverses anyway
-                self.reverseRaiseGaveUp = true
-                self:info('Picker not raised after %.0f s, reversing anyway', C.RAISE_WAIT_MAX_MS / 1000)
-            end
-        else
-            self.reverseRaiseWaitSince, self.reverseRaiseGaveUp = nil, nil
-        end
         local maxSpeed
         gx, gz, maxSpeed = self:getReverseDriveData()
         self:setMaxSpeed(math.min(maxSpeed or C.REVERSE_SPEED, C.REVERSE_SPEED, self:getPickerSpeedLimit()))
+        -- getIsLowered is the commanded state (Attachable.lua:1596-1603, jointDesc.moveDown), false as soon as the
+        -- raise is commanded: no reverse move until the picker is really up (isRaised)
+        if not self:isDrivingState() then
+            -- the reverse course has ended or was dropped, the next one is not there yet
+            self:setMaxSpeed(0)
+            self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
+        elseif self.pickerController and not self.pickerController:isRaised() then
+            self:setMaxSpeed(0)
+            self.reverseRaiseWaitSince = self.reverseRaiseWaitSince or g_time
+            if g_time - self.reverseRaiseWaitSince > C.RAISE_WAIT_MAX_MS then
+                if self.reverseRaiseRepeated then
+                    giveUpReversing = true
+                else
+                    self:info('Picker not raised after %.0f s, raising it again', C.RAISE_WAIT_MAX_MS / 1000)
+                    self.reverseRaiseRepeated = true
+                    self:raiseImplements()
+                    self.reverseRaiseWaitSince = g_time
+                end
+            end
+        else
+            self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
+            self.numRaiseFailuresInRow = 0
+        end
+    end
+    if self.forwardOnly and self.pickerController and self.pickerController:isRaised() then
+        self.forwardOnly = false
     end
     -- every call: the base proximity controller does nothing unless asked
     self:checkProximitySensors(moveForwards)
+    if giveUpReversing then
+        self.reverseRaiseWaitSince, self.reverseRaiseRepeated = nil, nil
+        self:giveUpReverseMove()
+    end
     return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+function AIDriveStrategyRockPicker:isDrivingState()
+    local state = self.state
+    return state == self.states.DRIVING_TO_LANE or state == self.states.PICKING or
+            state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
+            state == self.states.REVERSING_OUT or state == self.states.DRIVING_TO_FINISH
+end
+
+--- The picker did not report raised for a reverse move, also after a second raise: the move is dropped and the
+--- next target is taken without reversing. After MAX_RAISE_FAILURES_IN_ROW such moves the job stops.
+function AIDriveStrategyRockPicker:giveUpReverseMove()
+    self.numRaiseFailuresInRow = (self.numRaiseFailuresInRow or 0) + 1
+    self:info('Picker not raised after a second raise, giving up the reverse move (%d of %d)',
+            self.numRaiseFailuresInRow, C.MAX_RAISE_FAILURES_IN_ROW)
+    if self.numRaiseFailuresInRow >= C.MAX_RAISE_FAILURES_IN_ROW then
+        self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNotRaised.new())
+        return
+    end
+    self.forwardOnly = true
+    self:discardPrepared('a dropped reverse move')
+    if self.state == self.states.DRIVING_TO_FINISH then
+        -- the drive to the finish position is optional
+        self:finish()
+    elseif self.dumpAfterReverse then
+        self.nextDumpCandidate, self.dumpAfterReverse = self.dumpAfterReverse, nil
+        self.state = self.states.SELECTING_DUMP
+    else
+        if self.state == self.states.DRIVING_TO_LANE and self.currentLane then
+            -- another lane first, this one has no failed try
+            self.skipLanes[self.currentLane.id] = true
+            self.currentLane = nil
+        end
+        self.state = self.states.SELECTING_LANE
+    end
 end
 
 --- Distance the tractor moved since the last call, summed for the job log.
@@ -1692,7 +1749,7 @@ end
 --- Courseplay's AIReverseDriver (AIDriveStrategyCourse.lua:608-615).
 ---@return boolean true if the search was started
 function AIDriveStrategyRockPicker:startReverseSearch(target)
-    if not C.ALLOW_REVERSE_FALLBACK or target.reverseSearch or not target.searchGoal or
+    if not C.ALLOW_REVERSE_FALLBACK or self.forwardOnly or target.reverseSearch or not target.searchGoal or
             (target.kind ~= 'lane' and target.kind ~= 'finish') or not self:hasReverserNode() then
         return false
     end
@@ -2001,6 +2058,10 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         return
     end
     self.ignoredTrailerAtStart = false
+    if not target.reverseSearch then
+        -- a forward way on was found after a dropped reverse move
+        self.forwardOnly = false
+    end
     if target.reverseSearch and course and course.adjustForTowedImplements and course.isForwardOnly and
             not course:isForwardOnly() then
         -- as AIDriveStrategyDriveToFieldWorkStart.lua:189 does for a path with reversing and a towed implement
@@ -2212,7 +2273,7 @@ end
 --- m to back straight out from here to a pose where a U-turn fits, the swept rig in the field and clear; nil when
 --- the rig can not reverse (no reverser node) or no such pose is within BACK_OUT_MAX_LENGTH.
 function AIDriveStrategyRockPicker:findBackOutLength()
-    if not self.rig or not self.rig.canReverseOut then
+    if not self.rig or not self.rig.canReverseOut or self.forwardOnly then
         return nil
     end
     local p, u = self:getPose()
@@ -2923,7 +2984,7 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
     self.retryLanes = {}
     self.currentLane = nil
     self.lastWorkS = nil
-    if lane and lane.reverseOut then
+    if lane and lane.reverseOut and not self.forwardOnly then
         -- no room to turn at the end of this sweep: straight back along its own track, the picker raised
         self:debug('Lane %d: reversing out %d m', lane.id, C.REVERSE_OUT_LENGTH)
         self:discardPrepared()
@@ -3255,14 +3316,36 @@ function AIDriveStrategyRockPicker:setUpDumpSites()
         leadIn = self.leadIn,
         -- the near edge of a heap DUMP_OUTSIDE_CLEARANCE out of the field
         outsideDistance = C.DUMP_OUTSIDE_CLEARANCE + self.heapRadius + C.HEAP_SPREAD_ALLOWANCE,
+        deferLines = true,
     })
-    self:info('Dump sites: %d lines, heap radius %.1f m, spacing %.1f m', #self.dumpSites:getLines(),
-            self.heapRadius, spacing)
-    local first = self.dumpSites:getNextCandidate(self:getPose(), self:getHeapProbe())
+    self.dumpSetUp = { position = self:getPose(), spacing = spacing }
+end
+
+--- Builds the dump lines and finds the first dump point, its line gets the priority.
+---@return boolean true when done, false when the budget ran out
+function AIDriveStrategyRockPicker:updateDumpSetUp(budget)
+    local setUp = self.dumpSetUp
+    if not setUp then
+        return true
+    end
+    if not setUp.search then
+        if not self.dumpSites:buildMore(budget) then
+            return false
+        end
+        self:info('Dump sites: %d lines, heap radius %.1f m, spacing %.1f m', #self.dumpSites:getLines(),
+                self.heapRadius, setUp.spacing)
+        setUp.search = self.dumpSites:startSearch(setUp.position, self:getHeapProbe())
+    end
+    local done, first = self.dumpSites:stepSearch(setUp.search, budget)
+    if not done then
+        return false
+    end
     if first then
         local up, down = RockPickerDumpSites.getLineEnds(first.line)
         self.priorityLine = { a = up, b = down }
     end
+    self.dumpSetUp = nil
+    return true
 end
 
 function AIDriveStrategyRockPicker:getHeapProbe()
@@ -3285,6 +3368,10 @@ function AIDriveStrategyRockPicker:startDump()
         self.isLowered = false
     end
     self.nextDumpCandidate = nil
+    self.dumpSearch = nil
+    if self.dumpSites and self.field.outside then
+        self.dumpSites:forgetRejections()
+    end
     -- every dump starts from the session's next point: the point after the last dump on this field, also
     -- of an earlier job, so a dump that emptied the hopper is not followed by one on the same heap
     self.triedSharedState = false
@@ -3313,24 +3400,58 @@ function AIDriveStrategyRockPicker:isLandAccessible(candidate)
     return true
 end
 
+--- Continues the search for the next dump point: on the line of the last one, else over all lines.
+---@return boolean done false when the budget ran out
+---@return table|nil candidate
+function AIDriveStrategyRockPicker:stepDumpSearch(budget)
+    if not self.dumpSearch and not self.triedSharedState then
+        -- the point after the last dump on this field, by this or an earlier job
+        self.triedSharedState = true
+        self.dumpSearch = self.dumpSites:startSearchAfterSharedState(self:getSharedDumpState())
+    end
+    if self.dumpSearch and self.dumpSearch.line then
+        local done, candidate = self.dumpSites:stepSearch(self.dumpSearch, budget)
+        if not done then
+            return false
+        end
+        self.dumpSearch = nil
+        if candidate then
+            return true, candidate
+        end
+    end
+    self.dumpSearch = self.dumpSearch or self.dumpSites:startSearch(self:getPose(), self:getHeapProbe())
+    local done, candidate = self.dumpSites:stepSearch(self.dumpSearch, budget)
+    if done then
+        self.dumpSearch = nil
+    end
+    return done, candidate
+end
+
 function AIDriveStrategyRockPicker:selectDumpSite()
     if not self.dumpSites then
         self:stopFull('the picker can not dump on the ground')
         return
     end
-    local pose = self:getPose()
+    local budget = { n = C.DUMP_SEARCH_POINTS_PER_UPDATE }
+    if not self:updateDumpSetUp(budget) then
+        return
+    end
     for _ = 1, C.DUMP_CANDIDATES_PER_UPDATE do
         local candidate = self.nextDumpCandidate
         self.nextDumpCandidate = nil
-        if not candidate and not self.triedSharedState then
-            -- the point after the last dump on this field, by this or an earlier job
-            self.triedSharedState = true
-            candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState())
-        end
-        candidate = candidate or self.dumpSites:getNextCandidate(pose, self:getHeapProbe())
-        if not candidate then
-            self:stopFull('no dump point passes the checks')
-            return
+        if candidate then
+            self.dumpSearch = nil
+        else
+            local done
+            done, candidate = self:stepDumpSearch(budget)
+            if not done then
+                -- goes on in the next update
+                return
+            end
+            if not candidate then
+                self:stopFull('no dump point passes the checks')
+                return
+            end
         end
         if self.dumpSites:isFailed(candidate) then
             self:debug('Dump candidate %s failed before', candidate.key)
@@ -3342,7 +3463,7 @@ function AIDriveStrategyRockPicker:selectDumpSite()
             -- (c) for instance the last heap in the exit zone: go on from this point
             self:debug('Dump candidate %s: blocked', candidate.key)
             self.dumpSites:markFailed(candidate)
-            self.nextDumpCandidate = self.dumpSites:getPointAfterFailed(candidate)
+            self.dumpSearch = self.dumpSites:startSearchOnLine(candidate, C.DUMP_POINT_STEP)
         else
             if self.field.outside and not candidate.line.outside and not self.loggedDumpInside then
                 self.loggedDumpInside = true
@@ -3407,7 +3528,9 @@ function AIDriveStrategyRockPicker:updateDump(dt)
         self.state = self.states.SELECTING_LANE
     else
         -- no progress: the heap reached the discharge line, the next point is one spacing before this one
-        self.nextDumpCandidate = discharged > 0 and self.dumpSites:getNextPointOnLine(candidate) or nil
+        self.nextDumpCandidate = nil
+        self.dumpSearch = discharged > 0 and
+                self.dumpSites:startSearchOnLine(candidate, self.dumpSites.params.spacing) or nil
         self.state = self.states.SELECTING_DUMP
     end
 end
