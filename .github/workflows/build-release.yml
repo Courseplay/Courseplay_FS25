@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - main
+    paths:
+      - modDesc.xml
 jobs:
   build:
     runs-on: ubuntu-latest
