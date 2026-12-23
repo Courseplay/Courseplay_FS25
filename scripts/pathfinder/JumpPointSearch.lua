@@ -236,6 +236,6 @@ end
 HybridAStarWithJpsInTheMiddle = CpObject(HybridAStarWithAStarInTheMiddle)
 
 function HybridAStarWithJpsInTheMiddle:getFastPathfinder()
-    return JumpPointSearch(self.vehicle, self.yieldAfter, self.maxIterations)
+    return JumpPointSearch(self.vehicle, self.fastYieldAfter or self.yieldAfter, self.maxIterations)
 end
 

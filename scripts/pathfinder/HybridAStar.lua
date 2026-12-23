@@ -490,6 +490,10 @@ end
 --- A reasonable default maximum iterations that works for the majority of our use cases
 HybridAStar.defaultMaxIterations = 40000
 
+--- Maximum wall-clock duration (ms) for a single pathfinder run before timing out
+--- so PathfinderController can advance to the next retry instead of stalling on large fields.
+HybridAStar.defaultMaxTimeMs = 12000
+
 ---@param yieldAfter number
 ---@param maxIterations number
 ---@param mustBeAccurate boolean|nil
@@ -501,6 +505,9 @@ function HybridAStar:init(vehicle, yieldAfter, maxIterations, mustBeAccurate)
     self.yields = 0
     self.yieldAfter = yieldAfter or 200
     self.maxIterations = maxIterations or HybridAStar.defaultMaxIterations
+    self.maxTimeMs = HybridAStar.defaultMaxTimeMs
+    self.deadlineMs = nil
+    self.startedAtMs = 0
     self.mustBeAccurate = mustBeAccurate
     self.path = {}
     self.iterations = 0
@@ -602,17 +609,32 @@ function HybridAStar:initRun(start, goal, turnRadius, allowReverse, constraints,
     self.iterations = 0
     self.expansions = 0
     self.yields = 0
+    self.startedAtMs = g_time or 0
     self.initialized = true
     return PathfinderResult(false)
+end
+
+function HybridAStar:isTimedOut()
+    if g_time == nil or self.maxTimeMs == nil or self.maxTimeMs <= 0 then
+        return false
+    end
+    if self.deadlineMs ~= nil then
+        return g_time >= self.deadlineMs
+    end
+    return (g_time - self.startedAtMs) >= self.maxTimeMs
 end
 
 --- Wrap up this run, clean up timer, reset initialized flag so next run will start cleanly
 function HybridAStar:finishRun(result, path)
     self.initialized = false
+    self.deadlineMs = nil
     if self.constraints then
         self.constraints:showStatistics()
     end
-    closeIntervalTimer(self.timer)
+    if self.timer then
+        closeIntervalTimer(self.timer)
+        self.timer = nil
+    end
     return PathfinderResult(result, path, self.goalNodeInvalid)
 end
 
@@ -627,6 +649,11 @@ function HybridAStar:run(start, goal, turnRadius, allowReverse, constraints, hit
     end
     self.timer = openIntervalTimer()
     while self.openList:size() > 0 and self.iterations < self.maxIterations do
+        if self.yields > 0 and self:isTimedOut() then
+            self:debug('Pathfinding timed out after %d ms: iterations %d, yields %d',
+                    (g_time or 0) - self.startedAtMs, self.iterations, self.yields)
+            return self:finishRun(true, nil)
+        end
         -- yield after the configured iterations or after 20 ms
         self.iterationsSinceYield = self.iterationsSinceYield + 1
         if (self.iterationsSinceYield % self.yieldAfter == 0 or readIntervalTimerMs(self.timer) > 20) then

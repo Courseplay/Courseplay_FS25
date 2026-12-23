@@ -19,6 +19,7 @@ function HybridAStarWithAStarInTheMiddle:init(vehicle, yieldAfter, maxIterations
     self.ALL_HYBRID = 4 -- start and goal close enough, we only need a single phase with hybrid
     self.hybridRange = 20 -- default range around start/goal to use hybrid A *
     self.yieldAfter = yieldAfter or 100
+    self.fastYieldAfter = math.max(self.yieldAfter, 600)
     self.maxIterations = maxIterations
     -- the only reason we have a separate instance for start and end is to be able to draw the nodes after
     -- the pathfinding is done for debug purposes
@@ -29,7 +30,7 @@ function HybridAStarWithAStarInTheMiddle:init(vehicle, yieldAfter, maxIterations
 end
 
 function HybridAStarWithAStarInTheMiddle:getFastPathfinder()
-    return AStar(self.vehicle, self.yieldAfter, self.maxIterations)
+    return AStar(self.vehicle, self.fastYieldAfter, self.maxIterations)
 end
 
 ---@param start State3D start node
@@ -54,8 +55,17 @@ function HybridAStarWithAStarInTheMiddle:start(start, goal, turnRadius, allowRev
     self.hybridRange = self.hybridRange and self.hybridRange or turnRadius * 3
     -- how far is start/goal apart?
     self.startNode:updateH(self.goalNode, turnRadius)
+    local directDistance = MathUtil.vector2Length(self.goalNode.x - self.startNode.x, self.goalNode.y - self.startNode.y)
+    local middleDeltaPos = directDistance > 250 and 6 or 3
+    local middleDeltaPosGoal = directDistance > self.hybridRange * 2.5 and
+            math.max(middleDeltaPos, math.min(self.hybridRange * 0.4, 15)) or middleDeltaPos
+    self.middlePathfinder.deltaPos = middleDeltaPos
+    self.middlePathfinder.deltaPosGoal = middleDeltaPosGoal
+    self.attemptDeadlineMs = g_time and (g_time + HybridAStar.defaultMaxTimeMs) or nil
+    self.middlePathfinder.deadlineMs = self.attemptDeadlineMs
     self.phase = self.FAST
-    self:debug('Start first pass, fast pathfinding between start and goal...')
+    self:debug('Start first pass, fast pathfinding between start and goal (dist=%.0f m, deltaPos=%d, deltaPosGoal=%.1f)...',
+            directDistance, middleDeltaPos, middleDeltaPosGoal)
     self.coroutine = coursePlayCoroutine.create(self.middlePathfinder.run)
     self.currentPathfinder = self.middlePathfinder
     -- strict mode for the middle part, stay close to the field, for future improvements, disabled for now
@@ -70,6 +80,7 @@ function HybridAStarWithAStarInTheMiddle:findHybridStartToEnd()
     self:debug('Goal is closer than %d, use one phase pathfinding only', self.hybridRange * 3)
     self.coroutine = coursePlayCoroutine.create(self.startHybridAStarPathfinder.run)
     self.currentPathfinder = self.startHybridAStarPathfinder
+    self.currentPathfinder.deadlineMs = self.attemptDeadlineMs
     return self:resume(self.startNode, self.goalNode, self.turnRadius, self.allowReverse, self.constraints, self.hitchLength)
 end
 
@@ -81,6 +92,10 @@ function HybridAStarWithAStarInTheMiddle:findPathFromStartToMiddle()
     -- generate a hybrid part from the start to the middle section's start
     self.coroutine = coursePlayCoroutine.create(self.startHybridAStarPathfinder.run)
     self.currentPathfinder = self.startHybridAStarPathfinder
+    if g_time ~= nil then
+        local phaseDeadline = math.max(self.attemptDeadlineMs or 0, g_time + 4000)
+        self.currentPathfinder.deadlineMs = phaseDeadline
+    end
     local goal = State3D(self.middlePath[1].x, self.middlePath[1].y, (self.middlePath[2] - self.middlePath[1]):heading())
     return self:resume(self.startNode, goal, self.turnRadius, self.allowReverse, self.constraints, self.hitchLength)
 end
@@ -93,6 +108,10 @@ function HybridAStarWithAStarInTheMiddle:findPathFromMiddleToEnd()
     self:debug('Finding path between middle section and goal (allow reverse %s)...', tostring(self.allowReverse))
     self.coroutine = coursePlayCoroutine.create(self.endHybridAStarPathfinder.run)
     self.currentPathfinder = self.endHybridAStarPathfinder
+    if g_time ~= nil then
+        local phaseDeadline = math.max(self.attemptDeadlineMs or 0, g_time + 4000)
+        self.currentPathfinder.deadlineMs = phaseDeadline
+    end
     return self:resume(self.middleToEndStart, self.goalNode, self.turnRadius, self.allowReverse, self.constraints, self.hitchLength)
 end
 
@@ -135,8 +154,10 @@ function HybridAStarWithAStarInTheMiddle:resume(...)
             end
             -- middle part ready, now trim start and end to make room for the hybrid parts
             self.middlePath = result.path
+            local endGap = MathUtil.vector2Length(self.goalNode.x - self.middlePath[#self.middlePath].x,
+                    self.goalNode.y - self.middlePath[#self.middlePath].y)
             HybridAStar.shortenStart(self.middlePath, self.hybridRange)
-            HybridAStar.shortenEnd(self.middlePath, self.hybridRange)
+            HybridAStar.shortenEnd(self.middlePath, math.max(0, self.hybridRange - endGap))
             if #self.middlePath < 2 then
                 return PathfinderResult(true, nil, result.goalNodeInvalid, self.currentPathfinder:getHighestDistance(),
                         self.constraints)
