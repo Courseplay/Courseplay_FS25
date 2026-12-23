@@ -61,7 +61,7 @@ function AIDriveStrategyRockPicker:init(task, job)
     self.debugChannel = CpDebug.DBG_FIELDWORK
     self.lanes = {}
     self.skipLanes = {}
-    --- lanes whose prepared search failed: skipped for the choice at the end of the current pass (F10)
+    --- lanes whose prepared search failed: skipped for the choice at the end of the current pass
     self.retryLanes = {}
     --- cell set of a lane -> failed tries (countFailedTry)
     self.laneTries = {}
@@ -78,7 +78,7 @@ function AIDriveStrategyRockPicker:init(task, job)
     self.numPasses = 0
     -- dump trips started (a prepared approach is discarded when one came in between)
     self.numDumpTrips = 0
-    --- per job numbers for the log (F9, F10): how the lanes were reached and what the searches cost
+    --- per job numbers for the log: how the lanes were reached and what the searches cost
     self.stats = { lanesPlanned = 0, pathfinderCalls = 0, pathfinderFailures = 0, directDrives = 0,
                    preparedHits = 0, preparedDiscards = 0, searchMsMax = 0, searchMsTotal = 0, distance = 0,
                    exactCosts = 0 }
@@ -123,7 +123,7 @@ end
 --- Implements and static parameters
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyRockPicker:initializeImplementControllers(vehicle)
-    -- the job's own picker controller, never the StonePickerController (F13)
+    -- the job's own picker controller, never the StonePickerController
     self.picker, self.pickerController = self:addImplementController(vehicle, RockPickerController, StonePicker, {})
     self:addImplementController(vehicle, MotorController, Motorized, {}, nil)
     self:addImplementController(vehicle, WearableController, Wearable, {}, nil)
@@ -131,7 +131,7 @@ end
 
 function AIDriveStrategyRockPicker:setAllStaticParameters()
     AIDriveStrategyCourse.setAllStaticParameters(self)
-    -- the tool offset setting is not touched: the lanes are computed from the measured work area (A4)
+    -- the tool offset setting is not touched: the lanes are computed from the measured work area
     self.turningRadius = AIUtil.getTurningRadius(self.vehicle)
     self.farmId = self.vehicle:getActiveFarm()
     self.session = RockPickerSession.get(g_currentMission)
@@ -174,7 +174,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 --- Start checks
 ------------------------------------------------------------------------------------------------------------------------
---- Stones on the map and enabled in this savegame (A2).
+--- Stones on the map and enabled in this savegame.
 function AIDriveStrategyRockPicker.getStonesError()
     local stoneSystem = g_currentMission.stoneSystem
     if stoneSystem == nil or not stoneSystem:getMapHasStones() or
@@ -309,7 +309,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
             if not isRunning and not self.boundaryDetectionStarted then
                 -- no boundary and no detection: the job was started without the AI menu's check, which starts
                 -- the detection (a second picker started by a script, a helper started from the HUD after the
-                -- game loaded: the polygon is not saved). In game 2026-12-20 the second picker of the two
+                -- game loaded: the polygon is not saved). In a test run the second picker of the two
                 -- picker run waited here for ever. Start it once, like the combine strategy does.
                 self.boundaryDetectionStarted = true
                 self.boundaryWaitMs = 0
@@ -400,7 +400,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
             state == self.states.DRIVING_TO_DUMP or state == self.states.MOVING_FORWARD or
             state == self.states.REVERSING_OUT or state == self.states.DRIVING_TO_FINISH) and self.pickerController and
             not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
-        -- E8: the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass),
+        -- the rig never drives with the tip open (someone opened it): close it first (lanes: updatePass),
         -- waiting at most TIP_STATE_TIMEOUT_MS, as for the close after a dump
         self.pickerController:stopDischarge()
         self:setMaxSpeed(0)
@@ -448,7 +448,7 @@ function AIDriveStrategyRockPicker:getDriveData(dt, vX, vY, vZ)
         gx, gz, maxSpeed = self:getReverseDriveData()
         self:setMaxSpeed(math.min(maxSpeed or C.REVERSE_SPEED, C.REVERSE_SPEED, self:getPickerSpeedLimit()))
     end
-    -- every call (E5): the base proximity controller does nothing unless asked
+    -- every call: the base proximity controller does nothing unless asked
     self:checkProximitySensors(moveForwards)
     return gx, gz, moveForwards, self.maxSpeed, 100
 end
@@ -476,7 +476,7 @@ end
 
 ---@param status CpStatus
 function AIDriveStrategyRockPicker:updateCpStatus(status)
-    -- rocks left on the field, m2 (E10), the stone clusters they form and the share cleared since the first scan
+    -- rocks left on the field, m2, the stone clusters they form and the share cleared since the first scan
     local area = self.ledger:getLeftOverArea()
     if not self.areaAtScan then
         status:setBaleData(area)
@@ -539,11 +539,11 @@ function AIDriveStrategyRockPicker:onScanFinished()
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
         return
     elseif #cells == 0 and (areas.unpickable or 0) <= 0 then
-        -- no target cell and nothing unpickable: no stones on this field (any pickable stone is a target, F8)
+        -- no target cell and nothing unpickable: no stones on this field (any pickable stone is a target)
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoStones.new())
         return
     elseif #cells == 0 then
-        -- the start gate of E1: nothing the job's farm may pick here
+        -- the start gate: nothing the job's farm may pick here
         self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerNoPickableStones.new())
         return
     end
@@ -614,12 +614,12 @@ function AIDriveStrategyRockPicker:rescanStep()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Collision sweep (C11 with E3, F15 c)
+--- Collision sweep
 ------------------------------------------------------------------------------------------------------------------------
 --- The fill types whose heaps a dump point's sweep must not touch: every height type but the windrows. Windrows are the
 --- windrow fill type of each fruit type (FruitTypeDesc.lua:436-441, an object with .index as BaleWrapMission.lua:93
 --- reads it, straw for instance) and every fill type named *_WINDROW (grass, and what a tedder makes of it).
---- STONE is an obstacle (E2); manure, lime or beet heaps on the field too.
+--- STONE is an obstacle; manure, lime or beet heaps on the field too.
 function AIDriveStrategyRockPicker:getHeapFillTypes()
     if not self.heapFillTypes then
         local windrows = {}
@@ -643,8 +643,8 @@ function AIDriveStrategyRockPicker:getHeapFillTypes()
 end
 
 --- No heap in any outline (see getHeapFillTypes), from the height map itself (DensityMapHeightUtil, a
---- parallelogram given by three corners). STONE only for the choice of a dump point (no dump on an existing heap,
---- E2): paths do not keep off stone heaps yet. Manure, lime, beet and other heaps are kept off everywhere.
+--- parallelogram given by three corners). STONE only for the choice of a dump point (no dump on an existing heap):
+--- paths do not keep off stone heaps yet. Manure, lime, beet and other heaps are kept off everywhere.
 ---@param withStone boolean|nil STONE heaps count too
 ---@param quiet boolean|nil no log and no lastSweepHit: the node check of a path search, thousands of calls
 function AIDriveStrategyRockPicker:isFreeOfHeaps(outlines, withStone, quiet)
@@ -749,7 +749,7 @@ function AIDriveStrategyRockPicker:isSweepClear(outlines, withStone)
     end
     -- Objects, trees and vehicles. The default flags have no TERRAIN_DELTA bit ("Tip anything",
     -- CollisionFlag.lua:193): with it, every fill type on the ground (straw or grass windrows too) would block
-    -- (PathfinderCollisionDetector.lua:86-88). A dump point's heaps are checked above instead (E2).
+    -- (PathfinderCollisionDetector.lua:86-88). A dump point's heaps are checked above instead.
     local detector = RockPickerCollision.createDetector(self.vehicle)
     local maxLength = 2 * C.SWEEP_STEP
     for _, o in ipairs(outlines) do
@@ -794,7 +794,7 @@ function AIDriveStrategyRockPicker:findCollidingShapes(detector, box)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Lane selection (C6, D10, E1, E3, E5, E7, E9, E11)
+--- Lane selection
 ------------------------------------------------------------------------------------------------------------------------
 local function isStillOccupied(ledger, cell)
     return ledger.occupied[cell.key] ~= nil and ledger:isPlannable(cell)
@@ -816,7 +816,7 @@ function AIDriveStrategyRockPicker:replaceLane(lane, newLanes)
     end
 end
 
---- Lanes near the first dump line are picked before the first dump on the field (E9).
+--- Lanes near the first dump line are picked before the first dump on the field.
 function AIDriveStrategyRockPicker:isPriorityLane(lane)
     if not self.priorityLine or self.numDumps > 0 or self:getSharedDumpState() then
         return false
@@ -842,7 +842,7 @@ function AIDriveStrategyRockPicker:getDubinsDistance(lane, start, reversed)
     return solution:getLength(self.turningRadius)
 end
 
---- An approach to a lane without a search (the user, 2026-12-21: turn the tractor so that the implement lines up with
+--- An approach to a lane without a search (turn the tractor so that the implement lines up with
 --- the next rock): for each lead-in of LEAD_IN_SHARES, the direct Dubins course or a manoeuvre to the lead-in start;
 --- a lead-in shorter than the full one only when the trailer model (G.getWorkCentreAfterStraight) has the work-area
 --- centre on the lane line and the picker in the lane heading at the first cell.
@@ -891,9 +891,9 @@ local function getDirectionKey(h)
     return string.format('%.0f', math.deg(G.toAngle(h)) % 360)
 end
 
---- The next lane from a pose (F9): every available lane ranked by the cheap heading aware cost, the exact
+--- The next lane from a pose: every available lane ranked by the cheap heading aware cost, the exact
 --- Dubins length for the LANE_CANDIDATES cheapest only. A lane without a fixed heading counts in the direction
---- that is cheaper to reach (scatter-1221-c, field 42: the lanes had the direction of the plan, so the next lane
+--- that is cheaper to reach (in a test run on field 42 the lanes had the direction of the plan, so the next lane
 --- was often one the rig had to turn around for, 100 m loops at the field ends); when the other direction wins and
 --- the lane fits that way with all its cells, it is replaced by the reversed lane.
 ---@param p table pure position of the tractor
@@ -964,7 +964,7 @@ end
 function AIDriveStrategyRockPicker:getExactLaneCost(l, start, p, u, reversedIsCheaper, sweepsByCost, chosenSweep,
                                                     approaches)
     -- the exact cost: the length of a clear approach without a search (the field edge and the
-    -- picker swing are in it), else the Dubins length plus NO_MANEUVER_PENALTY (scatter-1221-d:
+    -- picker swing are in it), else the Dubins length plus NO_MANEUVER_PENALTY (in a test run
     -- the Dubins length chose goals 6 to 11 m away that need a loop over the field edge)
     if l.isCluster then
         -- the cheapest few sweeps of the cluster: the shortest clear manoeuvre wins
@@ -1089,7 +1089,7 @@ end
 --- Selects the next lane and starts driving to it, or decides to dump, wait, rescan or finish.
 ---@param isRetry boolean|nil called from the waiting state
 function AIDriveStrategyRockPicker:selectLane()
-    -- the approach prepared while the last pass was driven, if it still holds (F10)
+    -- the approach prepared while the last pass was driven, if it still holds
     local preparedLane = self:takePreparedLane()
     -- one lane choice per update (each costs up to MANEUVER_CHECKS_PER_CHOICE path checks): a lane that is dropped,
     -- split or blocked here is followed by the next choice in the next update, in SELECTING_LANE
@@ -1150,7 +1150,7 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
         self:replaceLane(lane, parts)
         return false
     end
-    -- the farm may still pick there (E1): a contract may have ended, land may have been sold
+    -- the farm may still pick there: a contract may have ended, land may have been sold
     local inaccessible = {}
     for _, c in ipairs(lane.cells) do
         local x, z = toWorld(c)
@@ -1163,7 +1163,7 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
         self.ledger:exclude(inaccessible, RockPickerLedger.UNPICKABLE)
         return false
     end
-    -- hopper (E7)
+    -- hopper
     local free, capacity = self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()
     local decision = RockPickerHopper.getDecisionBeforeLane(free, capacity, lane.litres)
     if decision == RockPickerHopper.DUMP and RockPickerHopper.hasSomethingToDump(self.pickerController:getFillLevel()) then
@@ -1195,7 +1195,7 @@ function AIDriveStrategyRockPicker:prepareLane(lane)
             end
         end
     end
-    -- static obstacles along the lead-in, the lane and the exit zone (C11, E3)
+    -- static obstacles along the lead-in, the lane and the exit zone
     local clear, turnLeft = self:isLaneClear(lane)
     if not clear then
         self:onLaneBlockedBySweep(lane)
@@ -1285,7 +1285,7 @@ function AIDriveStrategyRockPicker:getBlockedHeadings(lane)
     return self.blockedHeadings[key]
 end
 
---- A lane whose sweep hits an obstacle: other headings for a single-lane patch, clipping otherwise (E3).
+--- A lane whose sweep hits an obstacle: other headings for a single-lane patch, clipping otherwise.
 function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
     -- a try for its cells (countFailedTry). The other headings of a cluster on every try but the last, the
     -- alternative lanes and the other end only on the first one
@@ -1307,7 +1307,7 @@ function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
             if not blocked[key] and not failed[key] then
                 if self:isLaneClear(s) then
                     self:debug('Lane %d blocked, using heading %.0f instead', lane.id, math.deg(G.toAngle(s.h)))
-                    -- a sweep over other cells of the cluster gets the marks too
+                    -- the variant has the marks too (today's variants share their cells, and so the marks)
                     local marks = self:getBlockedHeadings(s)
                     for k in pairs(blocked) do
                         marks[k] = true
@@ -1434,7 +1434,7 @@ end
 function AIDriveStrategyRockPicker:createContext(nodeValidator, maxIterations)
     -- forward only (the picker forbids reversing); goods heaps are kept off by the node check (createHeapCheck),
     -- STONE heaps are not yet
-    -- the iteration budget caps what a search that finds nothing costs (F10)
+    -- the iteration budget caps what a search that finds nothing costs
     return PathfinderContext(self.vehicle):allowReverse(false)
                                           :maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
                                           :nodeValidator(nodeValidator)
@@ -1577,7 +1577,7 @@ end
 
 --- The pathfinder node check of every path of the job (lane, dump, finish): the CP pathfinder only charges a
 --- penalty off any field and checks the tractor's position, so a path could take the rig, with the picker 2.6 m
---- out to the side, well outside this field and over the job's own heaps (in game 2026-12-20: 43 samples up to
+--- out to the side, well outside this field and over the job's own heaps (in a test run: 43 samples up to
 --- 9 m outside). The validator keeps the whole rig (picker at the node's picker heading) inside the field
 --- polygon.
 ---@param goalPoint table pure frame goal of the path
@@ -1617,7 +1617,7 @@ function AIDriveStrategyRockPicker:createNodeValidator(goalPoint, h, target, fro
     }), field ~= nil, info
 end
 
---- One line per failed search (scatter-1221-c: 21 of 26 searches failed on field 44 and the log said only "no
+--- One line per failed search (in a test run 21 of 26 searches failed on field 44 and the log said only "no
 --- path"): where from and to, the budget, the node check's rejects (outside the field; the
 --- physics collisions with the picker box moved by its hitch offset are checked before it and not counted here),
 --- and whether the rig can turn back where the search started (a U-turn fits to one side).
@@ -1642,7 +1642,7 @@ function AIDriveStrategyRockPicker:logFailedSearch(info, maxIterations, how)
 end
 
 --- Drives to a pose; target = {kind, lane | candidate}, the straight part after the goal is appended. In this
---- order (F9, F10): the approach prepared during the last pass, a direct Dubins course when the rig boxes along it
+--- order: the approach prepared during the last pass, a direct Dubins course when the rig boxes along it
 --- are clear and in the field, and only then the pathfinder.
 function AIDriveStrategyRockPicker:startPathfinding(goalPoint, h, target)
     self.pathTarget = target
@@ -1673,7 +1673,7 @@ function AIDriveStrategyRockPicker:startPathfinding(goalPoint, h, target)
     end
     target.searchGoal, target.searchH = goalPoint, h
     if self:isBoxedIn() and self:startReverseSearch(target) then
-        -- no U-turn fits where the rig stands: a forward search fails whatever the goal (scatter-1221-c), so the
+        -- no U-turn fits where the rig stands: a forward search fails whatever the goal (seen in a test run), so the
         -- search that may reverse runs at once
         return
     end
@@ -1749,7 +1749,7 @@ function AIDriveStrategyRockPicker:isReverseCourseOk(course)
 end
 
 --- Search budget: the long one for a dump or finish path and for a lane approach farther than
---- PATH_LONG_SEARCH_DISTANCE (scatter-1221-d: a 226 m lane search failed at 2000 iterations).
+--- PATH_LONG_SEARCH_DISTANCE (in a test run a 226 m lane search failed at 2000 iterations).
 function AIDriveStrategyRockPicker:getMaxIterations(kind, from, goalPoint)
     if kind == 'lane' and G.distance(from, goalPoint) <= C.PATH_LONG_SEARCH_DISTANCE then
         return C.PATH_MAX_ITERATIONS
@@ -1769,7 +1769,7 @@ function AIDriveStrategyRockPicker:getStartState()
     return start
 end
 
---- A direct course from start to the goal pose (F9): the Dubins path of the pathfinder's own analytic solver,
+--- A direct course from start to the goal pose: the Dubins path of the pathfinder's own analytic solver,
 --- forward only, used when the node check (the whole rig in the field, at the picker heading
 --- the path gives) accepts every point, no obstacle is in the rig boxes along it, and, with
 --- "avoid fruit", no fruit is under the tractor. nil otherwise: the pathfinder then finds the way around.
@@ -1812,7 +1812,7 @@ function AIDriveStrategyRockPicker:getWordSolvers()
     return self.wordSolvers
 end
 
---- A forward only manoeuvre to the goal when the shortest Dubins path is not clear (scatter-1221-d: 31 of 33
+--- A forward only manoeuvre to the goal when the shortest Dubins path is not clear (in a test run 31 of 33
 --- searches failed, nearly all to a goal 6 to 11 m away with the heading reversed, next to the field edge; the
 --- shortest path swings out over the edge, the 2000 iteration search finds no loop either). Candidates: every
 --- Dubins word direct, and through each via pose of G.getManeuverVias (a U-turn on either side, the goal pulled
@@ -1892,7 +1892,7 @@ end
 ---@return number|nil length, m
 function AIDriveStrategyRockPicker:makeCheckedCourse(start, points, validator, accept)
     -- the measured off-axle hitch (simulateTrailer), closer to the real picker heading in a U-turn than the
-    -- hitch-at-the-direction-node model (bench E: 12 degrees off in the loop)
+    -- hitch-at-the-direction-node model (in a test run: 12 degrees off in the loop)
     G.simulateTrailer(self.rig, points, start.tTrailer or start.t)
     -- d: the distance along the path, as on the pathfinder's nodes
     local d = 0
@@ -2011,7 +2011,7 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
         reverseOk, whyNot = self:isReverseCourseOk(course)
     end
     if not reverseOk then
-        -- a failed search for the job report too (scatter-1221-f: "21 pathfinder calls (0 failed)", all rejected)
+        -- a failed search for the job report too (in a test run: "21 pathfinder calls (0 failed)", all rejected)
         self.stats.pathfinderFailures = self.stats.pathfinderFailures + 1
         self.stats.reversePathsRejected = (self.stats.reversePathsRejected or 0) + 1
         self:info('Path with reversing to the %s goal rejected: %s', target.kind, whyNot)
@@ -2069,7 +2069,7 @@ function AIDriveStrategyRockPicker:onPathfindingFinished(controller, success, co
     end
 end
 
---- Search duration for the job log (F10): the worst one is the longest stand still (the search runs over
+--- Search duration for the job log: the worst one is the longest stand still (the search runs over
 --- several updates, about 100 iterations each, while the rig waits).
 function AIDriveStrategyRockPicker:recordSearch(ms, success)
     ms = ms or 0
@@ -2081,9 +2081,9 @@ function AIDriveStrategyRockPicker:recordSearch(ms, success)
     self:debug('Search %s after %d ms', success and 'found a path' or 'failed', ms)
 end
 
---- Failed tries per lane (scatter-1221-b): a path that is not found, or a lane whose sweep is blocked, is a try
+--- Failed tries per lane (from a test run): a path that is not found, or a lane whose sweep is blocked, is a try
 --- of the lane's cell set. Counted on the set of cell keys, not on the lane object: the reversed lane is a new
---- object with the same cells. With flags on the objects a lane near the parked tractor of run scatter-1221-b went
+--- object with the same cells. With flags on the objects a lane near the parked tractor in a test run went
 --- back and forth between "no path, try the other end" and "sweep blocked, try the other end" for 27 minutes
 --- (4574 failed searches, the job never ended). Clipped or re-headed lanes have other cell sets, each with its own
 --- count; every such lane is smaller or one of a fixed few headings, so this ends.
@@ -2165,7 +2165,7 @@ function AIDriveStrategyRockPicker:tryLaneFromTheOtherEnd(lane, goalNodeInvalid)
     if #dropped > 0 then
         -- the cells that do not fit the other way stay in a lane the planned way (they fit that way), with tries of
         -- their own; before they were left over as blocked (part of the 32 m2 "blocked" on field 42 of
-        -- scatter-1221-d, cells no search had failed for)
+        -- in a test run, cells no search had failed for)
         local isDropped = {}
         for _, c in ipairs(dropped) do
             isDropped[c.key] = true
@@ -2323,7 +2323,7 @@ function AIDriveStrategyRockPicker:onPathfindingFailedFor(target, goalNodeInvali
             self.skipLanes = {}
             self:startRescan()
         else
-            -- never a stop for one stone (scatter-1221-b part B stopped after 17 failed searches with stones
+            -- never a stop for one stone (a test run stopped after 17 failed searches with stones
             -- left that were not tried): the bounds are the tries per cell and the searches in a row
             self.state = self.states.SELECTING_LANE
         end
@@ -2366,7 +2366,7 @@ function AIDriveStrategyRockPicker:startMovingForward(why)
     return true
 end
 
---- Obstacle right at the start (E12): a short straight forward move if clear, otherwise stop.
+--- Obstacle right at the start: a short straight forward move if clear, otherwise stop.
 function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, lastContext, maxDistance, trailerCollisionsOnly)
     self:recordSearch(controller and controller.timeTakenMs or 0, false)
     if trailerCollisionsOnly and not self.ignoredTrailerAtStart then
@@ -2389,7 +2389,7 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
         self:info('Obstacle at start on the way to the finish position, finishing here')
         self:finish()
     elseif self.pathTarget and (self.pathTarget.kind == 'lane' or self.pathTarget.kind == 'dump') then
-        -- a failed approach to this lane or dump point, not the end of the job (scatter-1221-a part B stopped here)
+        -- a failed approach to this lane or dump point, not the end of the job (a test run stopped here)
         self:info('Obstacle at start and no room to move forward, handled as no path to the %s', self.pathTarget.kind)
         self:onPathfindingFailedFor(self.pathTarget, false)
     else
@@ -2399,7 +2399,7 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Driving a lane (C8, D10, E6)
+--- Driving a lane
 ------------------------------------------------------------------------------------------------------------------------
 --- Position of the work-area centre along the current lane, from the work area nodes.
 function AIDriveStrategyRockPicker:getWorkCentreAlongLane(lane)
@@ -2524,7 +2524,7 @@ function AIDriveStrategyRockPicker:updatePass()
         return
     end
     if not RockPickerDischargeMonitor.isSafeToMove(self.pickerController:getDischargeObservation()) then
-        -- the tip was opened (by the player or another mod): never lower with it open (E8). getDriveData
+        -- the tip was opened (by the player or another mod): never lower with it open. getDriveData
         -- holds the rig and closes the tip.
         return
     end
@@ -2545,7 +2545,7 @@ function AIDriveStrategyRockPicker:updatePass()
     else
         self.lastWorkS = s
         self:updateFillWatch(lane, s)
-        -- D10: at 1 percent free the pass ends at once, the picker must not pick (and destroy) stones while full
+        -- at 1 percent free the pass ends at once, the picker must not pick (and destroy) stones while full
         if RockPickerHopper.isFullDuringPass(self.pickerController:getFreeCapacity(), self.pickerController:getCapacity()) then
             self:endPassEarly('full')
             return
@@ -2555,7 +2555,7 @@ function AIDriveStrategyRockPicker:updatePass()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Approach to the next lane prepared during a pass (F10)
+--- Approach to the next lane prepared during a pass
 ------------------------------------------------------------------------------------------------------------------------
 --- While the picker is lowered on a lane (driving straight, not in a blocked wait): once per pass the next lane is
 --- chosen from the pose at this lane's end and its approach is prepared, a direct course if it is clear, else one
@@ -2629,7 +2629,7 @@ function AIDriveStrategyRockPicker:onPrepareSearchResult(result)
         end
         self:setPrepared(search.lane, Course(self.vehicle, waypoints, true), search.from, search.u, 'search')
     else
-        -- the target goes on the retry list: the next lane is chosen at the lane end, not this one again (F10)
+        -- the target goes on the retry list: the next lane is chosen at the lane end, not this one again
         self:recordSearch(ms, false)
         self:logFailedSearch(search.info, search.maxIterations, 'prepared from the end of this lane')
         self.retryLanes[search.lane.id] = true
@@ -2661,7 +2661,7 @@ function AIDriveStrategyRockPicker:discardPrepared(reason)
     end
 end
 
---- The prepared lane if its approach still holds (F10): the lane is still planned and every cell still holds
+--- The prepared lane if its approach still holds: the lane is still planned and every cell still holds
 --- stones, no dump trip came in between, and the rig stands where the approach starts.
 --- Anything else discards it, the lane is then chosen and planned now.
 ---@return table|nil lane
@@ -2765,7 +2765,7 @@ end
 --- Pass counts, rescan of the lane's cells, lane removed from the plan.
 function AIDriveStrategyRockPicker:finishLaneBookKeeping(lane, numCovered)
     self.ledger:recordPass(lane, numCovered)
-    -- the lane's cells and every other cell with stones the work width passed over (F9): a pass collects the
+    -- the lane's cells and every other cell with stones the work width passed over: a pass collects the
     -- stones along the way, those cells are dropped from the other lanes (prepareLane filters them)
     local cells = {}
     for _, c in ipairs(lane.cells) do
@@ -2782,7 +2782,7 @@ function AIDriveStrategyRockPicker:finishLaneBookKeeping(lane, numCovered)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Per target record (the user, 2026-12-21: "how do we detect misses", "a field will be cleared eventually"): for
+--- Per target record (to detect misses): for
 --- every pass the litres predicted and collected, the cells covered and still holding stones after it, whether it
 --- was the first try of those cells, the time taken and the time the plan model gives. Read only: nothing in the
 --- plan or the ledger changes here. The in-game tests read self.targetLog and self.stats.rework.
@@ -2876,7 +2876,7 @@ function AIDriveStrategyRockPicker:getOtherCellsInSwath(lane, numCovered)
     local n = G.left(lane.h)
     local halfWidth = self.rig.work.width / 2
     -- the lowered lead-in (the pick cycle lowers standing at the lead-in point and picks from there): its cells too,
-    -- so the ledger does not keep cells the lead-in cleared (bench-5823dd0b-s1: work area active from 3.5 to 10.8 m
+    -- so the ledger does not keep cells the lead-in cleared (in a test run the work area was active from 3.5 to 10.8 m
     -- before the first cell on 11 of 24 passes)
     local sStart = 0
     local swept = self.sweptFrom
@@ -2918,7 +2918,7 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
     self.movedForward = false
     self.replannedWithoutProgress = false
     -- the lanes skipped so far get another chance, except those whose search failed during this pass: they wait
-    -- for the next round, so a failed goal is never searched again at once (F10)
+    -- for the next round, so a failed goal is never searched again at once
     self.skipLanes = self.retryLanes
     self.retryLanes = {}
     self.currentLane = nil
@@ -2936,8 +2936,8 @@ function AIDriveStrategyRockPicker:onLaneCompleted()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- The pick cycle (the user, 2026-12-21: "Lower the machine while stationary, then move forward through the work area
---- to pick up rocks and then raise once you're well clear of the work area. Rinse and repeat.")
+--- The pick cycle (design choice: lower the machine while stationary, then move forward through the work area
+--- to pick up rocks and then raise once well clear of the work area. Rinse and repeat.)
 ------------------------------------------------------------------------------------------------------------------------
 --- The tractor has reached the lead-in point of the lane (the first waypoint of the lane straight), within
 --- LOWER_STOP_TOLERANCE.
@@ -2958,7 +2958,7 @@ function AIDriveStrategyRockPicker:startStationaryLowering(lane, s)
     self.isLowered = true
     self.state = self.states.LOWERING_AT_LANE
     self.stationaryLowering = { lane = lane, since = g_time, first = g_time, attempt = 1 }
-    -- where the picker starts to pick after the command (audit item 9)
+    -- where the picker starts to pick after the command
     self.fillWatch = { lane = lane, fill = self.pickerController:getFillLevel(), at = g_time, s = s }
 end
 
@@ -3089,8 +3089,8 @@ function AIDriveStrategyRockPicker:getFirstFillRiseText()
             'cell edge, median %.0f ms after the lowering command', #rises, ss[mid], ss[#ss], ms[mid])
 end
 
---- Whether the picker may stay lowered from this lane's end on the prepared approach to the next lane (audit item 7,
---- 2026-12-21): forward only, at most KEEP_LOWERED_MAX_HOP long, the hopper not full, the tip closed, and the work
+--- Whether the picker may stay lowered from this lane's end on the prepared approach to the next lane:
+--- forward only, at most KEEP_LOWERED_MAX_HOP long, the hopper not full, the tip closed, and the work
 --- strip of the picker (the trailer model from the lane end) KEEP_LOWERED_BUFFER inside the field itself (not the
 --- ground next to it) Obstacles: the approach was checked when it was prepared.
 ---@return boolean
@@ -3126,7 +3126,7 @@ function AIDriveStrategyRockPicker:canKeepLoweredTo(prepared)
             table.insert(points, { x = p.x, y = p.y, t = G.toAngle(G.scale(G.sub(p, last), 1 / d)) })
         end
     end
-    -- the same line only (the pick cycle, 2026-12-21: a target is entered with the picker lowered while standing,
+    -- the same line only (the pick cycle: a target is entered with the picker lowered while standing,
     -- or straight on with the work area already working): every point and the next lane on the lane heading and on
     -- the lane line
     local maxTurn = math.rad(C.KEEP_LOWERED_MAX_HEADING_CHANGE)
@@ -3185,7 +3185,7 @@ function AIDriveStrategyRockPicker:updateLoweredHop()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Blocking vehicles and objects (E5)
+--- Blocking vehicles and objects
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyRockPicker:onBlockingVehicle(vehicle, isBack)
     self:onBlocked(CpUtil.getName(vehicle))
@@ -3232,7 +3232,7 @@ function AIDriveStrategyRockPicker:onBlocked(what)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Dump (F13 to F18 with E2, E4, E5, E8, E9, E14)
+--- Dump
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyRockPicker:setUpDumpSites()
     local rig = self.rig
@@ -3285,14 +3285,14 @@ function AIDriveStrategyRockPicker:startDump()
         self.isLowered = false
     end
     self.nextDumpCandidate = nil
-    -- every dump starts from the session's next point (F16): the point after the last dump on this field, also
+    -- every dump starts from the session's next point: the point after the last dump on this field, also
     -- of an earlier job, so a dump that emptied the hopper is not followed by one on the same heap
     self.triedSharedState = false
     self.dumpAfterReverse = nil
     self.state = self.states.SELECTING_DUMP
 end
 
---- The job can not dump on this field: stop with the rock picker full message (E4), never AIMessageErrorIsFull.
+--- The job can not dump on this field: stop with the rock picker full message, never AIMessageErrorIsFull.
 function AIDriveStrategyRockPicker:stopFull(reason)
     self:info('Hopper full and no dump site on this field: %s', reason)
     self.vehicle:stopCurrentAIJob(AIMessageErrorRockPickerFull.new())
@@ -3323,7 +3323,7 @@ function AIDriveStrategyRockPicker:selectDumpSite()
         local candidate = self.nextDumpCandidate
         self.nextDumpCandidate = nil
         if not candidate and not self.triedSharedState then
-            -- the point after the last dump on this field, by this or an earlier job (F16)
+            -- the point after the last dump on this field, by this or an earlier job
             self.triedSharedState = true
             candidate = self.dumpSites:getCandidateAfterSharedState(self:getSharedDumpState())
         end
@@ -3335,7 +3335,7 @@ function AIDriveStrategyRockPicker:selectDumpSite()
         if self.dumpSites:isFailed(candidate) then
             self:debug('Dump candidate %s failed before', candidate.key)
         elseif not self:isLandAccessible(candidate) then
-            -- (b) the engine checks the land at every discharge tick, E14
+            -- (b) the engine checks the land at every discharge tick
             self:debug('Dump candidate %s: land not accessible for farm %d', candidate.key, self.farmId)
             self.dumpSites:markFailed(candidate)
         elseif not self:isSweepClear(self.dumpSites:getSweepOutlines(candidate), true) then
@@ -3377,7 +3377,7 @@ function AIDriveStrategyRockPicker:updateDump(dt)
     local discharged = self.monitor:getDischargedLitres()
     self:debug('Dump at %s: %s, %.0f l', candidate.key, tostring(result), discharged)
     if result == RockPickerDischargeMonitor.CLOSE_TIMEOUT then
-        -- the tip did not close: the picker may not move (E8)
+        -- the tip did not close: the picker may not move
         self:info('The tip did not close in %d s', C.TIP_STATE_TIMEOUT_MS / 1000)
         self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
         return
@@ -3451,10 +3451,10 @@ function AIDriveStrategyRockPicker:onWaypointPassed(ix, course)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- End (G)
+--- End
 ------------------------------------------------------------------------------------------------------------------------
 --- Once per job, before it finishes: the cells left over as blocked or out of reach are reopened with every try,
---- failed end, skip and wait cleared, rescanned and planned again (the audit of 2026-12-21: nothing reopened them;
+--- failed end, skip and wait cleared, rescanned and planned again (before, nothing reopened them;
 --- a vehicle in the way or a boxed-in pose may have gone by then). The plan reports again what is still out of
 --- reach. Not the unpickable cells, those under a heap or blacklisted after their passes.
 ---@return boolean true if the cells were reopened (the job goes on)
@@ -3521,7 +3521,7 @@ end
 
 --- The goal of the path to the finish position (the start marker, turned around): as the bale finder does, 1.5
 --- vehicle lengths before it with a straight to it, or closer when the rig would not be in the field there. In
---- scatter-1221-c (field 44) the start marker was 9 m from a slanted edge: 7 m before it the picker was 3.5 m off
+--- a test run on field 44 the start marker was 9 m from a slanted edge: 7 m before it the picker was 3.5 m off
 --- the field, so the whole path to the finish was searched without the field rule and took the rig 2.5 m (box 4.5 m)
 --- outside. Only when the rig at the marker itself is off the field (the player started the job off it) the path
 --- goes there without the field rule.
@@ -3550,7 +3550,7 @@ function AIDriveStrategyRockPicker:finish()
     self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
 end
 
---- Areas left over, to the log and one notification (E10).
+--- Areas left over, to the log and one notification.
 function AIDriveStrategyRockPicker:reportAreas()
     if self.reported or not self.areas then
         return

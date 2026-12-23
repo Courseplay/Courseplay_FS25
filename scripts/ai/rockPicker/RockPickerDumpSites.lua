@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure dump site planner of the rock picker job (spec F14 to F16 with E2, E9, E14). No engine calls.
+--- Pure dump site planner of the rock picker job. No engine calls.
 ---
 --- * dump lines are straight sections of a ring: first the boundary moved params.outsideDistance OUT of the field
 ---   (when the ground next to the field is allowed, field.outside), then, only for when no point out there passes,
@@ -144,7 +144,7 @@ function RockPickerDumpSites:addRingLines(lines, distance, outside)
     end
 end
 
---- Travel heading on a line: the tractor drives on the field side (E2). For a picker with the discharge node
+--- Travel heading on a line: the tractor drives on the field side. For a picker with the discharge node
 --- in the middle of the tractor, the line is driven toward its corner end.
 function RockPickerDumpSites:getLineHeading(line)
     local dischargeLeft = self.rig.discharge.left
@@ -256,7 +256,7 @@ function RockPickerDumpSites:makeCandidate(line, row, s)
 end
 
 --- Candidate lines ordered: the lines next to the field before the ones in it; then an existing heap first, then a corner at the downstream end, then the distance from
---- the given position to the downstream end (F15).
+--- the given position to the downstream end.
 ---@param position table {x, y} of the picker
 ---@param heapProbe function|nil (point) -> true if a STONE heap is at the point
 function RockPickerDumpSites:getOrderedLines(position, heapProbe)
@@ -370,7 +370,7 @@ function RockPickerDumpSites:isFailed(candidate)
     return self.failed[candidate.key] == true
 end
 
---- (b) land: points every LAND_CHECK_STEP over the heap footprint and the discharge line at the dump point (E14).
+--- (b) land: points every LAND_CHECK_STEP over the heap footprint and the discharge line at the dump point.
 --- The caller checks each with accessHandler:canFarmAccessLand for the job's farm.
 function RockPickerDumpSites:getLandCheckPoints(candidate)
     local points = {}
@@ -397,7 +397,7 @@ function RockPickerDumpSites:getSweepOutlines(candidate)
     return self:getDumpOutlines(candidate.line, candidate.D)
 end
 
---- Number of dump points of a line over all rows (E9).
+--- Number of dump points of a line over all rows.
 function RockPickerDumpSites:countDumpPoints(line)
     local n, row, maxS = 0, 0, nil
     if line.heapS then
@@ -416,7 +416,7 @@ function RockPickerDumpSites:countDumpPoints(line)
     return n
 end
 
---- The session state of the field (F16): the last used dump point, a later job goes on from it.
+--- The session state of the field: the last used dump point, a later job goes on from it.
 function RockPickerDumpSites.toSharedState(candidate)
     return { lineKey = candidate.line.key, row = candidate.row, s = candidate.s }
 end

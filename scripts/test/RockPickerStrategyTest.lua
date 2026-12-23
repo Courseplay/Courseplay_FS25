@@ -1207,7 +1207,7 @@ function TestRockPickerStrategy:testPicksEveryStoneAndDumpsOnTheRing()
     lu.assertFalse(sim.detectorSeesAllFillTypes, 'the sweep collision mask has no TERRAIN_DELTA (windrows)')
     lu.assertTrue(sim.sweepBoxes > 0, 'lanes are swept')
     lu.assertEquals(#sim.notifications, 1, 'one end notification')
-    lu.assertEquals(sim.proximityChecks, sim.driveDataCalls, 'proximity sensors every update (E5)')
+    lu.assertEquals(sim.proximityChecks, sim.driveDataCalls, 'proximity sensors every update')
 end
 
 --- Many loads from one patch: every dump that empties the hopper goes to a new point, never on top of
@@ -1234,10 +1234,10 @@ function TestRockPickerStrategy:testEveryDumpGoesToANewPoint()
     lu.assertEquals(countStones(), 0)
     lu.assertTrue(#sim.heaps >= 5, string.format('%d heaps', #sim.heaps))
     -- the next point comes from the session's last dump, not from walking back over the last heap
-    -- (the E3 exit zone is longer than the E2 spacing, so the sweep rejects a few points after each heap)
+    -- (the exit zone is longer than the dump spacing, so the sweep rejects a few points after each heap)
     lu.assertTrue(failedCandidates <= 4 * #dumps, string.format('%d dump candidates rejected for %d dumps',
             failedCandidates, #dumps))
-    -- on one row of one line, each dump point is a full spacing (E2) before the one before it
+    -- on one row of one line, each dump point is a full spacing before the one before it
     local spacing = sim.s.dumpSites.params.spacing
     for i = 2, #dumps do
         local a, b = dumps[i - 1], dumps[i]
@@ -1255,7 +1255,7 @@ function TestRockPickerStrategy:testEveryDumpGoesToANewPoint()
     end
 end
 
---- Straw windrows every 4 m across the field: only STONE heaps are obstacles of the sweep (E2), so the lanes
+--- Straw windrows every 4 m across the field: only STONE heaps are obstacles of the sweep, so the lanes
 --- and the dumps still find their way.
 function TestRockPickerStrategy:testWindrowsAreNoObstacle()
     newSim(120, 80, { capacity = 200 })
@@ -1373,7 +1373,7 @@ function TestRockPickerStrategy:testForwardMoveAfterADump()
     lu.assertEquals(countStones(), 0)
 end
 
---- Someone opens the tip while the rig drives to a lane: the picker is not lowered before the tip is closed (E8).
+--- Someone opens the tip while the rig drives to a lane: the picker is not lowered before the tip is closed.
 function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     newSim(120, 80, { capacity = 4000 })
     addStones(30, 30, 50, 36)
@@ -1399,7 +1399,7 @@ function TestRockPickerStrategy:testNotLoweredWhileTipOpen()
     lu.assertEquals(sim.loweredWithTipOpen, 0)
 end
 
---- Someone opens the tip while the rig drives to the dump point: the rig stops and closes it first (E8).
+--- Someone opens the tip while the rig drives to the dump point: the rig stops and closes it first.
 function TestRockPickerStrategy:testTipOpenedOnTheWayToTheDump()
     newSim(120, 80, { capacity = 200 })
     addStones(30, 30, 50, 36)
@@ -1460,7 +1460,7 @@ function TestRockPickerStrategy:testNoDumpSiteStopsWithRockPickerFull()
     end
     run(40000)
     AIDriveStrategyRockPicker.startDischarge = startDischarge
-    lu.assertEquals(dumps, 0, 'no dump on land the farm may not use (E14 checks before driving there)')
+    lu.assertEquals(dumps, 0, 'no dump on land the farm may not use (checked before driving there)')
     lu.assertTrue(sim.stopped)
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerFull.name)
     lu.assertNotEquals(sim.message.name, AIMessageErrorIsFull.name)
@@ -1494,9 +1494,9 @@ function TestRockPickerStrategy:testNothingPickable()
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
 end
 
---- Thin stones (each 11 % of a cell, under the old 20 % cover of E6): they are targets now (F8) and picked. The
+--- Thin stones (each 11 % of a cell, under the old 20 % cover): they are targets now and picked. The
 --- five stones lie in one row within one work width, 3 m apart: one pass, not five. Before: no cell was a
---- target and the job stopped with "no stones" (the C9 probe: 1.4 % stone cover, 0 lanes). Cluster targets
+--- target and the job stopped with "no stones" (a test run: 1.4 % stone cover, 0 lanes). Cluster targets
 --- (CLUSTER_LINK_DISTANCE 6 m, CLUSTER_RADIUS 12 m from the seed): at most three sweeps (the fifth stone is 18 m
 --- from the seed; a sweep needs the approach room behind its lead-in, 20 m from the field edge here).
 function TestRockPickerStrategy:testThinScatteredStonesArePicked()
@@ -1513,7 +1513,7 @@ function TestRockPickerStrategy:testThinScatteredStonesArePicked()
     lu.assertTrue(sim.s.numPasses <= 3, sim.s.numPasses .. ' sweeps for the row')
 end
 
---- The scan predicts half the real litres: the hopper fills during a pass, the pass ends at 1 % free (D10) and
+--- The scan predicts half the real litres: the hopper fills during a pass, the pass ends at 1 % free and
 --- no stone is picked while full (the engine destroys them then).
 function TestRockPickerStrategy:testFullDuringAPass()
     newSim(160, 100, { capacity = 300 })
@@ -1533,7 +1533,7 @@ function TestRockPickerStrategy:testNoAccess()
     lu.assertEquals(sim.message.name, AIMessageErrorRockPickerNoPickableStones.name)
 end
 
---- A tree at the end of a long patch: the lanes are clipped before their lead-in, lane and exit zone (E3) reach
+--- A tree at the end of a long patch: the lanes are clipped before their lead-in, lane and exit zone reach
 --- the tree, the rest is left over as blocked, the job ends.
 function TestRockPickerStrategy:testObstacleInPatch()
     newSim(140, 80, { capacity = 4000 })
@@ -1548,7 +1548,7 @@ function TestRockPickerStrategy:testObstacleInPatch()
     lu.assertEquals(sim.destroyedLitres, 0)
 end
 
---- A tree in the middle of a short patch: no lane has room for its exit zone in either direction (E3), the
+--- A tree in the middle of a short patch: no lane has room for its exit zone in either direction, the
 --- patch is left over as blocked and the job still ends with success.
 function TestRockPickerStrategy:testObstacleBlocksShortPatch()
     newSim(120, 80, { capacity = 2000 })
@@ -1585,7 +1585,7 @@ function TestRockPickerStrategy:testCellThatKeepsStonesIsBlacklisted()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Fix rows of the first in-game run (ab-1220-e, 2026-12-20)
+--- Fixes from the first in-game run
 ------------------------------------------------------------------------------------------------------------------------
 
 --- A pathfinder node in the pure frame (State3D: x, y = -z, t, tTrailer, d).
@@ -1798,7 +1798,7 @@ function TestRockPickerStrategy:testNoFieldBoundaryStops()
     lu.assertEquals(sim.numDetections, 1)
 end
 
---- In game (ab-1220-f) the second picker of the two picker run was started without the AI menu's check: no
+--- In a test run the second picker of the two picker run was started without the AI menu's check: no
 --- boundary, no detection, and it waited in WAITING_FOR_FIELD_BOUNDARY_DETECTION until the game was killed.
 --- It now starts the detection itself, at the job's field position, and works.
 function TestRockPickerStrategy:testStartsTheDetectionWhenNoneRuns()
@@ -2048,7 +2048,7 @@ function TestRockPickerStrategy:testBlockedApproachesAreNotFailedPasses()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Fix rows of the second in-game run (ab-1220-g, 2026-12-20): a field used again after dumps
+--- Fixes from the second in-game run: a field used again after dumps
 ------------------------------------------------------------------------------------------------------------------------
 
 --- A lane whose approach is blocked from one end (the pathfinder finds no path, goal valid) is driven from the
@@ -2074,7 +2074,7 @@ function TestRockPickerStrategy:testLaneWithNoPathFromEitherEndIsLeftOver()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Scattered stones, next lane, direct courses and prepared approaches (F8, F9, F10)
+--- Scattered stones, next lane, direct courses and prepared approaches
 ------------------------------------------------------------------------------------------------------------------------
 local function lcg(seed)
     local state = seed
@@ -2101,8 +2101,8 @@ local function scatterStones(x0, y0, x1, y1, share, seed, isInside)
     end
 end
 
---- C9 probe numbers: 1.4 percent stone cover in single stones and small clusters (138 m2 on 9960 m2), 3 m cells
---- (a 1 m2 stone is 11 percent of one, below the old 20 percent of E6, which left 0 lanes). Rectangle and L shaped
+--- Numbers from a test run: 1.4 percent stone cover in single stones and small clusters (138 m2 on 9960 m2), 3 m cells
+--- (a 1 m2 stone is 11 percent of one, below the old 20 percent, which left 0 lanes). Rectangle and L shaped
 --- field: every stone is picked, with fewer passes than stone cells.
 function TestRockPickerStrategy:testScatteredStonesAllPicked()
     for k = 1, 2 do
@@ -2226,7 +2226,7 @@ function TestRockPickerStrategy:testPreparedApproachIsUsed()
     lu.assertEquals(sim.numPaths or 0, 0)
 end
 
---- ab-1220-g: the plan predicted 5075 l for a square that held 4658 l in one read: neighbouring lanes overlap
+--- In a test run the plan predicted 5075 l for a square that held 4658 l in one read: neighbouring lanes overlap
 --- (spacing = work width - 0.2 m) and the overlap was counted in both. The plan counts each cell once now.
 function TestRockPickerStrategy:testPlanPredictsEachCellOnce()
     newSim(120, 80, { capacity = 4000 })
@@ -2244,7 +2244,7 @@ function TestRockPickerStrategy:testPlanPredictsEachCellOnce()
 end
 
 --- A pass collects the stones of other cells its work width passes over: after the pass those cells are scanned
---- again and dropped when empty, not driven again by their own lane (F9).
+--- again and dropped when empty, not driven again by their own lane.
 function TestRockPickerStrategy:testPassRescansTheCellsItsWorkWidthCovered()
     newSim(120, 80, { capacity = 4000 })
     addStones(30, 30, 45, 32)
@@ -2334,7 +2334,7 @@ function TestRockPickerStrategy:testFailedPreparedSearchPutsTheLaneOnTheRetryLis
     lu.assertTrue(order[2].start.y > 50, 'C after A, not B again')
 end
 
---- scatter-1221-b part A: next to the parked tractor one stone's lane had no path from one end and a blocked
+--- In a test run next to the parked tractor one stone's lane had no path from one end and a blocked
 --- sweep from the other. "No path: try the other end" and "blocked: try the other end" made new lane objects
 --- without the other's flag, so neither counted: 4574 failed searches in 27 minutes, the job never ended. The
 --- tries are counted on the lane's cells now: after one try from each end the stone is left over.
@@ -2368,7 +2368,7 @@ function TestRockPickerStrategy:testNoPathAndBlockedSweepDoNotLoop()
     lu.assertTrue((byReason[RockPickerLedger.BLOCKED] or 0) > 0, 'the stone is reported left over')
 end
 
---- scatter-1221-b part B: the job stopped with "no path" after 17 failed searches while other stones were not
+--- In a test run the job stopped with "no path" after 17 failed searches while other stones were not
 --- tried. Stones behind an unreachable area are left over, the reachable ones are picked, the job finishes with
 --- the leftover report.
 function TestRockPickerStrategy:testUnreachableStonesDoNotStopTheJob()
@@ -2414,7 +2414,7 @@ function TestRockPickerStrategy:testNothingReachableFinishesWithTheLeftoverRepor
 end
 
 --- An obstacle right at the start with no room to move forward is a failed approach to this lane, not the end of
---- the job (scatter-1221-a part B stopped there).
+--- the job (a test run stopped there).
 function TestRockPickerStrategy:testObstacleAtStartWithNoRoomTriesAnotherLane()
     newSim(120, 80, { capacity = 4000 })
     addStones(30, 30, 40, 31)
@@ -2431,7 +2431,7 @@ function TestRockPickerStrategy:testObstacleAtStartWithNoRoomTriesAnotherLane()
 end
 
 
---- The user, 2026-12-21: "Are you doing linear lines across the field?" On aee27c3a scattered stones were merged
+--- No linear lines across the field: before, scattered stones were merged
 --- into passes with gaps up to 50 m (SCATTER_LINK_GAP): stones on one row 8 to 16 m apart were one 63 m pass. A
 --- target is one stone cluster now (CLUSTER_LINK_DISTANCE): six stones, six short sweeps.
 function TestRockPickerStrategy:testScatteredStonesAreSeparateTargets()
@@ -2476,7 +2476,7 @@ end
 
 --- Unreachable lanes next to the rig (more than MAX_FAILED_SEARCHES_IN_ROW of them) do not end the job while the
 --- rig can turn where it stands and lanes farther away are not tried yet. Before, 20 failed searches in a row left
---- everything as out of reach (scatter-1221-c field 44: 793 cells after 20 failures).
+--- everything as out of reach (in a test run on field 44: 793 cells after 20 failures).
 function TestRockPickerStrategy:testUnreachableLanesNextToTheRigDoNotEndTheJob()
     newSim(160, 100, { capacity = 4000 })
     sim.x, sim.z = 150, -50
@@ -2512,7 +2512,7 @@ function TestRockPickerStrategy:testBoxedInFinishesAfterTheSearchesInARow()
     lu.assertTrue(sim.s.ledger:getLeftOverArea() > 0)
 end
 
---- A search fails where the rig can not turn back (scatter-1221-f field 42: the rig 13 m from the west end, "No
+--- A search fails where the rig can not turn back (in a test run on field 42 the rig 13 m from the west end, "No
 --- lane reached in 20 searches in a row, 492 cells left over as out of reach ... no room to turn back there"). The
 --- failure is the pose's: with a reverser node the rig backs out, the picker raised, until a U-turn fits and searches
 --- again; no lane try is counted for it and no stone is left.
@@ -2562,8 +2562,8 @@ function TestRockPickerStrategy:testAClusterWithAnOpenHeadingIsNotGivenUp()
     lu.assertFalse(st:hasUntriedLane(), 'every cluster at its last try')
 end
 
---- The finish goal 1.5 vehicle lengths before the start marker would put the picker off the field (scatter-1221-c
---- field 44: the path to the finish was then searched without the field rule and took the rig 2.5 m outside). A
+--- The finish goal 1.5 vehicle lengths before the start marker would put the picker off the field (in a test run
+--- on field 44: the path to the finish was then searched without the field rule and took the rig 2.5 m outside). A
 --- closer goal keeps the rig in the field and the path keeps the field rule.
 function TestRockPickerStrategy:testFinishPathKeepsTheRigInTheField()
     newSim(120, 80, { capacity = 4000 })
@@ -2603,7 +2603,7 @@ function TestRockPickerStrategy:testTreeOnOneSideOfTheLaneEnd()
     lu.assertEquals(sim.s.numPasses, 1)
 end
 
---- Every failed search is in the log with where from and to and what the node check rejected (scatter-1221-c: 21
+--- Every failed search is in the log with where from and to and what the node check rejected (in a test run 21
 --- of 26 searches on field 44 failed and the log said only "no path").
 function TestRockPickerStrategy:testFailedSearchIsLogged()
     newSim(120, 80, { capacity = 4000 })
@@ -2621,7 +2621,7 @@ function TestRockPickerStrategy:testFailedSearchIsLogged()
 end
 
 
---- The Degelman rig as the job measured it in scatter-1221-d (Rig: log line of log.txt): picker box, tractor box
+--- The Degelman rig as the job measured it in a test run (its Rig: log line): picker box, tractor box
 --- front and back, work area, discharge, hitch, drawbar, turning radius. The tractor width is not in the line
 --- (no source): 2.6 m.
 local function measuredRig()
@@ -2634,9 +2634,9 @@ local function measuredRig()
     }
 end
 
---- Field 42 of scatter-1221-d in the sim frame: x -255..0, z -200..-161 of the map (sim x = map x + 255, sim z =
+--- Field 42 of a test run in the sim frame: x -255..0, z -200..-161 of the map (sim x = map x + 255, sim z =
 --- map z + 161). An estimate from the logged tractor positions and the field area (137.9 m2 is 1.40 percent of
---- it, bridge.txt); the polygon is not in the evidence.
+--- it); the polygon itself was not logged.
 local function field42(options)
     options = options or {}
     options.capacity, options.realDubins = 4000, true
@@ -2645,7 +2645,7 @@ local function field42(options)
     sim.directBlocked = true
 end
 
---- scatter-1221-d field 42, 08:45:30: after a pass to the east the rig stood at -17.9/-186.6 heading east, and the
+--- In a test run on field 42: after a pass to the east the rig stood at -17.9/-186.6 heading east, and the
 --- lane choice took lane 431 and the like (the Dubins length to them was short: 6 to 11 m) with the heading
 --- reversed next to the east and south edges; no forward path exists there and the search failed, 5 times in a
 --- row. The lane choice now counts the length of a clear manoeuvre (or the Dubins length plus
@@ -2676,12 +2676,12 @@ function TestRockPickerStrategy:testLaneChoiceAvoidsApproachesThatNeedAReversal(
     -- the near row is scatter (one stone per cell row, under DENSE_PATCH_MIN_SHARE): cluster sweeps. Its east end
     -- lies in the corner, 4.5 m from the north edge and 17 m from the east edge: no sweep has the room to arrive
     -- at its lead-in start there, and the reverse paths that were to reach it were rejected in game every time
-    -- (scatter-1221-e). Those cells are reported out of reach at the plan, never dropped.
+    -- (seen in a test run). Those cells are reported out of reach at the plan, never dropped.
     lu.assertEquals(countUnreportedStones(), 0, 'every stone left is reported')
     lu.assertTrue(countStones() <= 4, countStones() .. ' stones left')
 end
 
---- The same goal as the coordinator's logged failures, for the manoeuvre itself: from -17.9/-186.6 heading east to
+--- The same goal as the logged failures, for the manoeuvre itself: from -17.9/-186.6 heading east to
 --- the lead-in start of a lane to the west 50 m on, a U-turn to the north and a straight (findAnalyticApproach
 --- with the real Dubins solver and the measured rig). Before, only the shortest Dubins path was tried and it
 --- left the field.
@@ -2702,7 +2702,7 @@ function TestRockPickerStrategy:testManeuverReachesALaneBehindTheRig()
     lu.assertTrue(goal.x >= T0.x, 'the goal is on the lane line before the first cell')
 end
 
---- A long approach (more than PATH_LONG_SEARCH_DISTANCE) gets the long budget (scatter-1221-d: a 226 m search to a
+--- A long approach (more than PATH_LONG_SEARCH_DISTANCE) gets the long budget (in a test run a 226 m search to a
 --- 41 cell lane failed at 2000 iterations).
 function TestRockPickerStrategy:testLongApproachSearchGetsTheLongBudget()
     newSim(200, 80, { capacity = 4000 })
@@ -2818,10 +2818,10 @@ function TestRockPickerStrategy:testLongReversePartIsRejected()
     lu.assertTrue(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT - 1, 20)))
     lu.assertFalse(s:isReverseCourseOk(course(C.MAX_REVERSE_SEGMENT + 2, 20)), 'reverse part too long')
     lu.assertFalse(s:isReverseCourseOk(course(6, 3)), 'too little forward before the goal')
-    -- scatter-1221-f and ab-1220-j: every reverse path was rejected at 12 m
+    -- in two test runs every reverse path was rejected at 12 m
     lu.assertTrue(s:isReverseCourseOk(course(20, 20)), 'a 20 m reverse part')
     lu.assertTrue(C.MAX_REVERSE_SEGMENT >= 20)
-    -- a rejected path is a failed search in the job report (scatter-1221-f: "21 pathfinder calls (0 failed)")
+    -- a rejected path is a failed search in the job report (in a test run: "21 pathfinder calls (0 failed)")
     local failures = s.stats.pathfinderFailures
     s.pathTarget = { kind = 'lane', lane = s.lanes[1], reverseSearch = true }
     s.state = s.states.WAITING_FOR_PATHFINDER
@@ -2829,7 +2829,7 @@ function TestRockPickerStrategy:testLongReversePartIsRejected()
     lu.assertEquals(s.stats.pathfinderFailures, failures + 1, 'the rejected path counts as failed')
 end
 
---- Left-over cells are tried once more before the job ends (the audit of 2026-12-21: nothing reopened them). A
+--- Left-over cells are tried once more before the job ends (before, nothing reopened them). A
 --- vehicle parked on a row blocks it in every heading, so the cells are left over as blocked; it drives off later
 --- and the final round picks them. The reopen is once per job: a block that stays is reported, no loop.
 function TestRockPickerStrategy:testLeftOverCellsAreTriedOnceMoreAtTheEnd()
@@ -2859,7 +2859,7 @@ function TestRockPickerStrategy:testLeftOverCellsAreTriedOnceMoreAtTheEnd()
     end
 end
 
---- The user, 2026-12-21: "I'm good with driving off the side of the field as long as there are no obstructions".
+--- Design choice: driving off the side of the field is fine when there are no obstructions.
 --- Stones 9 to 13 m from the short ends of a 26 m wide field: kept in the field the rig can not turn to them and
 --- leaves them over; on the farm's clear ground next to the field it turns there and picks them all. The rig never
 --- goes beyond OUTSIDE_FIELD_MARGIN, and the work-area centre is outside the field only on the lowering lead-in.
@@ -2956,9 +2956,9 @@ function TestRockPickerStrategy:testGroundNextToTheFieldIsChecked()
     getTerrainHeightAtWorldPos, CpFieldUtil.isOnFieldArea, g_currentMission.environmentAreaSystem = saved[1], saved[2], saved[3]
 end
 
---- Objects on the ground next to the field (bench-5823dd0b-s1: the rig went 1.2 to 1.8 m outside the field over an
+--- Objects on the ground next to the field (in a test run the rig went 1.2 to 1.8 m outside the field over an
 --- object while the ground check said clear): an object within half a cell plus OUTSIDE_OBJECT_CLEARANCE of the
---- point makes the ground not clear; the result is read again after OUTSIDE_GROUND_CACHE_MS. Fails on 8ea1641e.
+--- point makes the ground not clear; the result is read again after OUTSIDE_GROUND_CACHE_MS.
 function TestRockPickerStrategy:testObjectsNextToTheFieldAreNotClearGround()
     newSim(60, 40, { outsideClear = true })
     startStrategy()
@@ -3068,7 +3068,7 @@ function TestRockPickerStrategy:testOutsideGroundCacheIsPruned()
 end
 
 --- The planned rig outline 0.5 m past the field edge, a creek 2.0 m out: the real rig swings about 1.2 m wider than
---- planned in a U-turn (bench E), so the ground check next to the field reads the outline grown by OUTSIDE_PLAN_MARGIN
+--- planned in a U-turn (seen in a test run), so the ground check next to the field reads the outline grown by OUTSIDE_PLAN_MARGIN
 --- and the pose is not drivable. The 8 m reach (OUTSIDE_FIELD_MARGIN) is measured on the planned outline as before.
 function TestRockPickerStrategy:testGroundCheckCoversTheWiderRealSwing()
     local asked = 0
@@ -3173,7 +3173,7 @@ function TestRockPickerStrategy:testVehicleNextToTheFieldBlocksTheTurnThere()
     end
 end
 
---- dense square of ab-1220-i, one picker: 89 m2 left as blocked. A tree 8 m to either side of a lane end blocks
+--- A dense square in a test run, one picker: 89 m2 left as blocked. A tree 8 m to either side of a lane end blocks
 --- the U-turn there but not one after driving on (EXIT_STRAIGHTS): the lane is driven whole.
 function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
     newSim(140, 80, { capacity = 4000 })
@@ -3192,7 +3192,7 @@ function TestRockPickerStrategy:testLaneEndWithATreeToEachSideIsDriven()
 end
 
 
---- The user, 2026-12-21: turn the tractor so that the implement lines up with the next rock. In a 14 m strip (no
+--- Turn the tractor so that the implement lines up with the next rock. In a 14 m strip (no
 --- room for a loop) the rig stands on the lane line 5 m before the first cell: the full lead-in start is behind
 --- it, half of it is ahead, and the picker is straight: the approach is the short lead-in. 1 m to the side and 9 m
 --- before the cell an S-bend reaches the quarter lead-in, but the trailer model has the picker still off the line
@@ -3241,7 +3241,7 @@ function TestRockPickerStrategy:testBoxedInSearchesWithReversingAtOnce()
     lu.assertEquals(countStones(), 0)
 end
 
---- The user, 2026-12-21, watching scatter-1221-e: "20kph is fast for picking up rocks". With Courseplay's default
+--- 20 km/h is fast for picking up rocks (seen in a test run). With Courseplay's default
 --- settings (field speed 20, field work speed 25, VehicleSettingsSetup.xml:169-171) and no job speeds set, the
 --- passes, lead-ins and short manoeuvres run at the picking speed default 8, the far approaches, the dump and the
 --- finish at the transit default 12, reversing at REVERSE_SPEED.
@@ -3315,7 +3315,7 @@ function TestRockPickerStrategy:testReverseSpeedStays()
     lu.assertEquals(sim.topSpeed.REVERSE, C.REVERSE_SPEED)
 end
 
---- scatter-1221-e on aee27c3a, field 42 (the user: "this run is straight up missing rocks"): at the east end, the
+--- A test run on field 42 missed stones: at the east end, the
 --- tractor at -17.9/-186.6 heading east, nearly every lane was a westbound pass along the grid whose lead-in started
 --- 8 to 12 m from the east edge ("No path to lane 1223/485/1240/1205/1432/1397/1482/1420/1499/1436 ... 3 to 14 m");
 --- at the west end the goals faced east 3 m from the edge (1357, 1294) or south (1465): 41 + 19 cells left over.
@@ -3388,7 +3388,7 @@ function TestRockPickerStrategy:testScatterAtTheFieldEndsIsPickedFromTheInside()
     lu.assertEquals(countStones(), reported, 'every stone left is reported')
 end
 
---- Lane headings on scattered stones: not the grid's east-west lines (aee27c3a: 27 of 33 logged goal headings were
+--- Lane headings on scattered stones: not the grid's east-west lines (in a test run 27 of 33 logged goal headings were
 --- 0 or -180). Every target is a short cluster sweep and the headings driven are not all along the grid.
 function TestRockPickerStrategy:testScatterSweepsAreShortAndOfAnyHeading()
     field42({ reverserNode = 'aiReverserNode' })
@@ -3412,7 +3412,7 @@ function TestRockPickerStrategy:testScatterSweepsAreShortAndOfAnyHeading()
     lu.assertTrue(offGrid >= 1, 'every sweep east-west')
 end
 
---- The logged failing goals of scatter-1221-e (aee27c3a) have no room behind them to arrive from inside field 42
+--- The logged failing goals of a test run have no room behind them to arrive from inside field 42
 --- (SWEEP_APPROACH_ROOM_RADII, straight or on a quarter circle): -7.7/-183.4 and -11.7/-193.2 heading -180 by
 --- the east edge, -252.0/-176.7 heading 0 by the west edge, -246.7/-190.7 heading -96. A goal in the open field
 --- has the room. (Two other logged goals, -13.7/-191.2 and -11.7/-185.3 heading -180, pass the check: arriving
@@ -3470,7 +3470,7 @@ function TestRockPickerStrategy:testEveryLaneCandidateGetsManoeuvreChecks()
 end
 
 --- A cluster whose first three headings have no path is picked from the fourth (MAX_TRIES_PER_CLUSTER): every
---- reachable stone first (the user, 2026-12-21). A lane had MAX_TRIES_PER_CELL (2) tries, then was left over.
+--- reachable stone first. A lane had MAX_TRIES_PER_CELL (2) tries, then was left over.
 function TestRockPickerStrategy:testClusterTriesMoreHeadings()
     newSim(120, 80, { capacity = 4000 })
     addStones(60, 30, 61, 31)
@@ -3575,8 +3575,8 @@ function TestRockPickerStrategy:testStatusCountsClustersAndTheShareCleared()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Lowering in time (the user, 2026-12-21: "you're missing rocks because you're not dropping the implement early
---- enough"). The Degelman lowers by its fold-middle animation: foldMiddleAnimTime 0.3125 of a 3.2 s animation, 1.0 s
+--- Lowering in time (stones are missed when the implement is not dropped early
+--- enough). The Degelman lowers by its fold-middle animation: foldMiddleAnimTime 0.3125 of a 3.2 s animation, 1.0 s
 --- (rockPicker.xml in FS25_degelmanPack). At 8 km/h that is 2.2 m; the picker was lowered 1 m before the first cell,
 --- so it worked from about 1.2 m into the first cell on.
 ------------------------------------------------------------------------------------------------------------------------
@@ -3676,10 +3676,9 @@ function TestRockPickerStrategy:testPickerIsRaisedAfterTheLastCell()
     end
 end
 
---- The picker is raised LANE_END_PAST_LAST_CELL past the far edge of the last cell (the audit of 2026-12-21): the
+--- The picker is raised LANE_END_PAST_LAST_CELL past the far edge of the last cell: the
 --- engine stops picking at once when the raise starts (Foldable:getIsLowered, Foldable.lua 1105-1108), so the raise
---- at the cell edge itself left no room for any error in the work-area position. Fails on a5bf7d34 (raised at the
---- edge).
+--- at the cell edge itself left no room for any error in the work-area position.
 function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
     for _, y in ipairs({ 20, 30, 40 }) do
@@ -3689,7 +3688,7 @@ function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertEquals(countStones(), 0)
     lu.assertTrue(#sim.raises >= 3)
-    -- "raise once you're well clear of the work area" (the user, 2026-12-21): more than the 0.5 m of b2224b92
+    -- raise once well clear of the work area: more than the earlier 0.5 m
     local past = C.LANE_END_PAST_LAST_CELL or 0.5
     lu.assertTrue(past > 0.5)
     for _, r in ipairs(sim.raises) do
@@ -3699,10 +3698,10 @@ function TestRockPickerStrategy:testPickerIsRaisedPastTheLastCell()
     end
 end
 
---- Audit item 9: the job report says where the picker first picked after each lowering command, so a game run
---- measures the lowering time that cf78fa47 took from the Degelman xml. With a 2.2 m lag (1.0 s at 8 km/h) the
+--- The job report says where the picker first picked after each lowering command, so a game run
+--- measures the lowering time taken from the Degelman xml. With a 2.2 m lag (1.0 s at 8 km/h) the
 --- first stone at the first cell edge is picked at the edge or soon after; with no lag the lowering distance
---- before it is still there. Fails on b2224b92 (no such report).
+--- before it is still there.
 function TestRockPickerStrategy:testFirstFillRiseIsReported()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
     sim.loweringLag = 8 / 3.6 * 1.0
@@ -3727,13 +3726,12 @@ function TestRockPickerStrategy:testFirstFillRiseIsReported()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- The pick cycle (the user, 2026-12-21: "Lower the machine while stationary, then move forward through the work area
---- to pick up rocks and then raise once you're well clear of the work area. Rinse and repeat."; scatter-1221-g: 14
+--- The pick cycle (design choice: lower the machine while stationary, then move forward through the work area
+--- to pick up rocks and then raise once well clear of the work area. Rinse and repeat.; in a test run 14
 --- passes with the work area active 0.4 to 1.8 m after the first stone cell).
 ------------------------------------------------------------------------------------------------------------------------
 --- The work area works 1.5 s after the lowering command: the rig stands at the lead-in point until then, never
---- moves lowered and not working, picks every stone, and logs the time per pass. Fails on a8e6a5e6 (lowered while
---- driving).
+--- moves lowered and not working, picks every stone, and logs the time per pass.
 function TestRockPickerStrategy:testPickCycleLowersStandingAndWaitsForTheWorkArea()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable(), noLoweredHops = true })
     sim.readyAfterMs = 1500
@@ -3834,8 +3832,8 @@ function TestRockPickerStrategy:testRaiseIsCrawledUntilThePickerIsUp()
             string.format('%.1f km/h while rising', sim.topSpeedWhileRising))
 end
 
---- Per target record for the bench (the user, 2026-12-21: "how do we detect misses"): one entry and one log line per
---- pass, a first-pass hit rate, rework counts. Fails on 4046cc0e.
+--- Per target record for test runs (to detect misses): one entry and one log line per
+--- pass, a first-pass hit rate, rework counts.
 function TestRockPickerStrategy:testEveryPassIsRecordedWithItsHits()
     newSim(120, 80, { capacity = 4000, noLoweredHops = true })
     for _, y in ipairs({ 20, 30, 40 }) do
@@ -3867,7 +3865,7 @@ function TestRockPickerStrategy:testEveryPassIsRecordedWithItsHits()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Edge cases (break-before-ship, 2026-12-21)
+--- Edge cases
 ------------------------------------------------------------------------------------------------------------------------
 --- One stone on the field: one pass, picked, the job ends.
 function TestRockPickerStrategy:testOneStone()
@@ -4018,7 +4016,7 @@ end
 
 --- A contract field with the land around it not the farm's either: the engine refuses the ground dump
 --- (Dischargeable.lua:910-935, canFarmAccessLand false off own land). When full the job stops with the rock picker
---- full message, does not dump and destroys nothing (spec 17); the stones up to then are picked.
+--- full message, does not dump and destroys nothing; the stones up to then are picked.
 function TestRockPickerStrategy:testContractFieldStopsWhenFull()
     newSim(120, 80, { capacity = 200, accessLand = function() return false end })
     addStones(30, 30, 45, 40)
@@ -4074,8 +4072,8 @@ function TestRockPickerStrategy:testPickerWithNoGroundDischarge()
 end
 
 --- The ledger is true after every pass: the pick cycle lowers at the lead-in point, so the lead-in picks too
---- (bench-5823dd0b-s1: work area active 3.5 to 10.8 m before the first cell); a cell it cleared must not stay as a
---- target. After each pass every cell the ledger keeps as occupied still holds stones. Fails on 5823dd0b.
+--- (in a test run the work area was active 3.5 to 10.8 m before the first cell); a cell it cleared must not stay as a
+--- target. After each pass every cell the ledger keeps as occupied still holds stones.
 function TestRockPickerStrategy:testLedgerHoldsNoClearedCellAfterAPass()
     newSim(140, 100, { capacity = 4000, noLoweredHops = true })
     sim.verbose = os.getenv('RP_V') ~= nil
@@ -4149,8 +4147,8 @@ function TestRockPickerStrategy:testTheRepassOfAMissedCellIsNoFirstTry()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Rocks to pick: all, or large only (the user, 2026-12-21: "The smaller rocks get pushed down with rollers while
---- the large ones don't"). Small is the stone value 2 (minValue), the only one a roller lowers
+--- Rocks to pick: all, or large only (the smaller rocks get pushed down with rollers, the large ones
+--- do not). Small is the stone value 2 (minValue), the only one a roller lowers
 --- (FSDensityMapUtil.lua:292-313); large are 3 and 4.
 ------------------------------------------------------------------------------------------------------------------------
 --- Two rows of small stones and two of medium and big ones, 10 m apart: large only picks every large stone and
@@ -4202,12 +4200,12 @@ function TestRockPickerStrategy:testAllRocksPicksBothSizes()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- The picker stays lowered on short forward approaches between nearby stones (audit item 7, 2026-12-21:
---- scatter-1221-f made 73 passes of about 4 s each, every one with a raise and a lowering; the engine picks while
+--- The picker stays lowered on short forward approaches between nearby stones (in a test run the job
+--- made 73 passes of about 4 s each, every one with a raise and a lowering; the engine picks while
 --- lowered and moving forward, WorkArea:getIsWorkAreaActive).
 ------------------------------------------------------------------------------------------------------------------------
 --- Two stone rows on one line with a 14 m gap (more than the 9.8 m lead-in, so the next lead-in point lies ahead): two passes, one lowering, every stone picked, never lowered in
---- reverse, the lowered work centre always inside the field. Since the pick cycle (2026-12-21) only on the same line:
+--- reverse, the lowered work centre always inside the field. Since the pick cycle only on the same line:
 --- a target is entered lowered only straight on with the work area already working.
 function TestRockPickerStrategy:testPickerStaysLoweredBetweenNearbyStones()
     newSim(120, 80, { capacity = 4000, foldable = degelmanFoldable() })
@@ -4299,7 +4297,7 @@ function TestRockPickerStrategy:testNoLoweredApproachThatReversesOrLeavesTheFiel
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Code review of 2026-12-22
+--- Regression tests
 ------------------------------------------------------------------------------------------------------------------------
 --- Stops the run at the first dump choice, after calling check(s).
 local function atFirstDump(check)
@@ -4401,7 +4399,7 @@ end
 
 --- A rebuilt rest keeps the failed passes on every heading; a blocked back-out still dumps; a passed dump search
 --- ends the line's wait.
-function TestRockPickerStrategy:testSecondReviewOfTheFixes()
+function TestRockPickerStrategy:testMoreFixes()
     newSim(120, 80, { capacity = 200 })
     addStones(30, 30, 50, 36)
     local counts, state, same = {}, nil, nil

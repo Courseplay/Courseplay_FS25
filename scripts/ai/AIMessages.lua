@@ -62,7 +62,7 @@ function AIMessageErrorTooFarFromField:getI18NText()
 end
 
 --- Rock picker: the hopper is full and no dump point on this field passes the checks (contract field, land not
---- owned, no room). Not AIMessageErrorIsFull: its onCpFull event makes AutoDrive take the picker away (spec E4).
+--- owned, no room). Not AIMessageErrorIsFull: its onCpFull event makes AutoDrive take the picker away.
 ---@class AIMessageErrorRockPickerFull
 AIMessageErrorRockPickerFull = CpObject(AIMessage, AIMessage.new)
 AIMessageErrorRockPickerFull.name = "CP_ERROR_ROCK_PICKER_FULL"

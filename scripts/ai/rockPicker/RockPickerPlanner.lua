@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure lane planner of the rock picker job (spec C6, C7, E3, E6). No engine calls.
+--- Pure lane planner of the rock picker job. No engine calls.
 ---
 --- Input: the occupied stone cells of a scan (world aligned grid, cell size = picker work width), the field
 --- (boundary and islands, prepared by RockPickerGeometry.preparePolygon), the measured rig.
@@ -210,7 +210,7 @@ end
 
 --- The same lane without the cells for which keep(cell) is false, split where that leaves too large a gap: the
 --- lane's own longest gap (a cluster sweep keeps all its cells, CLUSTER_RADIUS), default
---- MAX_EMPTY_CELLS_IN_LANE cells. scatter-1221-c: with the default for every lane each scatter pass fell apart into
+--- MAX_EMPTY_CELLS_IN_LANE cells. In a test run with the default for every lane each scatter pass fell apart into
 --- pieces at its first check, 238 passes for 84 lanes on field 42, each piece driven to on its own.
 ---@return table array of lanes (empty if no cell is kept)
 function RockPickerPlanner.filterLane(lane, keep)
@@ -364,7 +364,7 @@ function RockPickerPlanner.getCoverByCell(lanes)
 end
 
 --- A patch gets its own lane set when it is larger than SCATTER_PATCH_MAX_CELLS and its cells hold stones on at
---- least DENSE_PATCH_MIN_SHARE of their area on average (a rock field). Natural scatter (scatter-1221-b, field 42:
+--- least DENSE_PATCH_MIN_SHARE of their area on average (a rock field). Natural scatter (in a test run on field 42:
 --- 726 cells with stone, 29 percent of the field's cells, 1.4 percent of its area) forms clusters of thin cells;
 --- each cluster with its own lanes gave 330 lanes for 726 cells. Those are scatter now, merged into passes.
 function RockPickerPlanner.isDensePatch(patch)
@@ -583,7 +583,7 @@ end
 
 --- The litres the lanes will collect: each cell once, as far as the lanes cover it. Neighbouring lanes overlap by
 --- LANE_SPACING_REDUCTION, so the sum of the lane litres counts the overlap strip twice (about 10 percent with a
---- 2 m work width; in game ab-1220-g "Plan: 8 lanes, 5075 l" for 4658 l). The lane litres themselves stay as they
+--- 2 m work width; in a test run "Plan: 8 lanes, 5075 l" for 4658 l). The lane litres themselves stay as they
 --- are: the first of two lanes picks the whole overlap, so the hopper budget of a lane must count it.
 function RockPickerPlanner.getPlannedLitres(lanes)
     local cover = RockPickerPlanner.getCoverByCell(lanes)
@@ -601,13 +601,13 @@ function RockPickerPlanner.getPlannedLitres(lanes)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Lane fitting (lead-in and exit zone, E3)
+--- Lane fitting (lead-in and exit zone)
 ------------------------------------------------------------------------------------------------------------------------
 
 --- Poses of a lane for the rig.
 ---@return table T0 tractor position at the lane start
 ---@return table TE tractor position at the lane end
----@return table TL tractor position at the lead-in start (the pathfinder goal, E6)
+---@return table TL tractor position at the lead-in start (the pathfinder goal)
 function RockPickerPlanner.getLanePoses(lane, rig, leadIn)
     local T0 = G.getTractorPositionForWorkPoint(lane.start, lane.h, rig.work)
     local TE = G.getTractorPositionForWorkPoint(lane.finish, lane.h, rig.work)
@@ -646,7 +646,7 @@ end
 ---@return boolean fits
 ---@return boolean|nil turnLeft the side of the exit zone that fits
 --- With the ground next to the field allowed (field.outside): the pass itself, the work-area centre from the first
---- to the last cell, stays in the field (the user, 2026-12-21: driving off the field to turn, not to pick).
+--- to the last cell, stays in the field (driving off the field is to turn, not to pick).
 function RockPickerPlanner.isPassInsideField(lane, field)
     if not field.outside then
         return true
@@ -791,7 +791,7 @@ function RockPickerPlanner.fitLane(lane, field, rig, leadIn, buffer, forcedHeadi
     return best, dropped
 end
 
---- Heading of an edge lane: along the section, with the picker's offset side toward the edge (E3).
+--- Heading of an edge lane: along the section, with the picker's offset side toward the edge.
 ---@param section table straight section {u}
 ---@param outward table outward normal of the section
 ---@param workLeft number lateral offset of the work area (left positive)
@@ -804,7 +804,7 @@ function RockPickerPlanner.getEdgeLaneHeading(section, outward, workLeft)
     return h
 end
 
---- Other headings for a patch that one lane covers, in 45 degree steps (C7, E3): used when the lane is blocked.
+--- Other headings for a patch that one lane covers, in 45 degree steps: used when the lane is blocked.
 --- In a multi-lane patch a blocked lane is clipped, not turned, so there are no alternatives for it.
 --- At another heading the patch may need more than one lane; an option is returned only when its fitted lanes
 --- still cover every cell of the patch.
@@ -865,7 +865,7 @@ function RockPickerPlanner:init(cells, field, rig, laneSpacing, cellSize)
     self.clipped = {}
     self.edgePool = {}
     self.isDone = false
-    -- dense patches get their own lane sets; small ones (scattered stones) are picked cluster by cluster (F8, F9)
+    -- dense patches get their own lane sets; small ones (scattered stones) are picked cluster by cluster
     self.patches, self.scatterCells = {}, {}
     self.numClusters = 0
     for _, patch in ipairs(RockPickerPlanner.groupPatches(cells)) do
@@ -949,7 +949,7 @@ function RockPickerPlanner:planStep(maxWork)
             -- per work unit: a large cluster is spread over updates). A single cell no sweep fits for (in a corner of
             -- a narrow field) also tries the headings along the field edges; with none it is out of reach (the plan's
             -- cover check reports it). Before, such cells got passes along the grid whose lead-in started at the
-            -- field end: every search to them failed (scatter-1221-e).
+            -- field end: every search to them failed in a test run.
             self.numClusters = self.numClusters + 1
             local attributes = { isCluster = true, clusterId = self.numClusters, patchId = 'cluster' .. self.numClusters,
                                  maxGap = 2 * RockPickerConstants.CLUSTER_RADIUS + self.size }
@@ -1064,7 +1064,7 @@ end
 --- Lane selection and the litre budget
 ------------------------------------------------------------------------------------------------------------------------
 
---- The next lane (F9): the available lanes are ranked by the cheap cost (priority lanes first), and the exact
+--- The next lane: the available lanes are ranked by the cheap cost (priority lanes first), and the exact
 --- cost is computed for the numExact cheapest only. So one choice costs one cheap cost per lane and at most
 --- numExact exact ones, however many lanes the plan has.
 ---@param cheapFunc function(lane) cheap cost (G.getApproachCost)

@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Stone scan of a field for the rock picker job (spec B5 with E1, E6, E12).
+--- Stone scan of a field for the rock picker job.
 ---
 --- The scan walks a world aligned grid of square cells (cell size = picker work width) over the field polygon,
 --- spread over update loops (SCAN_CELLS_PER_UPDATE cells each). Each cell is read through a sampler; the engine
@@ -25,8 +25,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ---
 --- A cell is a target only when
 ---  * its centre is in the field and not in an island,
----  * the picker may work there (WorkArea:getIsAccessibleAtWorldPosition, E1),
----  * more than OCCUPIED_SHARE of its area holds stones in [min, max] on sowable ground (E6; 0 since findings F8:
+---  * the picker may work there (WorkArea:getIsAccessibleAtWorldPosition),
+---  * more than OCCUPIED_SHARE of its area holds stones in [min, max] on sowable ground (OCCUPIED_SHARE is 0:
 ---    any pickable stone pixel makes its cell a target).
 --- Stones on other ground or on land the farm may not work are summed as "unpickable".
 ---@class RockPickerScanner
@@ -239,9 +239,9 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 
 --- The sampler reading the game's stone map. Own DensityMapModifier and filters: the shared
---- stoneSystem.stoneModifier is never touched (spec B5).
+--- stoneSystem.stoneModifier is never touched.
 ---@param picker table the stone picker implement (for getIsAccessibleAtWorldPosition)
----@param farmId number the job's farm (vehicle:getActiveFarm(), never the local player's farm, E1)
+---@param farmId number the job's farm (vehicle:getActiveFarm(), never the local player's farm)
 ---@param largeOnly boolean|nil only cells with stones above minValue are targets (the job's "large rocks only"):
 --- the small stones (value minValue) are what a roller presses into the ground (RockPickerConstants.ROCK_SIZE_LARGE).
 --- The areas are of the large stones; the litres stay those of all stones of the cell, as the engine picks every

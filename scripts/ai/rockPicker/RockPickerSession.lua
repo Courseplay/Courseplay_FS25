@@ -17,7 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
 ------------------------------------------------------------------------------------------------------------------------
---- Session: what a job leaves for the next one in the same game session (server only, never saved, F16)
+--- Session: what a job leaves for the next one in the same game session (server only, never saved)
 ------------------------------------------------------------------------------------------------------------------------
 ---@class RockPickerSession
 RockPickerSession = {}

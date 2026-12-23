@@ -90,7 +90,7 @@ local function assertAllCellsAccountedFor(cells, lanes, unreachable)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Pose maths (C8)
+--- Pose maths
 ------------------------------------------------------------------------------------------------------------------------
 TestPose = {}
 
@@ -133,7 +133,7 @@ function TestPose:testTrailingPicker()
 end
 
 function TestPose:testLeadIn()
-    -- E6: max(4, 2.5 x hitch to axle)
+    -- max(4, 2.5 x hitch to axle)
     assertAlmost(G.getLeadInLength(3.9), 9.75)
     assertAlmost(G.getLeadInLength(1), 4)
     assertAlmost(G.getLeadInLength(nil), 4)
@@ -143,7 +143,7 @@ function TestPose:testLanePosesLeadInStart()
     local lane = P.createLane({ P.createCell(10, 0, 2, 4, 10) }, v(1, 0), v(0, 1), 2)
     local rig = degelmanRig()
     local T0, TE, TL = P.getLanePoses(lane, rig, 10)
-    -- the pathfinder goal (TL) is lead-in before the lane start pose (E6)
+    -- the pathfinder goal (TL) is lead-in before the lane start pose
     assertAlmost(T0.x - TL.x, 10)
     assertAlmost(T0.y, TL.y)
     -- the cell, then LANE_END_PAST_LAST_CELL
@@ -194,7 +194,7 @@ function TestBox:testStraightSections()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Heaps and dump spacing (E2)
+--- Heaps and dump spacing
 ------------------------------------------------------------------------------------------------------------------------
 TestHeap = {}
 
@@ -204,7 +204,7 @@ function TestHeap:testHeapRadius()
 end
 
 function TestHeap:testSpacing()
-    -- review 2 N2: 10 m node to front, r 8, lateral 1.9 + 1.65 + 0.5 = 4.05, forward sqrt(64 - 3.95^2)
+    -- 10 m node to front, r 8, lateral 1.9 + 1.65 + 0.5 = 4.05, forward sqrt(64 - 3.95^2)
     local spacing = G.getDumpSpacing(10, 8, 1.9, 1.65)
     assertAlmost(spacing, 10 + math.sqrt(64 - 3.95 * 3.95) + 1.9 + 1, 1e-9)
     lu.assertTrue(spacing > 19 and spacing < 21)
@@ -215,7 +215,7 @@ function TestHeap:testExitForwardDistanceCapped()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Patches and lanes (C6, C7, E3, E6)
+--- Patches and lanes
 ------------------------------------------------------------------------------------------------------------------------
 TestLanes = {}
 
@@ -350,7 +350,7 @@ function TestLanes:testLaneAcrossIslandIsSplit()
     lu.assertTrue(#P.makeLanes(cells, v(1, 0), 1.8, 2, f.islands) >= 2)
 end
 
---- E3: no lane end within (turning radius + rig length) of the edge in the lane direction, and the lead-in fits.
+--- no lane end within (turning radius + rig length) of the edge in the lane direction, and the lead-in fits.
 function TestLanes:testNoLaneEndsAtTheEdge()
     local rig = degelmanRig()
     local f = field(rectangle(0, 0, 200, 200))
@@ -370,7 +370,7 @@ function TestLanes:testNoLaneEndsAtTheEdge()
     end
 end
 
---- E3: cells in the edge band get edge-parallel lanes with the picker's offset side toward the edge.
+--- cells in the edge band get edge-parallel lanes with the picker's offset side toward the edge.
 function TestLanes:testEdgeLanesPutPickerOnEdgeSide()
     local rig = degelmanRig() -- picker on the right
     local f = field(rectangle(0, 0, 200, 200))
@@ -459,7 +459,7 @@ local function uTurnOutlines(rig, T, u, turnLeft, every)
 end
 
 --- The exit zone holds a U-turn of the rig to its side. Before it was one turning radius wide (a quarter turn): in
---- scatter-1221-b/c a pass ended in the narrow south end of field 44 where the forward only rig could not turn
+--- in test runs a pass ended in the narrow south end of field 44 where the forward only rig could not turn
 --- back, and every search from there failed.
 function TestLanes:testExitZoneHoldsAUTurn()
     local rig = degelmanRig()
@@ -477,7 +477,7 @@ end
 
 --- The U-turn the exit zone and the obstacle sweep at a lane end check is the swing the rig drives: the picker
 --- pulled behind the tractor as makeCheckedCourse models it (simulateTrailer), not the pathfinder's recursion
---- (setTrailerHeadings, which puts the picker about 12 degrees more behind the turn: bench E, creek findings).
+--- (setTrailerHeadings, which puts the picker about 12 degrees more behind the turn, seen in a test run).
 function TestLanes:testUTurnSweepFollowsTheDrivenModel()
     for _, rig in ipairs({ degelmanRig(), centredRig() }) do
         rig.hitch = { left = 0, forward = -0.77 }
@@ -505,7 +505,7 @@ function TestLanes:testUTurnSweepFollowsTheDrivenModel()
     end
 end
 
---- In a channel 26 m wide every planned lane ends where the rig can turn back inside the field (scatter-1221-c:
+--- In a channel 26 m wide every planned lane ends where the rig can turn back inside the field (in a test run
 --- a pass that ended where it could not left the rig stuck, 21 of 26 searches failed).
 function TestLanes:testLanesEndWhereTheRigCanTurnBack()
     local f = field(rectangle(0, 0, 26, 140))
@@ -551,7 +551,7 @@ function TestLanes:testSelectNextLanePriorityThenDistance()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Hopper rules (D10, E7, E12)
+--- Hopper rules
 ------------------------------------------------------------------------------------------------------------------------
 TestHopper = {}
 
@@ -565,7 +565,7 @@ end
 function TestHopper:testDecision()
     local D = RockPickerHopper
     lu.assertEquals(D.getDecisionBeforeLane(2300, 2300, 1000), D.DRIVE)
-    -- review 2 N7: 60 percent full and a 1500 L lane: shorten, do not dump
+    -- 60 percent full and a 1500 L lane: shorten, do not dump
     lu.assertEquals(D.getDecisionBeforeLane(920, 2300, 1500), D.SHORTEN)
     lu.assertEquals(D.getDecisionBeforeLane(230, 2300, 500), D.SHORTEN)
     lu.assertEquals(D.getDecisionBeforeLane(229, 2300, 500), D.DUMP)
@@ -595,7 +595,7 @@ function TestHopper:testShortenToFit()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Ledger: blacklist vs not covered (D10, E9)
+--- Ledger: blacklist vs not covered
 ------------------------------------------------------------------------------------------------------------------------
 TestLedger = {}
 
@@ -669,7 +669,7 @@ function TestLedger:testLeftOverAreaRounded()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Recovery (E5)
+--- Recovery
 ------------------------------------------------------------------------------------------------------------------------
 TestRecovery = {}
 
@@ -703,7 +703,7 @@ function TestRecovery:testBlocks()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Session (F16)
+--- Session
 ------------------------------------------------------------------------------------------------------------------------
 TestSession = {}
 
@@ -718,7 +718,7 @@ function TestSession:testSessionPerMission()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Discharge monitor (E8)
+--- Discharge monitor
 ------------------------------------------------------------------------------------------------------------------------
 TestDischarge = {}
 
@@ -818,7 +818,7 @@ function TestDischarge:testWaitsAreBounded()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Dump sites (F14 to F16, E2, E9, E14)
+--- Dump sites
 ------------------------------------------------------------------------------------------------------------------------
 TestDumpSites = {}
 
@@ -932,7 +932,7 @@ function TestDumpSites:testDumpsAdvanceAgainstTravelAndStayInside()
         local c = sites:getNextPointOnLine(previous)
         lu.assertNotNil(c)
         if c.row == previous.row then
-            -- E2: the next dump lies at least one spacing BEFORE the previous one
+            -- the next dump lies at least one spacing BEFORE the previous one
             lu.assertTrue(G.dot(G.sub(c.D, previous.D), c.h) <= -params.spacing + 1e-6)
         end
         lu.assertTrue(G.areOutlinesInsideField(sites:getSweepOutlines(c), f))
@@ -1060,7 +1060,7 @@ function TestDumpSites:testNoCandidateOnTinyField()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Scanner (B5, E1, E6) with a fake density map sampler
+--- Scanner with a fake density map sampler
 ------------------------------------------------------------------------------------------------------------------------
 TestScanner = {}
 
@@ -1078,7 +1078,7 @@ local function fakeSampler(map, calls)
     end
 end
 
---- Any pickable stone makes its cell a target (F8: the 20 % cover of E6 is gone; the C9 probe field had 1.4 %
+--- Any pickable stone makes its cell a target (the old 20 % cover is gone; a test run field had 1.4 %
 --- stone cover in single pixels and small clusters, and the old rule left no target at all).
 function TestScanner:testAnyPickableStoneIsATarget()
     local f = field(rectangle(0, 0, 20, 20))
@@ -1094,7 +1094,7 @@ function TestScanner:testAnyPickableStoneIsATarget()
     lu.assertAlmostEquals(a.pickable, 5.95, 1e-9)
 end
 
---- E1: no access, or stones on sown ground, are unpickable and never become lane cells.
+--- no access, or stones on sown ground, are unpickable and never become lane cells.
 function TestScanner:testUnpickableAndInaccessible()
     local f = field(rectangle(0, 0, 20, 20))
     local map = { ['2:2'] = { 4, 4, false }, ['3:3'] = { 4, 1 }, ['4:4'] = { 4, 0 } }
@@ -1118,7 +1118,7 @@ function TestScanner:testIslandCellsAreNotScanned()
     lu.assertEquals(cells[1].key, P.getCellKey(1, 1))
 end
 
---- B5: the scan is time sliced, every field cell is read exactly once.
+--- the scan is time sliced, every field cell is read exactly once.
 function TestScanner:testTimeSliced()
     local f = field(rectangle(0, 0, 20, 20))
     local calls = { n = 0 }
@@ -1295,7 +1295,7 @@ function TestEngineSampler:testFrameAndLitres()
 end
 
 --- A cell read with POINT_POINT_POINT coordinates counts the pixels on its border lines too: a 2 m cell of
---- 0.5 m pixels gives 25 pixels, not 16 (in game 2026-12-20: a 10 x 10 m square at stone value 3 read 11.03 L/m2
+--- 0.5 m pixels gives 25 pixels, not 16 (in game: a 10 x 10 m square at stone value 3 read 11.03 L/m2
 --- for 10 L/m2, and the 2 m cell scan predicted 8048 L for a 4658 L square). The cell litres are scaled to the
 --- cell area, so the sum over the cells is the litres the picker really collects.
 function TestEngineSampler:testBorderPixelsAreNotCountedTwice()
@@ -1335,7 +1335,7 @@ function TestEngineSampler:testBorderPixelsAreNotCountedTwice()
     lu.assertAlmostEquals(s.pickableArea, 4, 1e-9)
 end
 
---- Rocks to pick, large only (the user, 2026-12-21): the stone layer has small (2), medium (3) and big (4) stones
+--- Rocks to pick, large only: the stone layer has small (2), medium (3) and big (4) stones
 --- (FieldStateDialog.lua:96), and a roller lowers only the small ones (FSDensityMapUtil.lua:292-313). A cell of
 --- small stones is no target; in a mixed cell the areas are those of the large stones and the litres those of all,
 --- as the picker takes every value under its work area (FSDensityMapUtil.updateStonePickerArea).
@@ -1445,7 +1445,7 @@ function TestCellLitres:testPartAndNothing()
     lu.assertAlmostEquals(RockPickerScanner.getCellLitres(48, 12, 24, 4, 2, 5), 30, 1e-9)
     lu.assertEquals(RockPickerScanner.getCellLitres(0, 0, 25, 4, 2, 5), 0)
     lu.assertEquals(RockPickerScanner.getCellLitres(10, 5, 0, 4, 2, 5), 0)
-    -- a map with min 3 (E12): value - min + 1
+    -- a map with min 3: value - min + 1
     lu.assertAlmostEquals(RockPickerScanner.getCellLitres(4 * 25, 25, 25, 4, 3, 5), 4 * 5 * 2, 1e-9)
 end
 
@@ -1548,9 +1548,9 @@ function TestRigNodeValidator:testQuickCheckAgreesWithTheOutlines()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Scattered stones (F8, F9), heaps in the planning field and planned litres (ab-1220-g)
+--- Scattered stones, heaps in the planning field and planned litres
 ------------------------------------------------------------------------------------------------------------------------
---- Trailer model (G.simulateTrailer) with the rig the job measured in scatter-1221-d (Rig: log line: hitch 0.77 m
+--- Trailer model (G.simulateTrailer) with the rig the job measured in a test run (Rig: log line: hitch 0.77 m
 --- behind the direction node, hitch to axle 3.90 m, work-area centre 2.59 m right and 3.72 m behind with the rig
 --- straight): after a 30 degree articulation and 30 m straight on, the modelled work-area centre is back at the
 --- measured trailing straight offset within 0.1 m; on an arc the picker tracks inside the tractor.
@@ -1624,7 +1624,7 @@ local function planScatter(poly, cells)
     return planner:planAll()
 end
 
---- C9 probe: 1.4 percent of a field in single pixels and small clusters. Every cell is covered by a lane (none
+--- From a test run: 1.4 percent of a field in single pixels and small clusters. Every cell is covered by a lane (none
 --- is dropped as too thin), in a rectangle and in an L shaped field, and the passes are fewer than the cells.
 function TestScatter:testScatterFieldEveryCellInALane()
     local shapes = {
@@ -1641,7 +1641,7 @@ function TestScatter:testScatterFieldEveryCellInALane()
     end
 end
 
---- The user, 2026-12-21: "Are you doing linear lines across the field?" On aee27c3a stones in one work width 8 to
+--- No linear lines across the field: before, stones in one work width 8 to
 --- 16 m apart were one 63 m pass (SCATTER_LINK_GAP 50 m). A target is one stone cluster now: stones farther apart
 --- than CLUSTER_LINK_DISTANCE are targets of their own, each with its sweeps of several headings.
 function TestScatter:testStonesFarApartAreSeparateClusters()
@@ -1660,7 +1660,7 @@ function TestScatter:testStonesFarApartAreSeparateClusters()
     end
 end
 
---- scatter-1221-c, field 42: 238 passes for 84 lanes. The check before each pass (filterLane) split every lane at
+--- In a test run on field 42: 238 passes for 84 lanes. The check before each pass (filterLane) split every lane at
 --- MAX_EMPTY_CELLS_IN_LANE empty cells, and the copies (subLane, reverseLane) did not keep the lane's own gap: each
 --- pass fell apart into pieces driven to one by one. A cluster sweep keeps its gap too.
 function TestScatter:testScatterPassKeepsItsGapsWhenFiltered()
@@ -1688,8 +1688,8 @@ function TestScatter:testScatterPassKeepsItsGapsWhenFiltered()
     lu.assertEquals(#P.filterLane(dense, all), 3)
 end
 
---- scatter-1221-b, field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area).
---- Cluster targets (the user, 2026-12-21): every cell in a sweep, none left out, each sweep short (within
+--- In a test run on field 42: 726 thin cells (29 percent of the cells hold some stone, 1.4 percent of the area).
+--- Cluster targets: every cell in a sweep, none left out, each sweep short (within
 --- CLUSTER_RADIUS of its seed), and fewer targets than cells. Each thin cell (0.05 to 0.25 m2 of stone) has its
 --- stones in one sub-square of the footprint (RockPickerScanner:getFootprint).
 function TestScatter:testNaturalScatterIsPickedClusterByCluster()
@@ -1890,7 +1890,7 @@ function TestScatter:testTrailerHeadingsAlongAPath()
 end
 
 --- The plan predicts the litres of each cell once: lanes overlap (spacing = work width - 0.2 m), a cell in two
---- lanes was counted twice (ab-1220-g: plan 5075 l against 4658 l in one read of the square).
+--- lanes was counted twice (in a test run: plan 5075 l against 4658 l in one read of the square).
 function TestScatter:testPlannedLitresCountEachCellOnce()
     local cells = cellsInBox(0, 0, 9, 9, 2, 10)
     local lanes = RockPickerPlanner(cells, field(rectangle(-50, -50, 100, 100)), degelmanRig(), 1.8, 2):planAll()
@@ -1902,7 +1902,7 @@ function TestScatter:testPlannedLitresCountEachCellOnce()
     assertAlmost(P.getPlannedLitres(lanes), 100 * 10, 1e-6)
 end
 
---- The HUD lines (the user, 2026-12-21: "a stones count like bales count"): stone clusters and area left, the share
+--- The HUD lines (a stone count like the bale count): stone clusters and area left, the share
 --- cleared since the first scan.
 function TestScatter:testRockPickerStatusTexts()
     local texts = { CP_rockPicker_rocksLeftText = '%d stone clusters (%d m2)' }
@@ -1918,7 +1918,7 @@ function TestScatter:testRockPickerStatusTexts()
     lu.assertNil(RockPickerLedger.getClearedPercent(0, 0))
 end
 
---- The ground next to the field (C.ALLOW_OUTSIDE_FIELD, the user 2026-12-21): a box partly outside fits up to
+--- The ground next to the field (C.ALLOW_OUTSIDE_FIELD): a box partly outside fits up to
 --- OUTSIDE_FIELD_MARGIN beyond the boundary where the ground check passes; never farther, never on bad ground, never
 --- over an island; the pass itself stays in the field.
 TestOutsideField = {}
@@ -1945,7 +1945,7 @@ function TestOutsideField:testOutlinesOnClearGroundNextToTheField()
     lu.assertFalse(RockPickerPlanner.isPassInsideField(RockPickerPlanner.createLane(outsideCells, v(1, 0), v(0, 11), 2), f))
 end
 
---- Every cluster sweep keeps SWEEP_STEER_MARGIN free on each side of its stones (the audit of 2026-12-21: a sweep used
+--- Every cluster sweep keeps SWEEP_STEER_MARGIN free on each side of its stones (before, a sweep used
 --- the whole 1.97 m, no room for the steering error); a single cell whose stones need the whole width keeps it.
 function TestScatter:testClusterSweepsKeepASteeringMargin()
     local f = field(rectangle(0, 0, 200, 100))

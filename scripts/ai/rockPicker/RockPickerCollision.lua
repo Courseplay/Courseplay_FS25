@@ -5,7 +5,7 @@
 --- value ends the engine's overlap test: the engine's collecting callbacks return true (TensionBelts.lua:959), those
 --- that stop at the first hit false (AIFieldCourseTurnCollisionCheck.lua:74). PathfinderCollisionDetector's callback
 --- returns nothing for the terrain, the own rig and ignored nodes, so a box that touches the terrain (any slope, a
---- creek bank) before the object next to it reports no collision. Bench C (fb23935c s1): the rig drove up to 1.8 m
+--- creek bank) before the object next to it reports no collision. In a test run the rig drove up to 1.8 m
 --- outside the field over a creek's static collision (collision group 255) that the test's probe, whose callback
 --- returns true for the terrain, found at every sample. The shared detector is left as it is (it is used by every
 --- job's pathfinder); the job's detector reports every overlap.

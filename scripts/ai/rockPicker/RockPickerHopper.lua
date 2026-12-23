@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure hopper rules of the rock picker job (spec D10 with E7 and E12). No engine calls.
+--- Pure hopper rules of the rock picker job. No engine calls.
 ---
 --- While the AI is active the engine keeps picking with a full hopper and caps the fill
 --- (StonePicker.lua:250-252): every stone picked while full is destroyed. These rules make sure the
@@ -41,13 +41,13 @@ function RockPickerHopper.getLitres(stoneArea, meanValue, minValue, litersPerSqm
     return stoneArea * litersPerSqm * math.max(0, meanValue - minValue + 1)
 end
 
---- The volume a pass may use: the free capacity minus the margin that ends a pass (D10), so a predicted
+--- The volume a pass may use: the free capacity minus the margin that ends a pass, so a predicted
 --- lane does not trigger the in-pass stop.
 function RockPickerHopper.getUsableFreeLitres(freeLitres, capacity)
     return math.max(0, freeLitres - RockPickerConstants.FULL_FREE_SHARE * capacity)
 end
 
---- Decision before a lane (E7): drive it when it fits, shorten it when at least 10 percent of the capacity is free,
+--- Decision before a lane: drive it when it fits, shorten it when at least 10 percent of the capacity is free,
 --- dump first only when less than 10 percent is free.
 ---@return string DRIVE, SHORTEN or DUMP
 function RockPickerHopper.getDecisionBeforeLane(freeLitres, capacity, laneLitres)
@@ -60,7 +60,7 @@ function RockPickerHopper.getDecisionBeforeLane(freeLitres, capacity, laneLitres
     end
 end
 
---- During a pass: raise at once when the free capacity is at or below 1 percent (D10).
+--- During a pass: raise at once when the free capacity is at or below 1 percent.
 function RockPickerHopper.isFullDuringPass(freeLitres, capacity)
     return freeLitres <= RockPickerConstants.FULL_FREE_SHARE * capacity
 end

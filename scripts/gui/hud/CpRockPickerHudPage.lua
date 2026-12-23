@@ -1,4 +1,4 @@
---- Rock picker Hud page: stone clusters and area left on the field, m2 (rock picker spec E10), and the share
+--- Rock picker Hud page: stone clusters and area left on the field, m2, and the share
 --- cleared since the first scan.
 ---@class CpRockPickerHudPageElement : CpHudElement
 CpRockPickerHudPageElement = {}

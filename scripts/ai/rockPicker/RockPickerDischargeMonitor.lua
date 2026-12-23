@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure state machine of one ground dump (spec F18 as replaced by E8). No engine calls: the caller passes in
+--- Pure state machine of one ground dump. No engine calls: the caller passes in
 --- what the engine reports and executes the requests.
 ---
 --- * the no-progress clock starts only when the discharge state is GROUND and the tip animation has passed its
@@ -164,7 +164,7 @@ function RockPickerDischargeMonitor:update(dt, obs)
     return requests
 end
 
---- The rig may lower the picker or leave the dump line only now (E8).
+--- The rig may lower the picker or leave the dump line only now.
 ---@param obs table see update()
 function RockPickerDischargeMonitor.isSafeToMove(obs)
     return obs.isOff and obs.isTipClosed

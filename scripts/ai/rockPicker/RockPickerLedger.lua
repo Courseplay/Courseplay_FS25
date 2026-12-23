@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure per-cell book keeping of the rock picker job (spec D10, E3, E9, E10). No engine calls.
+--- Pure per-cell book keeping of the rock picker job. No engine calls.
 ---
 --- * a completed pass counts for the cells the work area covered; the rest of an interrupted pass is
 ---   "not covered" and does not count (full hopper, blocked)
@@ -116,7 +116,7 @@ function RockPickerLedger:reopen(reasons)
     return n
 end
 
---- Cells whose centre is within the radius of a heap are "under pile" (E9).
+--- Cells whose centre is within the radius of a heap are "under pile".
 function RockPickerLedger:excludeAround(center, radius)
     local excluded = {}
     for key, c in pairs(self.occupied) do
@@ -204,7 +204,7 @@ function RockPickerLedger.getClearedPercent(areaAtScan, areaLeft)
     return math.max(0, math.min(100, math.floor(100 * (1 - areaLeft / areaAtScan) + 0.5)))
 end
 
---- Rocks left on the field in m2, rounded, for the CpStatus slot (E10).
+--- Rocks left on the field in m2, rounded, for the CpStatus slot.
 function RockPickerLedger:getLeftOverArea()
     local total = self:getAreas()
     return math.floor(total + 0.5)

@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- Pure retry budget of the rock picker job (spec E5, E12). No engine calls.
+--- Pure retry budget of the rock picker job. No engine calls.
 ---
 --- Pathfinder failure: another lane, at most 3 failures in a row, then one rescan, then at most 3 more, then
 --- stop with the no-path message. A completed lane resets the budget.

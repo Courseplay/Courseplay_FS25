@@ -241,7 +241,7 @@ local function eachPoint(points, check)
 end
 
 --- The ground and objects next to the field under the outline grown by OUTSIDE_PLAN_MARGIN, as the real rig swings
---- wider than planned (bench E: the picker 12 degrees less behind the turn than the trailer model, about 1.2 m at its
+--- wider than planned (in a test run the picker 12 degrees less behind the turn than the trailer model, about 1.2 m at its
 --- corners). Points in the field are not asked.
 local function isGrownOutlineOnClearGround(outline, field)
     local o = field.outside
@@ -482,7 +482,7 @@ end
 
 --- Trailer model with the measured hitch (rig.hitch, in the tractor frame) and drawbar (rig.hitchToAxle): the picker
 --- axle follows the hitch point at the drawbar length (a pursuit curve, exact for any step), so an off-axle hitch
---- (Degelman: 0.77 m behind the direction node, Rig: log line of scatter-1221-d) is modelled, not only one at the
+--- (Degelman: 0.77 m behind the direction node, Rig: log line of a test run) is modelled, not only one at the
 --- direction node as in setTrailerHeadings. Sets tTrailer (the picker heading) on each point {x, y, t}.
 ---@param tTrailer number picker heading at the first point, default the tractor heading
 function G.simulateTrailer(rig, points, tTrailer)
@@ -555,7 +555,7 @@ function G.getHeadingChange(a, b)
     return abs(atan2(G.cross(a, b), G.dot(a, b)))
 end
 
---- Cheap approach cost from a pose to a goal pose (findings F9): the straight distance plus the arcs of turning
+--- Cheap approach cost from a pose to a goal pose: the straight distance plus the arcs of turning
 --- first towards the goal and then into the goal heading, each at the turning radius. O(1), no Dubins solution;
 --- used to rank every lane, the exact (Dubins) length only for the few cheapest.
 function G.getApproachCost(p, u, goal, h, turningRadius)
@@ -778,9 +778,9 @@ function G.getManeuverVias(start, goal, r)
 end
 
 --- The area the rig needs to turn back after the work-area centre reached the lane end (tractor at T): the U-turn
---- to the side of the turn (getUTurnExtents), and forward at least (turning radius + rig length) from the lane end
---- (E3). It also covers the rig at T.
---- Before (scatter-1221-b/c, field 44): the zone was one turning radius wide, a quarter turn. A pass ended in the
+--- to the side of the turn (getUTurnExtents), and forward at least (turning radius + rig length) from the lane end.
+--- It also covers the rig at T.
+--- Before (in test runs on field 44): the zone was one turning radius wide, a quarter turn. A pass ended in the
 --- narrowing south end of the field, where the forward only rig could not turn back inside the field: every search
 --- from there failed (maxDistance 30 to 33 m whatever the goal) and the job left the rest of the field.
 ---@param turnLeft boolean the side of the turn
@@ -809,7 +809,7 @@ end
 --- Rig poses
 ------------------------------------------------------------------------------------------------------------------------
 
---- Pose of the tractor direction node when the work-area centre is at P and the heading is u (C8).
+--- Pose of the tractor direction node when the work-area centre is at P and the heading is u.
 --- The offset is the measured work-area centre in the tractor frame, so centred, side-offset and towed
 --- pickers all work the same way.
 function G.getTractorPositionForWorkPoint(P, u, workOffset)
@@ -821,7 +821,7 @@ function G.getTractorPositionForDischargePoint(D, u, discharge)
     return G.offset(D, u, -discharge.forward, -discharge.left)
 end
 
---- Lead-in length: max(4 m, 2.5 x hitch to axle distance) (E6).
+--- Lead-in length: max(4 m, 2.5 x hitch to axle distance).
 --- The lead-in is never shorter than the lowering distance: the picker is lowered on the lead-in and must be down
 --- at the first stone cell.
 ---@param loweringDistance number|nil m, see AIDriveStrategyRockPicker:getLoweringDistance
@@ -831,7 +831,7 @@ function G.getLeadInLength(hitchToAxle, loweringDistance)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Heaps (E2)
+--- Heaps
 ------------------------------------------------------------------------------------------------------------------------
 
 --- Radius of a cone heap with the top at height h and the given surface angle.
@@ -848,7 +848,7 @@ function G.getExitForwardDistance(r, lateral)
     return sqrt(r * r - (r - lateral) * (r - lateral))
 end
 
---- Distance between two dump points on a line (E2): discharge node to tractor front + forward distance
+--- Distance between two dump points on a line: discharge node to tractor front + forward distance
 --- to turn the rig box clear of the heap + heap radius + buffer.
 ---@param nodeToFront number distance from the discharge node to the front of the rig, rig straight
 ---@param pickerHalfWidth number half width of the picker body
@@ -857,7 +857,7 @@ function G.getDumpSpacing(nodeToFront, r, heapRadius, pickerHalfWidth)
     return nodeToFront + G.getExitForwardDistance(r, lateral) + heapRadius + RockPickerConstants.HEAP_BUFFER
 end
 
---- Distance between two dump rows (E2).
+--- Distance between two dump rows.
 function G.getDumpRowDistance(heapRadius)
     return 2 * heapRadius + RockPickerConstants.HEAP_BUFFER
 end

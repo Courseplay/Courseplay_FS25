@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ]]
 
---- The rock picker job's own controller of the stone picker implement (spec F13). It never holds the speed and
+--- The rock picker job's own controller of the stone picker implement. It never holds the speed and
 --- never stops the job: the StonePickerController does both and hands a full picker to AutoDrive, so it is not
 --- used by this job. This controller only reads the picker and switches the ground discharge.
 ---@class RockPickerController : ImplementController
@@ -120,7 +120,7 @@ function RockPickerController:isRaised()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Measurement (spec A3, C8, E6, E2): everything in the tractor direction node frame, x left, z forward,
+--- Measurement: everything in the tractor direction node frame, x left, z forward,
 --- for the rig driving straight. Measured once on the field, after the picker was unfolded.
 ------------------------------------------------------------------------------------------------------------------------
 
@@ -222,7 +222,7 @@ function RockPickerController:measureRig()
         local terrainY = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, nx, 0, nz)
         discharge = { left = x, forward = z, height = math.max(0, ny - terrainY) }
     end
-    -- hitch to the picker's wheel axle, along the picker (E6)
+    -- hitch to the picker's wheel axle, along the picker
     local hitchToAxle = 0
     local inputJoint = implement.getActiveInputAttacherJoint and implement:getActiveInputAttacherJoint()
     if inputJoint then
@@ -265,7 +265,7 @@ function RockPickerController:measureRig()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Discharge (spec E8)
+--- Discharge
 ------------------------------------------------------------------------------------------------------------------------
 
 --- What the discharge monitor needs, read from the engine.

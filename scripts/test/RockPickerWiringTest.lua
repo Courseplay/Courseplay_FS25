@@ -173,7 +173,7 @@ function TestRockPickerSpec:testStartableOnlyWhenSelectedInHud()
 end
 
 --- Key bind and AutoDrive start: the owner's farm (5) as the HUD start and the other CP jobs, never the local
---- player's farm (2), spec E1.
+--- player's farm (2).
 function TestRockPickerSpec:testStartFarm()
     local log = {}
     sentEvents = {}
@@ -446,12 +446,12 @@ function TestRockPickerConfig:testJobParameterSetup()
     lu.assertStrContains(xml, 'classType="CpAIParameterPosition" name="fieldPosition" positionParameterType="FIELD_OR_SILO"')
     lu.assertStrContains(readFile('scripts/ai/jobs/CpJobParameters.lua'),
             'CpRockPickerJobParameters, "RockPickerJobParameterSetup.xml"')
-    -- the speeds (user, 2026-12-21: "20kph is fast for picking up rocks"), with their texts
+    -- the speeds (20 km/h is fast for picking up rocks), with their texts
     lu.assertStrContains(xml, 'name="pickingSpeed" min="2" max="25" default="8"')
     lu.assertStrContains(xml, 'name="fieldTransitSpeed" min="4" max="30" default="12"')
     local en = readFile('translations/translation_en.xml')
     local master = readFile('config/MasterTranslations.xml')
-    -- rocks to pick (the user, 2026-12-21: "just get large rocks or all rocks"), values as RockPickerConstants
+    -- rocks to pick (large rocks only or all rocks), values as RockPickerConstants
     lu.assertStrContains(xml, 'name="rockSize" default="1"')
     lu.assertStrContains(xml, '<Value name="ALL_ROCKS">1</Value>')
     lu.assertStrContains(xml, '<Value name="LARGE_ROCKS_ONLY">2</Value>')
@@ -478,7 +478,7 @@ function TestRockPickerConfig:testJobParameterSetup()
     end
 end
 
---- Rules that must hold in the shipped code (spec "rules that bite").
+--- Rules that must hold in the shipped code.
 function TestRockPickerConfig:testForbiddenPatterns()
     local files = { 'scripts/specializations/CpAIRockPicker.lua' }
     for _, f in ipairs(newFiles) do
@@ -496,7 +496,7 @@ function TestRockPickerConfig:testForbiddenPatterns()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
---- Shared pathfinder code the rock picker relies on (fix rows of the first in-game run, ab-1220-e/f)
+--- Shared pathfinder code the rock picker relies on (fixes from the first in-game run)
 ------------------------------------------------------------------------------------------------------------------------
 TestRockPickerPathfinder = {}
 
@@ -662,7 +662,7 @@ end
 
 --- With the flag (only the rock picker sets it) the box moves 2.58 m to the right of the hitch line, as wide as the
 --- implement: narrowed, it covered -2.79..-0.93 m of the real -4.23..-0.93 m and the pathfinder drove the picker side
---- over heaps (ab-1220-f).
+--- over heaps (seen in a test run).
 function TestRockPickerPathfinder:testTowedImplementSideOffsetMovesTheBoxWithTheFlag()
     local p, t, hitchOffset = towedImplementBox(true)
     lu.assertAlmostEquals(p.width, 1.65, 1e-9)
@@ -759,7 +759,7 @@ end
 --- true (TensionBelts:objectOverlapCallback, TensionBelts.lua:959), the stopping ones false
 --- (AIFieldCourseTurnCollisionCheck.lua:74). PathfinderCollisionDetector:_overlapBoxCallback returns nothing for the
 --- terrain (no fill type), the own rig and ignored nodes, so a box that touches the terrain first never sees the object
---- next to it. Bench C (fb23935c s1): the rig drove 1.8 m outside the field over a creek's collision (group 255) that
+--- next to it. In a test run the rig drove 1.8 m outside the field over a creek's collision (group 255) that
 --- the test's probe, which returns true for the terrain, found. The rock picker's detector sees every overlap.
 local function creekBoxHits(makeDetector)
     local hits
