@@ -38,6 +38,7 @@ function Course:init(vehicle, waypoints, temporary, first, last)
     self.workWidth = 0
     self.name = ''
     self.editedByCourseEditor = false
+    self.swathCourse = false
     self.nVehicles = 1
     -- only for logging purposes
     self.vehicle = vehicle
@@ -86,6 +87,14 @@ end
 
 function Course:wasEditedByCourseEditor()
     return self.editedByCourseEditor
+end
+
+function Course:setSwathCourse(isSwathCourse)
+    self.swathCourse = isSwathCourse == true
+end
+
+function Course:isSwathCourse()
+    return self.swathCourse == true
 end
 
 function Course:getAllWaypoints()
@@ -915,6 +924,7 @@ function Course:copy(vehicle, first, last)
     newCourse.nVehicles = self.nVehicles
     newCourse.workWidth = self.workWidth
     newCourse.numberOfHeadlands = self.numberOfHeadlands
+    newCourse.swathCourse = self.swathCourse
     if self.nVehicles > 1 then
         newCourse.multiVehicleData = self.multiVehicleData:copy()
     end
@@ -1589,6 +1599,7 @@ function Course:saveToXml(courseXml, courseKey)
     CpUtil.setXmlValue(courseXml, courseKey .. '#headlandClockwise', self.headlandClockwise)
     CpUtil.setXmlValue(courseXml, courseKey .. '#islandHeadlandClockwise', self.islandHeadlandClockwise)
     courseXml:setValue(courseKey .. '#wasEdited', self.editedByCourseEditor)
+    CpUtil.setXmlValue(courseXml, courseKey .. '#isSwathCourse', self.swathCourse)
     CpUtil.setXmlValue(courseXml, courseKey .. '#compacted', self.compacted)
     if self.nVehicles > 1 then
         self.multiVehicleData:setXmlValue(courseXml, courseKey, self.compacted)
@@ -1610,6 +1621,7 @@ function Course.createFromXml(vehicle, courseXml, courseKey)
     course.headlandClockwise = courseXml:getValue(courseKey .. '#headlandClockwise')
     course.islandHeadlandClockwise = courseXml:getValue(courseKey .. '#islandHeadlandClockwise')
     course.editedByCourseEditor = courseXml:getValue(courseKey .. '#wasEdited', false)
+    course.swathCourse = courseXml:getValue(courseKey .. '#isSwathCourse', false)
     course.compacted = courseXml:getValue(courseKey .. '#compacted', false)
     if course.nVehicles == 1 then
         -- for multi-vehicle courses, we load the multi-vehicle data and restore the current course
@@ -1637,6 +1649,7 @@ function Course:writeStream(vehicle, streamId, connection)
     CpUtil.streamWriteBool(streamId, self.islandHeadlandClockwise)
     streamWriteInt32(streamId, #self.waypoints or 0)
     streamWriteBool(streamId, self.editedByCourseEditor)
+    CpUtil.streamWriteBool(streamId, self.swathCourse)
     for i, p in ipairs(self.waypoints) do
         p:writeStream(streamId)
     end
@@ -1655,6 +1668,7 @@ function Course.createFromStream(vehicle, streamId, connection)
     course.islandHeadlandClockwise = CpUtil.streamReadBool(streamId)
     local numWaypoints = streamReadInt32(streamId)
     course.editedByCourseEditor = streamReadBool(streamId)
+    course.swathCourse = CpUtil.streamReadBool(streamId) or false
     for ix = 1, numWaypoints do
         table.insert(course.waypoints, Waypoint.createFromStream(streamId, ix))
     end

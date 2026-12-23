@@ -304,6 +304,10 @@
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_headland" text="розворотна смуга"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_center" text="основний маршрут"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_island" text="налаштування робіт навколо острівків"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_title" text="Автосканування валків"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_tooltip" text="Автоматично сканує валки на полі для прес-підбирачів, причепів-підбирачів і комбайнів із валковими жатками."/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_title" text="Автопересканування після проходу"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_tooltip" text="Після завершення курсу повторно сканує поле, щоб підібрати нові або залишені валки."/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_title" text="Робоча ширина"/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_tooltip" text="Робоча ширина обладнання. Значення: 0 - 50."/>
     <text name="CP_vehicle_courseGeneratorSetting_numberOfHeadlands_title" text="Кількість розворотних смуг"/>

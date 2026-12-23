@@ -304,6 +304,10 @@
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_headland" text="Settings headland"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_center" text="Settings center"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_island" text="Settings island"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_title" text="Auto-scan field swaths"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_tooltip" text="Automatically scans swaths on the field for balers, forage wagons, and combines with pickup headers."/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_title" text="Auto-rescan after pass"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_tooltip" text="Automatically rescans the field after finishing a swath course to pick up newly dropped or remaining swaths."/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_title" text="Work width"/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_tooltip" text="Working width. Value: 0 - 55"/>
     <text name="CP_vehicle_courseGeneratorSetting_numberOfHeadlands_title" text="Number of headlands"/>

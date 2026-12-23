@@ -165,6 +165,9 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/courseGenerator/CenterTwoSided.lua"/>
 		<sourceFile filename="scripts/courseGenerator/CenterPredefinedRows.lua"/>
 		<sourceFile filename="scripts/courseGenerator/CourseGeneratorInterface.lua"/>
+		<sourceFile filename="scripts/courseGenerator/swath/CpSwathScanner.lua"/>
+		<sourceFile filename="scripts/courseGenerator/swath/CpSwathSequencer.lua"/>
+		<sourceFile filename="scripts/courseGenerator/swath/CpSwathCourseGenerator.lua"/>
 
 		<sourceFile filename="scripts/field/CpFieldUtil.lua"/>
 		<sourceFile filename="scripts/field/CustomField.lua"/>

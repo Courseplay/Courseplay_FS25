@@ -304,6 +304,10 @@
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_headland" text="поворотная полоса"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_center" text="основной маршрут"/>
     <text name="CP_vehicle_courseGeneratorSetting_subTitle_island" text="настройки работ вокруг островков"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_title" text="Автосканирование валков"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathCourse_tooltip" text="Автоматически сканирует валки на поле для пресс-подборщиков, прицепов-подборщиков и комбайнов с валковыми жатками."/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_title" text="Автопересканирование после прохода"/>
+    <text name="CP_vehicle_courseGeneratorSetting_swathAutoRescan_tooltip" text="Повторно сканирует поле после завершения маршрута по валкам, чтобы подобрать новые или оставшиеся валки."/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_title" text="Рабочая ширина"/>
     <text name="CP_vehicle_courseGeneratorSetting_workWidth_tooltip" text="Рабочая ширина орудия. Значение: 0 - 50."/>
     <text name="CP_vehicle_courseGeneratorSetting_numberOfHeadlands_title" text="Количество разворотных полос"/>
