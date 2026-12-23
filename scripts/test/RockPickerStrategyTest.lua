@@ -1706,12 +1706,53 @@ function TestRockPickerStrategy:testAFullHopperIsNoFailedPass()
     lu.assertEquals(rest.failedPasses, 0)
 end
 
+--- A small heap between the corners of a box still blocks it: the check covers the whole box.
+function TestRockPickerStrategy:testASmallHeapInTheMiddleOfABoxBlocksTheNode()
+    newSim(120, 80, {})
+    local getRigOutlines = RockPickerGeometry.getRigOutlines
+    RockPickerGeometry.getRigOutlines = function() return {} end
+    local strategy = { rig = {}, isFreeOfHeaps = function(_, outlines)
+        local corner = outlines[1][1]
+        return not (corner.x == 4 and corner.y == 2)
+    end }
+    local ok, isGroundFree = pcall(AIDriveStrategyRockPicker.createHeapCheck, strategy, { x = 0, y = 0 },
+            { x = 1, y = 0 })
+    RockPickerGeometry.getRigOutlines = getRigOutlines
+    lu.assertTrue(ok, tostring(isGroundFree))
+    lu.assertFalse(isGroundFree({ { { x = 0.5, y = 0.5 }, { x = 10.5, y = 0.5 }, { x = 10.5, y = 6.5 },
+                                    { x = 0.5, y = 6.5 } } }))
+end
+
+--- A pass blocked with the picker down that covered nothing is a failed pass; a block on the way there is not.
+function TestRockPickerStrategy:testABlockedPassIsAFailedPass()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    local rest, done
+    run(40000, function(sim)
+        local s = sim.s
+        if not done and s.state == s.states.DRIVING_TO_LANE and s.currentLane then
+            done = true
+            s.state, s.isLowered = s.states.PICKING, true
+            rest = s:endPassEarly('blocked')
+            return true
+        end
+        return false
+    end)
+    lu.assertNotNil(rest)
+    lu.assertEquals(rest.failedPasses, 1)
+    lu.assertEquals(rest.blockedApproaches, 0)
+end
+
 --- What is left because it was blocked or missed twice is in the report the player sees.
 function TestRockPickerStrategy:testTheReportNamesWhatWasBlocked()
     newSim(120, 80, {})
     local strategy = { ledger = { getAreas = function()
         return 40, { [RockPickerLedger.BLOCKED] = 30, [RockPickerLedger.BLACKLISTED] = 10 }
     end } }
+    local sent
+    local broadcast, new = g_server, RockPickerReportEvent.new
+    g_server = { broadcastEvent = function() end }
+    RockPickerReportEvent.new = function(_, _, areas) sent = areas return {} end
     for k, v in pairs({ areas = {}, numPasses = 0, numDumps = 0, info = function() end,
                         stats = { lanesPlanned = 0, pathfinderCalls = 0, pathfinderFailures = 0, directDrives = 0,
                                   preparedHits = 0, preparedDiscards = 0, searchMsMax = 0, searchMsTotal = 0,
@@ -1721,7 +1762,10 @@ function TestRockPickerStrategy:testTheReportNamesWhatWasBlocked()
                         vehicle = { getName = function() return 'tractor' end } }) do
         strategy[k] = v
     end
-    AIDriveStrategyRockPicker.reportAreas(strategy)
+    local ok, err = pcall(AIDriveStrategyRockPicker.reportAreas, strategy)
+    g_server, RockPickerReportEvent.new = broadcast, new
+    lu.assertTrue(ok, tostring(err))
+    lu.assertEquals(sent[7], 40, 'the clients get both kinds')
     lu.assertStrContains(sim.notifications[#sim.notifications], 'left 40')
     lu.assertStrContains(sim.notifications[#sim.notifications], 'blocked 40')
 end
@@ -1816,6 +1860,77 @@ function TestRockPickerStrategy:testAShutWayToOneLaneDoesNotStopTheJob()
     lu.assertEquals(blocks, C.BLACKLIST_BLOCKED_APPROACHES)
     lu.assertEquals(sim.message.name, 'SUCCESS')
     lu.assertTrue(countStones() <= 20, 'the other lane was picked')
+end
+
+--- The way stays shut for good: the lane is given up, and the reopening before the finish does not end the job as
+--- blocked when the lane comes back.
+function TestRockPickerStrategy:testAWayShutForGoodDoesNotStopTheJobAfterTheReopening()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(40, 40, 60, 41)
+    addStones(40, 10, 60, 11)
+    local shut, blocks = nil, 0
+    run(60000, function(sim)
+        local s = sim.s
+        if s.state == s.states.DRIVING_TO_LANE and s.currentLane and not s.isLowered then
+            local cell = s.currentLane.cells[1]
+            shut = shut or cell.j
+            if cell.j == shut then
+                blocks = blocks + 1
+                s.blockCooldownMs = 0
+                s:onBlockingVehicle({ name = 'parked' }, false)
+            end
+        end
+        return false
+    end)
+    lu.assertTrue(blocks > C.BLACKLIST_BLOCKED_APPROACHES, 'the lane was tried again after the reopening')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
+    lu.assertTrue(countStones() <= 20, 'the other lane was picked')
+end
+
+--- A search to one heading of a cluster failed, the next heading's sweep hits a tree: a third, clear heading is
+--- still taken, and the blocked one stays blocked for the sweeps of these cells.
+function TestRockPickerStrategy:testABlockedClusterHeadingAfterAFailedSearchTriesTheOthers()
+    local cells = { { key = 'a', i = 1, j = 1 } }
+    local function sweep(h) return { id = 1, isCluster = true, cells = cells, h = h } end
+    local first, second, third = sweep({ x = 1, y = 0 }), sweep({ x = 0, y = 1 }), sweep({ x = 0, y = -1 })
+    local variants = { first, second, third }
+    for _, v in ipairs(variants) do v.variants = variants end
+    local strategy = setmetatable({ lanes = { second }, skipLanes = {}, laneTries = {}, failedEnds = {},
+                                    blockedHeadings = {} }, { __index = AIDriveStrategyRockPicker })
+    strategy.isLaneClear = function(_, l) return l == third end
+    strategy.debug = function() end
+    -- the search to the first heading failed: one try, its end noted
+    strategy:countFailedTry(first)
+    local ok, err = pcall(function()
+        strategy.failedEnds[strategy:getCellSetKey(first)] = { [string.format('%.0f', math.deg(RockPickerGeometry.toAngle(first.h)) % 360)] = true }
+    end)
+    lu.assertTrue(ok, tostring(err))
+    strategy:onLaneBlockedBySweep(second)
+    lu.assertEquals(strategy.lanes, { third })
+    -- the sweep now planned keeps the mark
+    local key = string.format('%.0f', math.deg(RockPickerGeometry.toAngle(second.h)) % 360)
+    lu.assertTrue(strategy:getBlockedHeadings(third)[key], 'the blocked heading is open again')
+end
+
+--- Something parked just ahead of the rig: no forward move, but the search that may reverse is tried before the lane
+--- is taken as out of reach.
+function TestRockPickerStrategy:testObstacleAtStartTriesReversing()
+    newSim(120, 80, { capacity = 4000, reverserNode = 'aiReverserNode' })
+    addStones(30, 30, 40, 31)
+    sim.directBlocked = true
+    table.insert(sim.obstacles, { x = 18, y = 10, r = 1 })
+    local reversing = 0
+    sim.obstacleAtStartFor = function(s)
+        if s.pathTarget and s.pathTarget.reverseSearch then
+            reversing = reversing + 1
+            return false
+        end
+        return sim.x < 12
+    end
+    run(40000)
+    lu.assertTrue((sim.numObstaclesAtStart or 0) >= 1)
+    lu.assertTrue(reversing >= 1, 'no search with reversing after the obstacle at start')
+    lu.assertEquals(sim.message.name, 'SUCCESS')
 end
 
 --- A cluster sweep that is rebuilt keeps the blocked approaches counted so far.

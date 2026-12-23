@@ -67,6 +67,7 @@ function AIDriveStrategyRockPicker:init(task, job)
     self.laneTries = {}
     --- cell set key -> {[direction key] = true}: the ends from which a search to the lane failed
     self.failedEnds = {}
+    self.blockedHeadings = {}
     self.failedSearchesInRow = 0
     self.recovery = RockPickerRecovery()
     self.dumpRecovery = RockPickerRecovery()
@@ -1038,7 +1039,7 @@ function AIDriveStrategyRockPicker:getOpenSweeps(lane, p, u)
     local failed = self.failedEnds[self:getCellSetKey(lane)] or {}
     local sweeps = {}
     for _, s in ipairs(lane.variants or { lane }) do
-        if not failed[getDirectionKey(s.h)] and not (lane.blockedSweeps and lane.blockedSweeps[getDirectionKey(s.h)]) then
+        if not failed[getDirectionKey(s.h)] and not self:getBlockedHeadings(s)[getDirectionKey(s.h)] then
             local _, _, TL = RockPickerPlanner.getLanePoses(s, self.rig, self.leadIn)
             table.insert(sweeps, { lane = s, cost = G.getApproachCost(p, u, TL, s.h, self.turningRadius) +
                     (s.reverseOut and C.REVERSE_OUT_PENALTY or 0) })
@@ -1276,29 +1277,48 @@ function AIDriveStrategyRockPicker:isLaneClear(lane)
     return false
 end
 
+--- The headings of a lane's cells whose sweep hit an obstacle, kept across the lanes built for these cells.
+---@return table heading key -> true
+function AIDriveStrategyRockPicker:getBlockedHeadings(lane)
+    local key = self:getCellSetKey(lane)
+    self.blockedHeadings[key] = self.blockedHeadings[key] or {}
+    return self.blockedHeadings[key]
+end
+
 --- A lane whose sweep hits an obstacle: other headings for a single-lane patch, clipping otherwise (E3).
 function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
-    -- a try for its cells (countFailedTry): other headings and the other end only on the first one
-    if self:countFailedTry(lane) > 1 then
+    -- a try for its cells (countFailedTry). The other headings of a cluster on every try but the last, the
+    -- alternative lanes and the other end only on the first one
+    local tries = self:countFailedTry(lane)
+    local headingsLeft = lane.isCluster and tries < self:getMaxTries(lane)
+    if tries > 1 and not headingsLeft then
         if self:leaveOverTriedCells(lane) == 0 then
             self.skipLanes[lane.id] = true
         end
         return
     end
     if lane.isCluster then
-        -- another heading through the cluster whose sweep is clear
-        lane.blockedSweeps = lane.blockedSweeps or {}
-        lane.blockedSweeps[getDirectionKey(lane.h)] = true
+        -- another heading through the cluster whose sweep is clear and no search has failed to
+        local blocked = self:getBlockedHeadings(lane)
+        local failed = self.failedEnds[self:getCellSetKey(lane)] or {}
+        blocked[getDirectionKey(lane.h)] = true
         for _, s in ipairs(lane.variants or {}) do
-            if not lane.blockedSweeps[getDirectionKey(s.h)] then
+            local key = getDirectionKey(s.h)
+            if not blocked[key] and not failed[key] then
                 if self:isLaneClear(s) then
-                    s.blockedSweeps = lane.blockedSweeps
                     self:debug('Lane %d blocked, using heading %.0f instead', lane.id, math.deg(G.toAngle(s.h)))
+                    -- a sweep over other cells of the cluster keeps the marks
+                    self.blockedHeadings[self:getCellSetKey(s)] = blocked
                     self:replaceLane(lane, { s })
                     return
                 end
-                lane.blockedSweeps[getDirectionKey(s.h)] = true
+                blocked[key] = true
             end
+        end
+        if tries > 1 then
+            -- every other heading is shut or out of reach for now: waits, then left over after its last try
+            self.skipLanes[lane.id] = true
+            return
         end
     elseif lane.isSingleLanePatch then
         for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self.field, self.rig, self.leadIn,
@@ -2361,6 +2381,10 @@ function AIDriveStrategyRockPicker:onPathfindingObstacleAtStart(controller, last
     end
     self.ignoredTrailerAtStart = false
     if self:startMovingForward('Obstacle at start') then
+        return
+    elseif self.pathTarget and (self.pathTarget.kind == 'lane' or self.pathTarget.kind == 'finish') and
+            self:startReverseSearch(self.pathTarget) then
+        -- something just ahead: the search that may reverse, as after any other failed search to a lane or the finish
         return
     elseif self.pathTarget and self.pathTarget.kind == 'finish' then
         -- the drive to the finish position is optional, as on a failed path to it: the work is done
@@ -3456,7 +3480,9 @@ function AIDriveStrategyRockPicker:reopenLeftOverCells()
     end
     self:discardPrepared()
     self.lanes, self.skipLanes, self.retryLanes = {}, {}, {}
-    self.laneTries, self.failedEnds = {}, {}
+    self.laneTries, self.failedEnds, self.blockedHeadings = {}, {}, {}
+    -- a way that is still shut counts from zero again, or the reopened lane would stop the job as blocked
+    self.recovery:onLaneCompleted()
     self.failedSearchesInRow, self.backOutsInRow = 0, 0
     self.replannedWithoutProgress = false
     self:startRescan()
