@@ -1201,6 +1201,12 @@ function AIDriveStrategyUnloadCombine:onLastWaypointPassed()
     elseif self.state == self.states.BACKING_UP_FOR_REVERSING_COMBINE then
         self:setNewState(self.stateAfterMovedOutOfWay)
         self:startRememberedCourse()
+    elseif self.state == self.states.MOVING_BACK_WITH_TRAILER_FULL then
+        -- The harvester may keep moving, so its relative distance need not reach
+        -- the clearance threshold. Never extend this finite reverse manoeuvre
+        -- beyond its last waypoint; hand over to the normal unloading flow.
+        self:debug('Full-trailer reverse course finished, starting trailer unload')
+        self:startUnloadingTrailers()
     elseif self.state == self.states.MOVING_BACK_BEFORE_PATHFINDING then
         if self.state.properties.pathfinderController then
             self:debug('Retry last pathfinding after moved back a bit')
