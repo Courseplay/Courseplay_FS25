@@ -1125,5 +1125,7 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
-  </texts>
+      <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Abfahrer links/rechts"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Zusätzlicher seitlicher Abfahrerversatz am manuell gefahrenen Drescher: rechts (+), links (-). Der Versatz am Abfahrer bleibt zusätzlich wirksam."/>
+</texts>
 </l10n>

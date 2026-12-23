@@ -187,8 +187,11 @@ function CpManualCombineProxy:getPipeOffset(additionalOffsetX, additionalOffsetZ
     if self.pipeSpec and not self:isManualChopper() and not self:hasAutoAimPipe() then
         -- Measured during vehicle setup, independently of a CP fieldwork job.
         -- A folded pipe node is not the receiving position for an approaching trailer.
-        pipeOffsetX = self.vehicle:getCpSettings().pipeOffsetX:getValue()
-        pipeOffsetZ = self.vehicle:getCpSettings().pipeOffsetZ:getValue()
+        local settings = self.vehicle:getCpSettings()
+        -- Match the unloader's existing sign convention: positive moves right.
+        -- This is an additional receiver offset, never a change to the pipe measurement.
+        pipeOffsetX = settings.pipeOffsetX:getValue() - settings.manualCombineUnloaderOffsetX:getValue()
+        pipeOffsetZ = settings.pipeOffsetZ:getValue()
     elseif self.pipeSpec then
         local pipeNode = self.pipeSpec.nodes and self.pipeSpec.nodes[1]
         if pipeNode and pipeNode.node and entityExists(pipeNode.node) then

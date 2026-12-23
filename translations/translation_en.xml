@@ -1141,5 +1141,7 @@ Now your selection should look similar to the image.
     <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
-  </texts>
+      <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
+</texts>
 </l10n>

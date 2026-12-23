@@ -80,6 +80,12 @@ function CpFieldWorkHudPageElement:setupElements(baseHud, vehicle, lines, wMargi
                                                         
     CpGuiUtil.addCopyCourseBtn(self, baseHud, vehicle, lines, wMargin, hMargin, 1)
 
+    -- Use the standard incremental controls, with no second label on the shared row.
+    self.manualUnloaderOffsetXBtn = baseHud:addLineTextButtonWithIncrementalButtons(self, 1,
+        CpBaseHud.defaultFontSize, vehicle:getCpSettings().manualCombineUnloaderOffsetX)
+    self.manualUnloaderOffsetXBtn:setTextDetails("", "")
+    self.manualUnloaderOffsetXBtn:setVisible(false)
+
     --- Unloader toggle — line 1 left side, combined label+state text, shares the row with copy/paste icons
     self.callManualUnloaderBtn = baseHud:addLeftLineTextButton(self, 1, CpBaseHud.defaultFontSize,
         function(vehicle)
@@ -143,13 +149,25 @@ function CpFieldWorkHudPageElement:updateContent(vehicle, status)
         local isCallActive = vehicle.cpIsManualCombineCallingUnloader and vehicle:cpIsManualCombineCallingUnloader()
         local showBtn = vehicle.cpCanCallManualUnloader and vehicle:cpCanCallManualUnloader() and not CpBaseHud.courseCache
         self.callManualUnloaderBtn:setVisible(showBtn)
+        local offset = vehicle:getCpSettings().manualCombineUnloaderOffsetX
+        local showOffset = showBtn and offset:getIsVisible()
+        self.manualUnloaderOffsetXBtn:setVisible(showOffset)
+        if showOffset then
+            self.manualUnloaderOffsetXBtn:setTextDetails("", offset:getString())
+            self.manualUnloaderOffsetXBtn:setDisabled(offset:getIsDisabled())
+            -- The copy icon occupies the same right-hand area; the cache UI keeps priority.
+            self.copyButton:setVisible(false)
+        end
         if showBtn then
             local label = g_i18n:getText("CP_callManualUnloader")
             local waitingForUnloader = isCallActive and vehicle:getIsCpInfoTextActive(
                 InfoTextManager.NO_MANUAL_UNLOADER_AVAILABLE)
             -- An outstanding call must remain clickable so the player can cancel it.
             if waitingForUnloader then
-                self.callManualUnloaderBtn:setTextDetails(g_i18n:getText("CP_infoTexts_noManualUnloaderAvailable"))
+                -- Keep the compact call label beside the offset; the reason remains in the info panel.
+                local text = showOffset and (label .. " " .. g_i18n:getText("CP_callManualUnloaderActive")) or
+                    g_i18n:getText("CP_infoTexts_noManualUnloaderAvailable")
+                self.callManualUnloaderBtn:setTextDetails(text)
                 self.callManualUnloaderBtn:setTextColorChannels(unpack(CpBaseHud.SEMI_ON_COLOR))
             elseif isCallActive then
                 self.callManualUnloaderBtn:setTextDetails(label .. " " .. g_i18n:getText("CP_callManualUnloaderActive"))

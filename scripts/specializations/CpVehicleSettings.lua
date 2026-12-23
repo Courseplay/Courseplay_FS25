@@ -624,3 +624,15 @@ function CpVehicleSettings:isManualChopperSideVisible()
     local implement = AIUtil.getImplementOrVehicleWithSpecialization(self, Combine)
     return implement ~= nil and ImplementUtil.isChopper(implement)
 end
+
+--- A shared vehicle setting; the server applies it only through the manual fixed-pipe proxy.
+function CpVehicleSettings:isManualCombineUnloaderOffsetVisible()
+    if not self.cpCanCallManualUnloader or not self:cpCanCallManualUnloader() then return false end
+    for _, implement in ipairs(self:getChildVehicles()) do
+        if implement.spec_combine and implement.spec_pipe then
+            return not ImplementUtil.isChopper(implement) and
+                (implement.spec_pipe.numAutoAimingStates or 0) == 0
+        end
+    end
+    return false
+end
