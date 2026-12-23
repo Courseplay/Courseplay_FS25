@@ -3563,7 +3563,7 @@ function AIDriveStrategyRockPicker:reportAreas()
             byReason[RockPickerLedger.UNDER_PILE] or 0, byReason[RockPickerLedger.NEXT_TO_OBJECT] or 0,
             self.areas.sparse or 0, (byReason[RockPickerLedger.BLOCKED] or 0) +
             (byReason[RockPickerLedger.BLACKLISTED] or 0))
-    self:info('%s (blacklisted %.0f m2, blocked %.0f m2, %d passes, %d dumps)', text,
+    self:info('%s (blacklisted %.1f m2, blocked %.1f m2, %d passes, %d dumps)', text,
             byReason[RockPickerLedger.BLACKLISTED] or 0, byReason[RockPickerLedger.BLOCKED] or 0,
             self.numPasses, self.numDumps)
     local st = self.stats

@@ -439,6 +439,23 @@ function TestRockPickerConfig:testTranslations()
 end
 
 --- The job parameters: drive-to start position and field position, nothing else.
+-- a quarter of a square metre (one stone pixel) left over must not be reported as nothing left
+function testFinishReportShowsASmallAreaLeft()
+    for _, file in ipairs({ 'translations/translation_en.xml', 'config/MasterTranslations.xml' }) do
+        local xml = readFile(file)
+        local found = 0
+        for text in xml:gmatch('(Large rocks left: [^"<\n]*)') do
+            found = found + 1
+            lu.assertStrContains(string.format(text, 0.25, 0, 0.25, 0, 0, 0, 0), 'left: 0.2 m2')
+        end
+        for text in xml:gmatch('([Rr]ocks left: %%[^"<\n]*not pickable[^"<\n]*)') do
+            found = found + 1
+            lu.assertStrContains(string.format(text, 0.25, 0, 0.25, 0, 0, 0, 0), 'left: 0.2 m2')
+        end
+        lu.assertTrue(found >= 2, file)
+    end
+end
+
 function TestRockPickerConfig:testJobParameterSetup()
     local xml = readFile('config/jobParameters/RockPickerJobParameterSetup.xml')
     lu.assertStrContains(xml, 'prefixText="CP_rockPickerJobParameters_"')
