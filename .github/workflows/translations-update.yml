@@ -18,6 +18,9 @@ on:
     # Allows you to run this workflow manually from the Actions tab
     workflow_dispatch:
 
+permissions:
+    contents: write
+
 
 # The list of jobs this workflow executes
 jobs:
@@ -31,8 +34,6 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v7
               with:
-                  repository: ${{ github.event.pull_request.head.repo.full_name }}
-                  ref: ${{ github.event.pull_request.head.ref }}
                   fetch-depth: 0
             - name: Setup python
               uses: actions/setup-python@v7
@@ -51,8 +52,6 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v7
               with:
-                  repository: ${{ github.event.pull_request.head.repo.full_name }}
-                  ref: ${{ github.event.pull_request.head.ref }}
                   fetch-depth: 0
             - name: Setup node
               uses: actions/setup-node@v7
@@ -80,8 +79,6 @@ jobs:
           - name: Checkout repository
             uses: actions/checkout@v7
             with:
-                repository: ${{ github.event.pull_request.head.repo.full_name }}
-                ref: ${{ github.event.pull_request.head.ref }}
                 fetch-depth: 0
           #Pulls the translation changes from above.
           - name: Pull changes
