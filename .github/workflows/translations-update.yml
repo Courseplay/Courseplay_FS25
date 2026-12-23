@@ -5,7 +5,7 @@
 # Original implementation by: https://github.com/Thodor12
 
 # The workflow name
-name: Update-translations
+name: Update Translations
 
 # Controls when the workflow will run
 on: 
@@ -20,7 +20,6 @@ on:
 
 permissions:
     contents: write
-
 
 # The list of jobs this workflow executes
 jobs:

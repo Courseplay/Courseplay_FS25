@@ -1,5 +1,5 @@
 # The workflow name
-name: Run unit tests
+name: Unit Tests
 
 # Controls when the workflow will run
 # - push will trigger when a push to any branch is made (only when any lua file is changed)
