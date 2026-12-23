@@ -1307,18 +1307,16 @@ function AIDriveStrategyRockPicker:onLaneBlockedBySweep(lane)
             if not blocked[key] and not failed[key] then
                 if self:isLaneClear(s) then
                     self:debug('Lane %d blocked, using heading %.0f instead', lane.id, math.deg(G.toAngle(s.h)))
-                    -- a sweep over other cells of the cluster keeps the marks
-                    self.blockedHeadings[self:getCellSetKey(s)] = blocked
+                    -- a sweep over other cells of the cluster gets the marks too
+                    local marks = self:getBlockedHeadings(s)
+                    for k in pairs(blocked) do
+                        marks[k] = true
+                    end
                     self:replaceLane(lane, { s })
                     return
                 end
                 blocked[key] = true
             end
-        end
-        if tries > 1 then
-            -- every other heading is shut or out of reach for now: waits, then left over after its last try
-            self.skipLanes[lane.id] = true
-            return
         end
     elseif lane.isSingleLanePatch then
         for _, option in ipairs(RockPickerPlanner.getAlternativeLanes(lane, self.field, self.rig, self.leadIn,

@@ -1912,6 +1912,42 @@ function TestRockPickerStrategy:testABlockedClusterHeadingAfterAFailedSearchTrie
     lu.assertTrue(strategy:getBlockedHeadings(third)[key], 'the blocked heading is open again')
 end
 
+--- A later blocked try with no clear heading left leaves the cells over as blocked: a lane with every heading
+--- marked is never chosen again, so it would stay in the plan unreported.
+function TestRockPickerStrategy:testALaterBlockedTryWithNoHeadingLeftLeavesTheCellsOver()
+    local cells = { { key = 'a', i = 1, j = 1 } }
+    local first = { id = 1, isCluster = true, cells = cells, h = { x = 1, y = 0 } }
+    local second = { id = 2, isCluster = true, cells = cells, h = { x = 0, y = 1 } }
+    first.variants = { first, second }
+    second.variants = first.variants
+    local excluded
+    local strategy = setmetatable({ lanes = { second }, skipLanes = {}, laneTries = {}, failedEnds = {},
+                                    blockedHeadings = {},
+                                    ledger = { exclude = function(_, c, why) excluded = { c, why } end } },
+            { __index = AIDriveStrategyRockPicker })
+    strategy.isLaneClear = function() return false end
+    strategy.debug, strategy.info = function() end, function() end
+    strategy:countFailedTry(first)
+    strategy.failedEnds[strategy:getCellSetKey(first)] = { ['0'] = true }
+    strategy:onLaneBlockedBySweep(second)
+    lu.assertEquals(strategy.lanes, {})
+    lu.assertEquals(excluded, { cells, RockPickerLedger.BLOCKED })
+end
+
+--- A heading switch to a sweep over other cells adds the marks, it does not drop the ones those cells have.
+function TestRockPickerStrategy:testAHeadingSwitchKeepsTheMarksOfTheOtherCells()
+    local first = { id = 1, isCluster = true, cells = { { key = 'a', i = 1, j = 1 } }, h = { x = 1, y = 0 } }
+    local second = { id = 2, isCluster = true, cells = { { key = 'b', i = 2, j = 1 } }, h = { x = 0, y = 1 } }
+    first.variants = { first, second }
+    local strategy = setmetatable({ lanes = { first }, skipLanes = {}, laneTries = {}, failedEnds = {},
+                                    blockedHeadings = {} }, { __index = AIDriveStrategyRockPicker })
+    strategy.isLaneClear = function() return true end
+    strategy.debug = function() end
+    strategy:getBlockedHeadings(second)['270'] = true
+    strategy:onLaneBlockedBySweep(first)
+    lu.assertEquals(strategy:getBlockedHeadings(second), { ['0'] = true, ['270'] = true })
+end
+
 --- Something parked just ahead of the rig: no forward move, but the search that may reverse is tried before the lane
 --- is taken as out of reach.
 function TestRockPickerStrategy:testObstacleAtStartTriesReversing()
