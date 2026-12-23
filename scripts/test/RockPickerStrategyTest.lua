@@ -4757,4 +4757,18 @@ function TestRockPickerStrategy:testAPartialDumpGoesOnAlongTheLine()
     lu.assertEquals(s.dumpSearch.line, candidate.line)
 end
 
+-- only a dump that put stones down uses the line up
+function TestRockPickerStrategy:testOnlyARealDumpMarksItsLine()
+    for _, litres in ipairs({ 10, 0 }) do
+        local s = driving()
+        local candidate = s.dumpSites:getNextCandidate(s:getPose(), s:getHeapProbe())
+        s.dumpCandidate = candidate
+        s.monitor = { update = function() return {} end, isDone = function() return true end,
+                      getResult = function() return 'STUCK' end, getDischargedLitres = function() return litres end }
+        s.state = s.states.DUMPING
+        s:updateDump(50)
+        lu.assertEquals(candidate.line.used == true, litres > 0)
+    end
+end
+
 os.exit(lu.LuaUnit.run())
