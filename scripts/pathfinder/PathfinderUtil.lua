@@ -67,13 +67,14 @@ function PathfinderUtil.VehicleData:init(vehicle, withImplements, buffer)
             if self.towedImplement.rootNode then
                 -- for implements which are not centered on the hitch point, such as bale wrappers in the working position
                 towedImplementSideOffset, _, _ = localToLocal(inputAttacherJoint.node, self.towedImplement.rootNode, 0, 0, 0)
-                dLeft = dLeft - towedImplementSideOffset
-                dRight = dRight + towedImplementSideOffset
             end
         else
             self.hitchOffset = self.dRear
         end
         self.towedImplementOverlapBoxParams = self:calculateOverlapBoxParams(dFront, dRear, dLeft, dRight)
+        -- move the box, keeping its width: an offset implement may be completely on one side of the hitch
+        local box = self.towedImplementOverlapBoxParams
+        box.xOffset = box.xOffset - towedImplementSideOffset
         PathfinderUtil.logger:debug(vehicle, 'trailer for the pathfinding is %s, hitch offset is %.1f, side offset is %.1f',
                 self.towedImplement:getName(), self.hitchOffset, towedImplementSideOffset)
     end
