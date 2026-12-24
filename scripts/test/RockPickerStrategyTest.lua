@@ -2718,8 +2718,8 @@ function TestRockPickerStrategy:testLongApproachSearchGetsTheLongBudget()
     lu.assertEquals(first.context._maxIterations, C.PATH_MAX_ITERATIONS_LONG)
 end
 
---- A rig that turns wide needs a long loop even to a near goal (the Degelman rockKing: 15 m radius, 7 of 12
---- searches to lanes 8 to 11 m away failed at 2000 iterations, rockking-mini-1224-142729): the long budget
+--- A rig that turns wide needs a long loop even to a near goal (the Degelman rockKing: 15 m radius, 4 of 8 forward
+--- searches failed at 2000 iterations, all to lanes 8 to 11 m away, rockking-mini-1224-142729): the long budget
 function TestRockPickerStrategy:testWideTurningRigGetsTheLongSearchBudget()
     newSim(120, 80, { capacity = 4000 })
     addStones(60, 40, 70, 41)

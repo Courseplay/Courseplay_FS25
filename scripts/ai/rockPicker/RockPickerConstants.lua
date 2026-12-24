@@ -248,8 +248,9 @@ RockPickerConstants = {
     --- middle part and both hybrid ends with the same budget, PathfinderUtil.lua:450).
     PATH_LONG_SEARCH_DISTANCE = 50,
     --- A rig with a larger turning radius, m, gets the long budget for every search: it needs a long loop even to a
-    --- near goal. In a test run the Degelman rockKing (15 m) failed 7 of 12 lane searches, most to goals 8 to 11 m
-    --- away, at 2000 iterations; the Degelman rockPicker turns 8 m. No source for the value.
+    --- near goal. In a test run the Degelman rockKing (15 m) failed 4 of 8 forward lane searches, to goals 8 to 11 m
+    --- away, at 2000 iterations; that the budget was the cause is not shown. The Degelman rockPicker turns 8 m. No
+    --- source for the value.
     PATH_SHORT_SEARCH_MAX_RADIUS = 10,
     --- Forward only manoeuvres tried before a search (in a test run 31 of 33 searches failed, nearly all to a goal
     --- 6 to 11 m away with the heading reversed, next to the field edge): Dubins paths of every word, direct and
