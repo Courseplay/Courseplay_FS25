@@ -15,7 +15,6 @@ require('RockPickerRecovery')
 require('RockPickerSession')
 require('RockPickerDischargeMonitor')
 require('RockPickerDumpSites')
-require('RockPickerCollision')
 require('RockPickerScanner')
 -- the engine's event base class, for scripts/events/RockPickerReportEvent.lua
 Event = { new = function(mt) return setmetatable({}, mt) end }
