@@ -1835,9 +1835,11 @@ function AIDriveStrategyRockPicker:isReverseCourseOk(course)
 end
 
 --- Search budget: the long one for a dump or finish path and for a lane approach farther than
---- PATH_LONG_SEARCH_DISTANCE (in a test run a 226 m lane search failed at 2000 iterations).
+--- PATH_LONG_SEARCH_DISTANCE (in a test run a 226 m lane search failed at 2000 iterations), and for a lane approach
+--- of a rig turning wider than PATH_SHORT_SEARCH_MAX_RADIUS.
 function AIDriveStrategyRockPicker:getMaxIterations(kind, from, goalPoint)
-    if kind == 'lane' and G.distance(from, goalPoint) <= C.PATH_LONG_SEARCH_DISTANCE then
+    if kind == 'lane' and self.turningRadius <= C.PATH_SHORT_SEARCH_MAX_RADIUS and
+            G.distance(from, goalPoint) <= C.PATH_LONG_SEARCH_DISTANCE then
         return C.PATH_MAX_ITERATIONS
     end
     return C.PATH_MAX_ITERATIONS_LONG

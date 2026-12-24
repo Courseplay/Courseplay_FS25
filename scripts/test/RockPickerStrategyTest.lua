@@ -2718,6 +2718,20 @@ function TestRockPickerStrategy:testLongApproachSearchGetsTheLongBudget()
     lu.assertEquals(first.context._maxIterations, C.PATH_MAX_ITERATIONS_LONG)
 end
 
+--- A rig that turns wide needs a long loop even to a near goal (the Degelman rockKing: 15 m radius, 7 of 12
+--- searches to lanes 8 to 11 m away failed at 2000 iterations, rockking-mini-1224-142729): the long budget
+function TestRockPickerStrategy:testWideTurningRigGetsTheLongSearchBudget()
+    newSim(120, 80, { capacity = 4000 })
+    addStones(60, 40, 70, 41)
+    run(50)
+    local s = sim.s
+    local from, near = { x = 10, y = 10 }, { x = 20, y = 10 }
+    for radius, budget in pairs({ [8] = C.PATH_MAX_ITERATIONS, [15] = C.PATH_MAX_ITERATIONS_LONG }) do
+        s.turningRadius = radius
+        lu.assertEquals(s:getMaxIterations('lane', from, near), budget, 'radius ' .. radius)
+    end
+end
+
 --- No forward path to the only lane: the fallback search may reverse (the Degelman tool has a reverser node,
 --- rockPicker.xml toolReverserDirectionNode), and the stones are picked. Before, the lane was left over.
 function TestRockPickerStrategy:testReverseFallbackWhenNoForwardPath()
