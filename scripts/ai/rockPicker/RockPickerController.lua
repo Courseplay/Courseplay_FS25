@@ -213,6 +213,16 @@ function RockPickerController:measureRig()
         box.front, box.back = math.max(box.front, z), math.min(box.back, z)
         box.left, box.right = math.max(box.left, x), math.min(box.right, x)
     end
+    -- the size is the folded one for a picker with unfolding rakes (Elho Scorpio 550: 2.8 m, its work areas 5.11 m):
+    -- at the sides the box also covers the work areas and the engine's AI markers
+    box.left, box.right = math.max(box.left, maxX), math.min(box.right, minX)
+    if implement.getAIMarkers then
+        local leftMarker, rightMarker = implement:getAIMarkers()
+        for _, marker in pairs({ leftMarker, rightMarker }) do
+            local x = nodeToTractor(transform, marker, implement.rootNode)
+            box.left, box.right = math.max(box.left, x), math.min(box.right, x)
+        end
+    end
     -- discharge node
     local discharge
     local dischargeNode = self:getDischargeNode()

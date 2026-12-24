@@ -1456,6 +1456,59 @@ function TestControllerObservation:testWorkAreaReady()
     g_currentMission = oldMission
 end
 
+--- measureRig on a picker lying along +z of the tractor frame (identity transform): size box 2.8 m wide, the three
+--- work areas and the AI markers given as lateral positions in m
+local function measureLateral(size, workLeft, workRight, markers)
+    loadController()
+    WorkAreaType = { STONEPICKER = 11 }
+    local saved = { localToLocal, PathfinderUtil, AIUtil }
+    localToLocal = function(node) return node.x, 0, node.z end
+    local params = { zOffset = 1, length = 2, xOffset = 0, width = 1.3 }
+    PathfinderUtil = { VehicleData = function()
+        return { calculateSizeOfObjectList = function() return {} end, calculateOverlapBoxParams = function() return params end }
+    end }
+    AIUtil = { getTurningRadius = function() return 8 end }
+    local implement = picker(0)
+    implement.size = size
+    implement.rootNode = {}
+    implement.spec_workArea = { workAreas = { { type = 11, start = { x = workRight, z = -4 },
+        width = { x = workLeft, z = -4 }, height = { x = workRight, z = -4.4 } } } }
+    if markers then
+        implement.getAIMarkers = function() return { x = markers[1], z = -4 }, { x = markers[2], z = -4 }, {} end
+    end
+    local c = RockPickerController({ getAIDirectionNode = function() return {} end }, implement)
+    c.vehicle = { getAIDirectionNode = function() return {} end }
+    c.implement = implement
+    c.createPickerToTractorTransform = function() return function(x, z) return x, z end, nil end
+    c.info = function() end
+    local rig = c:measureRig()
+    localToLocal, PathfinderUtil, AIUtil = saved[1], saved[2], saved[3]
+    return rig.boxes[2]
+end
+
+--- Elho Scorpio 550: the size is the folded 2.8 m, the unfolded rake arms reach further (work areas 5.11 m, markers
+--- 5.5 m). With the size alone the rig drove the arms into a parked tractor (scorpio-mini-1224-132017).
+function TestControllerObservation:testPickerBoxCoversUnfoldedTool()
+    local size = { width = 2.8, length = 6.6, lengthOffset = 0.25 }
+    local box = measureLateral(size, 2.555, -2.555, { 2.75, -2.75 })
+    lu.assertAlmostEquals(box.left, 2.75, 1e-9)
+    lu.assertAlmostEquals(box.right, -2.75, 1e-9)
+    box = measureLateral(size, 2.555, -2.555, nil)
+    lu.assertAlmostEquals(box.left, 2.555, 1e-9)
+    lu.assertAlmostEquals(box.right, -2.555, 1e-9)
+    -- the length stays the size's
+    lu.assertAlmostEquals(box.front, 3.55, 1e-9)
+    lu.assertAlmostEquals(box.back, -3.05, 1e-9)
+end
+
+--- A tool inside its size box (the Degelman rockPicker: offset to the right) keeps the size box
+function TestControllerObservation:testPickerBoxOfToolInsideItsSize()
+    local size = { width = 3.3, length = 5.45, widthOffset = -2.6 }
+    local box = measureLateral(size, -1.6, -3.6, { -1.6, -3.6 })
+    lu.assertAlmostEquals(box.left, -0.95, 1e-9)
+    lu.assertAlmostEquals(box.right, -4.25, 1e-9)
+end
+
 function TestControllerObservation:testTipOpen()
     loadController()
     local implement = picker(50)
