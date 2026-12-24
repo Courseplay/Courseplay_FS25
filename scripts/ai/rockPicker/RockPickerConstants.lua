@@ -68,8 +68,9 @@ RockPickerConstants = {
     --- m beyond the checked ground cell that must be free of objects (trees, buildings, fences, static objects,
     --- vehicles, placeables: the pathfinder's own collision flags, CpUtil.getDefaultCollisionFlags). The rig box edges
     --- are checked every OUTSIDE_SAMPLE_SPACING; half a cell plus this covers the box between two samples and up to
-    --- 1.5 m inside its edges (the tractor and the picker boxes are at most 3 m wide). In a test run the test's
-    --- 0.3 m probe touched an object 1.2 to 1.8 m outside the field under the rig while the ground check said clear.
+    --- 1.5 m inside its edges, so all of a box up to 3 m wide. A wider one (unfolded rakes, 5.5 m) has its middle
+    --- covered by its front and back edges as they pass over the ground, not at a single standing pose. In a test run
+    --- the test's 0.3 m probe touched an object 1.2 to 1.8 m outside the field under the rig while the ground check said clear.
     --- No source for the value.
     OUTSIDE_OBJECT_CLEARANCE = 1,
     --- ms a ground check result is kept: vehicles move, the ground is read again after this; no source
