@@ -90,12 +90,20 @@ function AIParameterSettingList.getAreaText(value, precision)
 	return g_i18n:formatArea(value, 1, true)
 end
 
+function AIParameterSettingList.getSecondsText(value)
+	if value == 0 then
+		return g_i18n:getText("CP_deactivated")
+	end
+	return string.format("%d %s", value, g_i18n:getText("CP_unit_second"))
+end
+
 AIParameterSettingList.UNITS_TEXTS = {
 	AIParameterSettingList.getSpeedText, --- km/h
 	AIParameterSettingList.getDistanceText, --- m
 	AIParameterSettingList.getAreaText, --- ha/arcs
 	function (value, precision) return string.format("%d", value) .. "%" end,			--- percent
-	function (value, precision) return string.format("%d", value) .. "°" end			--- degrees
+	function (value, precision) return string.format("%d", value) .. "°" end,			--- degrees
+	AIParameterSettingList.getSecondsText --- seconds
 }
 
 AIParameterSettingList.UNITS_CONVERSION = {

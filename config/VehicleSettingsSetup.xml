@@ -91,6 +91,8 @@
 				 onChangeCallback="cpShowWorkWidth" isVisible="areCombineUnloaderSettingsVisible" />
 		<!-- Full threshold -->
 		<Setting classType="AIParameterSettingList" name="fullThreshold" min="40" max="100" incremental="5" default="85" unit="4" isVisible="areCombineUnloaderSettingsVisible"/>
+		<!-- Post-unload wait delay -->
+		<Setting classType="AIParameterSettingList" name="postUnloadDelay" min="0" max="30" incremental="1" default="0" unit="6" isVisible="areCombineUnloaderSettingsVisible"/>
 		<!--Silage additives needed?-->
 		<Setting classType="AIParameterBooleanSetting" name="useAdditiveFillUnit" defaultBool="false" isVisible="isAdditiveFillUnitSettingVisible" isExpertModeOnly="true"/>
 		<Setting classType="AIParameterSettingList" name="refillOnTheField" isVisible="isRefillOnTheFieldSettingVisible" default="0">

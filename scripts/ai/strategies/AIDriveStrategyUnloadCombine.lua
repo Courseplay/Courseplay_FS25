@@ -134,6 +134,7 @@ AIDriveStrategyUnloadCombine.UNLOAD_TYPES = {
 ---------------------------------------------
 AIDriveStrategyUnloadCombine.myStates = {
     IDLE = { fuelSaveAllowed = true }, --- Only allow fuel save, if the unloader is waiting for a combine.
+    WAITING_AFTER_UNLOAD = {},
     WAITING_FOR_PATHFINDER = {},
     MOVING_BACK_BEFORE_PATHFINDING = { pathfinderController = nil, pathfinderContext = nil }, -- there is an obstacle ahead, move back a bit so the pathfinder can succeed
     --- States to maneuver away from combines and so on.
@@ -217,6 +218,9 @@ function AIDriveStrategyUnloadCombine:init(task, job)
     -- off-track guard in update() stays active even after the proxy is deleted on release.
     self.servingManualCombine = false
     self.movingAwayDelay = CpTemporaryObject(false)
+    self.postUnloadWaitTimer = CpTemporaryObject(false)
+    self.postUnloadNextAction = nil
+    self.postUnloadNextVehicle = nil
     self.checkForTrailerToUnloadTo = CpTemporaryObject(true)
     self.unloadTargetType = self.UNLOAD_TYPES.COMBINE
     --- Register all active unloaders here to access them fast.
@@ -554,11 +558,43 @@ function AIDriveStrategyUnloadCombine:getDriveData(dt, vX, vY, vZ)
         if self:isDriveUnloadNowRequested() then
             self:debug('Drive unload now requested')
             self:startUnloadingTrailers()
-        elseif self.checkForTrailerToUnloadTo:get() and self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
+        elseif not self.postUnloadWaitTimer:get() and self.checkForTrailerToUnloadTo:get() and self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
             -- every now and then check if should attempt to unload our trailer/auger wagon
             self.checkForTrailerToUnloadTo:set(false, 10000)
             self:debug('Trailers over %d fill level', self.settings.fullThreshold:getValue())
             self:startUnloadingTrailers()
+        end
+    elseif self.state == self.states.WAITING_AFTER_UNLOAD then
+        self:setMaxSpeed(0)
+        if self:isDriveUnloadNowRequested() then
+            self:debug('Drive unload now requested during post-unload wait')
+            self.postUnloadWaitTimer:reset()
+            self.postUnloadNextAction = nil
+            self.postUnloadNextVehicle = nil
+            self:startUnloadingTrailers()
+        elseif not self.postUnloadWaitTimer:get() then
+            local action = self.postUnloadNextAction
+            local nextVehicle = self.postUnloadNextVehicle
+            self.postUnloadNextAction = nil
+            self.postUnloadNextVehicle = nil
+            self:debug('Post-unload wait finished, executing next action: %s', tostring(action))
+            if action == 'unload_trailers' then
+                self:startUnloadingTrailers()
+            elseif action == 'move_back_full' then
+                if nextVehicle ~= nil then
+                    self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, nextVehicle)
+                else
+                    self:startUnloadingTrailers()
+                end
+            elseif action == 'move_back' then
+                if nextVehicle ~= nil then
+                    self:startMovingBackFromCombine(self.states.MOVING_BACK, nextVehicle, false)
+                else
+                    self:startWaitingForSomethingToDo()
+                end
+            else
+                self:startWaitingForSomethingToDo()
+            end
         end
     elseif self.state == self.states.WAITING_FOR_PATHFINDER then
         -- just wait for the pathfinder to finish
@@ -1320,7 +1356,37 @@ end
 --- starting on the (self)unload course.
 function AIDriveStrategyUnloadCombine:requestDriveUnloadNow()
     -- will reset automatically after a second so we don't have to worry about it getting stuck :)
+    self.postUnloadWaitTimer:reset()
+    self.postUnloadNextAction = nil
+    self.postUnloadNextVehicle = nil
     self.driveUnloadNowRequested:set(true, 1000)
+end
+
+function AIDriveStrategyUnloadCombine:isCombineInPocket(combineStrategy)
+    if combineStrategy == nil then
+        return false
+    end
+    return (combineStrategy.isWaitingInPocket and combineStrategy:isWaitingInPocket()) or
+            (combineStrategy.isAboutToReturnFromPocket and combineStrategy:isAboutToReturnFromPocket())
+end
+
+---@param nextAction string|nil 'idle' | 'unload_trailers' | 'move_back_full' | 'move_back'
+---@param nextVehicle table|nil optional combine reference for move_back_full / move_back after wait
+---@return boolean true if post-unload wait started (delay > 0)
+function AIDriveStrategyUnloadCombine:startWaitingAfterUnload(nextAction, nextVehicle)
+    local delaySec = self.settings and self.settings.postUnloadDelay and self.settings.postUnloadDelay:getValue() or 0
+    if delaySec > 0 then
+        self:setMaxSpeed(0)
+        self.ppc:setNormalLookaheadDistance()
+        self:releaseCombine()
+        self.postUnloadWaitTimer:set(true, delaySec * 1000)
+        self.postUnloadNextAction = nextAction or 'idle'
+        self.postUnloadNextVehicle = nextVehicle
+        self:setNewState(self.states.WAITING_AFTER_UNLOAD)
+        self:debug('Waiting %d s after unloading combine before %s', delaySec, tostring(self.postUnloadNextAction))
+        return true
+    end
+    return false
 end
 
 function AIDriveStrategyUnloadCombine:releaseCombine()
@@ -1801,6 +1867,9 @@ function AIDriveStrategyUnloadCombine:isIdle()
 end
 
 function AIDriveStrategyUnloadCombine:isAllowedToBeCalled()
+    if self.postUnloadWaitTimer:get() then
+        return false
+    end
     return self:isIdle() or self:hasToWaitForAssignedCombine()
 end
 
@@ -2041,19 +2110,27 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyUnloadCombine:changeToUnloadWhenTrailerFull()
     --when trailer is full then go to unload
-    if self:isDriveUnloadNowRequested() or self:getAllTrailersFull() then
-        if self:isDriveUnloadNowRequested() then
+    local unloadNowRequested = self:isDriveUnloadNowRequested()
+    if unloadNowRequested or self:getAllTrailersFull() then
+        local combineStrategy = self:getCombineStrategy()
+        if unloadNowRequested then
             self:debug('drive now requested, changing to unload course.')
         else
             self:debug('trailer full, changing to unload course.')
         end
-        if self:getCombineStrategy():isTurning() or
-                self:getCombineStrategy():isAboutToTurn() then
+        if combineStrategy:isTurning() or
+                combineStrategy:isAboutToTurn() then
             self:debug('... but we are too close to the end of the row, or combine is turning, moving back before changing to unload course')
-        elseif self.combineToUnload and self:getCombineStrategy():isAboutToReturnFromPocket() then
+        elseif self.combineToUnload and combineStrategy:isAboutToReturnFromPocket() then
             self:debug('... letting the combine return from the pocket')
         else
             self:debug('... moving back a little in case AD wants to take over')
+        end
+        if not unloadNowRequested and not self:isCombineInPocket(combineStrategy) then
+            local combine = self.combineToUnload
+            if self:startWaitingAfterUnload('move_back_full', combine) then
+                return true
+            end
         end
         self:releaseCombine()
         self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, self.combineJustUnloaded)
@@ -2233,16 +2310,23 @@ function AIDriveStrategyUnloadCombine:unloadStoppedCombine()
     end
     local gx, gz
     local combineDriver = self:getCombineStrategy()
+    local inPocket = self:isCombineInPocket(combineDriver)
     if combineDriver:isUnloadFinished() then
         if combineDriver:isWaitingForUnloadAfterCourseEnded() then
             if combineDriver:getFillLevelPercentage() < 0.1 then
                 if self:areThereAnyCombinesOrLoaderLeftoverOnTheField(self.combineToUnload, combineDriver) then
                     self:debug('Finished unloading combine at end of fieldwork, but there are more unload targets left over on the field.')
+                    if not inPocket and self:startWaitingAfterUnload('idle', nil) then
+                        return
+                    end
                     self.ppc:setNormalLookaheadDistance()
                     self:releaseCombine()
                     self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineJustUnloaded)
                 else
                     self:debug('Finished unloading combine at end of fieldwork, changing to unload course')
+                    if not inPocket and self:startWaitingAfterUnload('move_back_full', self.combineToUnload) then
+                        return
+                    end
                     self.ppc:setNormalLookaheadDistance()
                     self:releaseCombine()
                     self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, self.combineJustUnloaded)
@@ -2251,9 +2335,19 @@ function AIDriveStrategyUnloadCombine:unloadStoppedCombine()
                 gx, gz = self:driveBesideCombine()
             end
         else
-            self:debug('finished unloading stopped combine, move back a bit to make room for it to continue')
-            self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineToUnload, true)
-            self.ppc:setNormalLookaheadDistance()
+            if inPocket then
+                self:debug('finished unloading stopped combine in pocket, move back immediately to make room for it to continue')
+                self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineToUnload, true)
+                self.ppc:setNormalLookaheadDistance()
+            else
+                local nextAction = self:getAllTrailersFull(self.settings.fullThreshold:getValue()) and 'move_back_full' or 'idle'
+                if self:startWaitingAfterUnload(nextAction, self.combineToUnload) then
+                    return
+                end
+                self:debug('finished unloading stopped combine, move back a bit to make room for it to continue')
+                self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineToUnload, true)
+                self.ppc:setNormalLookaheadDistance()
+            end
         end
     else
         gx, gz = self:driveBesideCombine()
@@ -2363,10 +2457,22 @@ function AIDriveStrategyUnloadCombine:unloadMovingCombine()
 end
 
 function AIDriveStrategyUnloadCombine:onUnloadingMovingCombineFinished(combineStrategy)
-    --when the combine is in a pocket, make room to get back to course
-    if combineStrategy:isWaitingInPocket() then
-        self:debug('combine empty and in pocket, drive back')
+    --when the combine is in a pocket, make room immediately without waiting so it can return to its row
+    if self:isCombineInPocket(combineStrategy) then
+        self:debug('combine empty and in pocket, drive back immediately')
         self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineToUnload)
+        return
+    elseif self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
+        if self:startWaitingAfterUnload('move_back_full', self.combineToUnload) then
+            return
+        end
+        -- make some room for the pathfinder, as the trailer may not be full but has reached the threshold,
+        --, which case is not caught in changeToUnloadWhenTrailerFull() as we want to keep unloading as long as
+        -- we can
+        self:debug('combine empty and moving forward but we want to leave, so move back a bit')
+        self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, self.combineToUnload)
+        return
+    elseif self:startWaitingAfterUnload('idle', nil) then
         return
     elseif combineStrategy:isTurningOnHeadland() then
         self:debug('combine empty and turning on headland, moving back')
@@ -2374,13 +2480,6 @@ function AIDriveStrategyUnloadCombine:onUnloadingMovingCombineFinished(combineSt
     elseif combineStrategy:isTurning() or combineStrategy:isAboutToTurn() then
         self:debug('combine empty and moving forward but we are too close to the end of the row or combine is turning, moving back')
         self:startMovingBackFromCombine(self.states.MOVING_BACK, self.combineToUnload, true)
-        return
-    elseif self:getAllTrailersFull(self.settings.fullThreshold:getValue()) then
-        -- make some room for the pathfinder, as the trailer may not be full but has reached the threshold,
-        --, which case is not caught in changeToUnloadWhenTrailerFull() as we want to keep unloading as long as
-        -- we can
-        self:debug('combine empty and moving forward but we want to leave, so move back a bit')
-        self:startMovingBackFromCombine(self.states.MOVING_BACK_WITH_TRAILER_FULL, self.combineToUnload)
         return
     else
         self:debug('combine empty and moving forward')
@@ -2458,6 +2557,7 @@ function AIDriveStrategyUnloadCombine:onBlockingVehicle(blockingVehicle, isBack)
     if self.state ~= self.states.MOVING_AWAY_FROM_OTHER_VEHICLE and
             self.state ~= self.states.BACKING_UP_FOR_REVERSING_COMBINE and
             self.state ~= self.states.FOLLOW_CHOPPER_THROUGH_TURN and
+            self.state ~= self.states.WAITING_AFTER_UNLOAD and
             not self:isBeingHeld() then
         self:debug('%s has been blocking us for a while, move a bit', CpUtil.getName(blockingVehicle))
         local course
