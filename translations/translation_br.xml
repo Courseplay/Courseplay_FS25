@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Ajuste horizontal do implemento"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Distância lateral para coleta de fardos"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Distância lateral para o coletor de fardos."/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Deslocamento esquerda/direita"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Deslocamento lateral do tubo de descarga da ceifeira: valores positivos deslocam para a direita (+), valores negativos deslocam para a esquerda (-)."/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Deslocamento frente/trás"/>

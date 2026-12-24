@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Поперечное смещение инструмента."/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Смещение подборщика тюков"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Смещение подборщика тюков"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Смещение поперечное"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Смещение от разгузочной трубы вправо(+) и влево(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Смещение продольное"/>

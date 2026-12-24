@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Ekipman için yatay ofset ayarı"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Balya toplama ofseti"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Balya toplayıcı için ofset ayarı"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Biçerdöver sağa/sola kaydırma"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Biçerdöver borusu için sağa(+) ve sola(-) ofset ayarı"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Biçerdöver ileri/geri kaydırma"/>

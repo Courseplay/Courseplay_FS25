@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Décalage horizontal de l'outil."/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Décalage du pickup de balle"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Décalage pour le collecteur de balles."/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Décalage proche/éloigné"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Décalage pour la goulotte de la moissoneuse plus loin(+) plus proche(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Décalage avant/arrière"/>

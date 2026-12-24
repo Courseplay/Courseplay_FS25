@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Desplaza las Herramientas Izq/Der"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Compensación de recogida de pacas"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Compensación para el recogedor de pacas"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Desp. Adelante/Atrás"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Desplazamiento para tubería cosechadora con avance(+) y retroceso(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Desp. Adelante/Atrás"/>

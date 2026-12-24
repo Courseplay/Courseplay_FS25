@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Correzione oriz."/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Compensazione raccolta balle"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Compensazione per il raccoglitore di balle"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Compensazione avanti/indietro"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Compensazione per tubo raccoglitore con avanti(+) e indietro(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Compensazione avanti/indietro"/>

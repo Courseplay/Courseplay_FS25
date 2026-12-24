@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="도구의 수평 간격 설정"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="베일 수집기 간격"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="베일 수집기의 간격 설정"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="콤바인 전방/후방 간격(수평)"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="수확 파이프의 간격 설정 (좌/우)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="콤바인 전방/후방 간격(수직)"/>

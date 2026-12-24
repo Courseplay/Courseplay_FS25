@@ -268,6 +268,11 @@ end
 ---@param typeManager table
 function Courseplay.register(typeManager)
 	if typeManager.typeName == "vehicle" and g_modIsLoaded[Courseplay.MOD_NAME] then
+        -- Temporary lifecycle tracing: all specialization classes are now loaded,
+        -- and vehicle types have not yet copied their methods/event listeners.
+        if CpAIJobDiagnostics ~= nil then
+            CpAIJobDiagnostics.install()
+        end
 		--- TODO: make this function async. 
 		for typeName, typeEntry in pairs(typeManager.types) do	
 			CpAIImplement.register(typeManager, typeName, typeEntry.specializations)

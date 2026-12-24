@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Verktygsförskjutning horisontellt"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Offset för balupptagning"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Offset för baluppsamlaren"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Offset vänster/höger"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Offset för skördarrör höger(+) och vänster(-)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Förskjutning framåt/bakåt"/>

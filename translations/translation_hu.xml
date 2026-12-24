@@ -212,6 +212,8 @@
     <text name="CP_vehicle_setting_toolOffsetX_tooltip" text="Szerszámeltolás balra(-)/jobbra(+)"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_title" text="Bála felszedés eltolása"/>
     <text name="CP_vehicle_setting_baleCollectorOffset_tooltip" text="Eltolás beállítása bálagyűjtőkhöz"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title" text="Unloader left/right"/>
+    <text name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip" text="Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies."/>
     <text name="CP_vehicle_setting_combineOffsetX_title" text="Eltolás balra/jobbra"/>
     <text name="CP_vehicle_setting_combineOffsetX_tooltip" text="Eltolás a kombájn csővéhez viszonyítva balra(-) és jobbra(+)"/>
     <text name="CP_vehicle_setting_combineOffsetZ_title" text="Eltolás előre/hátra"/>

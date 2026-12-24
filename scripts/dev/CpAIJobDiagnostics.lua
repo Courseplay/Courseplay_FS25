@@ -73,66 +73,81 @@ local function wrap(class, method, label)
     end
 end
 
-for _, method in ipairs({'cpStartStopDriver', 'stopCurrentAIJob', 'startCpWithStrategy', 'stopCpDriver'}) do
-    wrap(CpAIWorker, method, 'CpAIWorker.'..method)
-end
-for _, method in ipairs({'start', 'stop'}) do
-    wrap(CpAIJob, method, 'CpAIJob.'..method)
-end
-for _, method in ipairs({'start', 'stop', 'reset', 'skip', 'setVehicle'}) do
-    wrap(CpAITask, method, 'CpAITask.'..method)
-end
--- Derived task entry is logged before engine/strategy work, including failures before base calls.
-for name, class in pairs({CpAITaskCombineUnloader=CpAITaskCombineUnloader,
-    CpAITaskFieldWork=CpAITaskFieldWork}) do
-    for _, method in ipairs({'start', 'stop'}) do wrap(class, method, name..'.'..method) end
-end
-for _, method in ipairs({'startJob', 'stopJob', 'stopJobInternal', 'addJob', 'removeJob'}) do
-    wrap(AISystem, method, 'AISystem.'..method)
-end
-for _, method in ipairs({'aiJobStarted', 'aiJobFinished'}) do
-    wrap(AIJobVehicle, method, 'AIJobVehicle.'..method)
-end
-for name, class in pairs({AIJobStartRequestEvent=AIJobStartRequestEvent,
-    AIJobStartEvent=AIJobStartEvent, AIJobStopEvent=AIJobStopEvent,
-    AITaskStartEvent=AITaskStartEvent, AITaskStopEvent=AITaskStopEvent}) do
-    wrap(class, 'run', name..'.run')
-end
+-- extraSourceFiles may run before GIANTS loads our specialization classes.
+-- Install before vehicle types copy specialization functions/listeners, not at loadMap.
+function D.install()
+    if D.installed then return true end
+    if CpAIWorker == nil or type(CpAIWorker.onUpdate) ~= 'function' or
+            CpStatus == nil or type(CpStatus.onReadUpdateStream) ~= 'function' or
+            type(CpStatus.setActive) ~= 'function' then
+        D.log('Diagnostic hooks NOT installed: specialization/status classes are not ready')
+        return false
+    end
+    for _, method in ipairs({'cpStartStopDriver', 'stopCurrentAIJob', 'startCpWithStrategy', 'stopCpDriver'}) do
+        wrap(CpAIWorker, method, 'CpAIWorker.'..method)
+    end
+    for _, method in ipairs({'start', 'stop'}) do
+        wrap(CpAIJob, method, 'CpAIJob.'..method)
+    end
+    for _, method in ipairs({'start', 'stop', 'reset', 'skip', 'setVehicle'}) do
+        wrap(CpAITask, method, 'CpAITask.'..method)
+    end
+    -- Derived task entry is logged before engine/strategy work, including failures before base calls.
+    for name, class in pairs({CpAITaskCombineUnloader=CpAITaskCombineUnloader,
+        CpAITaskFieldWork=CpAITaskFieldWork}) do
+        for _, method in ipairs({'start', 'stop'}) do wrap(class, method, name..'.'..method) end
+    end
+    for _, method in ipairs({'startJob', 'stopJob', 'stopJobInternal', 'addJob', 'removeJob'}) do
+        wrap(AISystem, method, 'AISystem.'..method)
+    end
+    for _, method in ipairs({'aiJobStarted', 'aiJobFinished'}) do
+        wrap(AIJobVehicle, method, 'AIJobVehicle.'..method)
+    end
+    for name, class in pairs({AIJobStartRequestEvent=AIJobStartRequestEvent,
+        AIJobStartEvent=AIJobStartEvent, AIJobStopEvent=AIJobStopEvent,
+        AITaskStartEvent=AITaskStartEvent, AITaskStopEvent=AITaskStopEvent}) do
+        wrap(class, 'run', name..'.run')
+    end
 
--- Observe local state changes independently of HUD colour and incoming network events.
--- Only one cheap check per vehicle/second; only changed snapshots produce a log entry.
-local originalUpdate = CpAIWorker.onUpdate
-CpAIWorker.onUpdate = function(self, dt, ...)
-    local result = pack(originalUpdate(self, dt, ...))
-    local spec = self.spec_cpAIWorker
-    if spec ~= nil then
-        spec.cpLifecycleDiagnosticElapsed = (spec.cpLifecycleDiagnosticElapsed or 0) + dt
-        if spec.cpLifecycleDiagnosticElapsed >= 1000 then
-            spec.cpLifecycleDiagnosticElapsed = 0
-            local snapshot = safeDescribe(self)
-            if snapshot ~= spec.cpLifecycleDiagnosticSnapshot then
-                spec.cpLifecycleDiagnosticSnapshot = snapshot
-                D.log('VEHICLE STATE '..snapshot)
+    -- Observe local state changes independently of HUD colour and incoming network events.
+    -- Only one cheap check per vehicle/second; only changed snapshots produce a log entry.
+    local originalUpdate = CpAIWorker.onUpdate
+    CpAIWorker.onUpdate = function(self, dt, ...)
+        local result = pack(originalUpdate(self, dt, ...))
+        local spec = self.spec_cpAIWorker
+        if spec ~= nil then
+            spec.cpLifecycleDiagnosticElapsed = (spec.cpLifecycleDiagnosticElapsed or 0) + dt
+            if spec.cpLifecycleDiagnosticElapsed >= 1000 then
+                spec.cpLifecycleDiagnosticElapsed = 0
+                local snapshot = safeDescribe(self)
+                if snapshot ~= spec.cpLifecycleDiagnosticSnapshot then
+                    spec.cpLifecycleDiagnosticSnapshot = snapshot
+                    D.log('VEHICLE STATE '..snapshot)
+                end
             end
         end
+        return unpackValues(result, 1, result.n)
     end
-    return unpackValues(result, 1, result.n)
+
+    local originalRead = CpStatus.onReadUpdateStream
+    CpStatus.onReadUpdateStream = function(self, ...)
+        local before = self.isActive
+        local result = pack(originalRead(self, ...))
+        if before ~= self.isActive then
+            D.log('HUD RECEIVE active='..tostring(self.isActive)..' '..safeDescribe(self.vehicle))
+        end
+        return unpackValues(result, 1, result.n)
+    end
+    local originalSetActive = CpStatus.setActive
+    CpStatus.setActive = function(self, active)
+        if self.isActive ~= active then
+            D.log('HUD LOCAL active='..tostring(active)..' '..safeDescribe(self.vehicle))
+        end
+        return originalSetActive(self, active)
+    end
+    D.installed = true
+    D.log('Diagnostic build loaded; lifecycle tracing always enabled; cpDebugAIJobs available')
+    return true
 end
 
-local originalRead = CpStatus.onReadUpdateStream
-CpStatus.onReadUpdateStream = function(self, ...)
-    local before = self.isActive
-    local result = pack(originalRead(self, ...))
-    if before ~= self.isActive then
-        D.log('HUD RECEIVE active='..tostring(self.isActive)..' '..safeDescribe(self.vehicle))
-    end
-    return unpackValues(result, 1, result.n)
-end
-local originalSetActive = CpStatus.setActive
-CpStatus.setActive = function(self, active)
-    if self.isActive ~= active then
-        D.log('HUD LOCAL active='..tostring(active)..' '..safeDescribe(self.vehicle))
-    end
-    return originalSetActive(self, active)
-end
-D.log('Diagnostic build loaded; lifecycle tracing always enabled; cpDebugAIJobs available')
+D.log('Diagnostic module loaded; waiting for vehicle type registration')

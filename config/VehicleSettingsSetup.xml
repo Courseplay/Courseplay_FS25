@@ -181,4 +181,10 @@
 		<!--Debug active -->
 		<Setting classType="AIParameterBooleanSetting" name="debugActive"/>
 	</SettingSubTitle>
+    <!-- Append shared settings to preserve the indices of existing settings. -->
+    <SettingSubTitle title="combine" isVisible="isManualCombineUnloaderOffsetVisible">
+        <Setting classType="AIParameterSettingList" name="manualCombineUnloaderOffsetX"
+                 min="-5" max="5" incremental="0.1" default="0" unit="2"
+                 isVisible="isManualCombineUnloaderOffsetVisible"/>
+    </SettingSubTitle>
 </Settings>

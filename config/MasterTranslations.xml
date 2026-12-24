@@ -770,7 +770,17 @@
 			<Text language="de"><![CDATA[Versatz für den Ballensammler]]></Text>
 			<Text language="en"><![CDATA[Offset for the bale collector]]></Text>
 		</Translation>
-		<Translation name="CP_vehicle_setting_combineOffsetX_title">
+		
+    <Translation name="CP_vehicle_setting_manualCombineUnloaderOffsetX_title">
+        <Text language="de"><![CDATA[Abfahrer links/rechts]]></Text>
+        <Text language="en"><![CDATA[Unloader left/right]]></Text>
+    </Translation>
+
+    <Translation name="CP_vehicle_setting_manualCombineUnloaderOffsetX_tooltip">
+        <Text language="de"><![CDATA[Zusätzlicher seitlicher Abfahrerversatz am manuell gefahrenen Drescher: rechts (+), links (-). Der Versatz am Abfahrer bleibt zusätzlich wirksam.]]></Text>
+        <Text language="en"><![CDATA[Additional lateral unloader offset for a manually driven combine: right (+), left (-). The offset configured on the unloader still applies.]]></Text>
+    </Translation>
+<Translation name="CP_vehicle_setting_combineOffsetX_title">
 			<Text language="de"><![CDATA[Versatz links/rechts]]></Text>
 			<Text language="en"><![CDATA[Offset left/right]]></Text>
 		</Translation>
