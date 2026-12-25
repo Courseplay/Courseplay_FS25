@@ -145,14 +145,14 @@ function TestPathfinderCollisionMask:testTheCallersChoiceAboutHeapsReachesTheDet
     lu.assertEquals(mask, defaultFlags)
 end
 
-function TestPathfinderCollisionMask:testRetryToNextWaypointHasNoCollisions()
+function TestPathfinderCollisionMask:testRetryToNextWaypointKeepsTheCollisions()
     local _, mask = check(retryContext(AIDriveStrategyFieldWorkCourse.onPathfindingFailedToNextWaypoint))
-    lu.assertEquals(mask, 0)
+    lu.assertEquals(mask, defaultFlags)
 end
 
-function TestPathfinderCollisionMask:testRetryToConnectingPathEndHasNoCollisions()
+function TestPathfinderCollisionMask:testRetryToConnectingPathEndKeepsTheCollisions()
     local _, mask = check(retryContext(AIDriveStrategyFieldWorkCourse.onPathfindingFailedToConnectingPathEnd))
-    lu.assertEquals(mask, 0)
+    lu.assertEquals(mask, defaultFlags)
 end
 
 function TestPathfinderCollisionMask:testRetryToFieldWorkStartIgnoresHeaps()
