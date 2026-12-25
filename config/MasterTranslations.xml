@@ -71,6 +71,9 @@
 			<Text language="de"><![CDATA[Ziel ist nicht auf einem Feld.]]></Text>
 			<Text language="en"><![CDATA[Target is not on a field.]]></Text>
 		</Translation>
+		<Translation name="CP_error_rockPicker_noStonesOnMap">
+			<Text language="en"><![CDATA[There are no stones on this map, or stones are disabled in this savegame.]]></Text>
+		</Translation>
 		<Translation name="CP_error_unloader_to_far_away_from_field">
 			<Text language="de"><![CDATA[Abfahrer ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Unloader too far away from the field.]]></Text>
@@ -218,6 +221,65 @@
 		<Translation name="CP_baleFinder_balesLeftover">
 			<Text language="de"><![CDATA[Ballen übrig:]]></Text>
 			<Text language="en"><![CDATA[Bales left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_rocksLeft">
+			<Text language="en"><![CDATA[Rocks left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_rocksLeftText">
+			<Text language="en"><![CDATA[%d stone clusters (%d m2)]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_largeRocksLeft">
+			<Text language="de"><![CDATA[Große Steine übrig:]]></Text>
+			<Text language="en"><![CDATA[Large rocks left:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_finishReportLarge">
+			<Text language="en"><![CDATA[Large rocks left: %.1f m2 (not pickable: %.1f m2, out of reach: %.1f m2, under heaps: %.1f m2, blocked by an object next to the field: %.1f m2, too thin for a pass: %.1f m2, blocked or missed: %.1f m2)]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_subTitle_rockSize">
+			<Text language="de"><![CDATA[Zu sammelnde Steine]]></Text>
+			<Text language="en"><![CDATA[Rocks to pick]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_title">
+			<Text language="de"><![CDATA[Steine]]></Text>
+			<Text language="en"><![CDATA[Rocks]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_tooltip">
+			<Text language="de"><![CDATA[Alle Steine, oder nur die mittleren und großen: die kleinen drückt eine Walze in den Boden. Der Steinsammler nimmt trotzdem jeden Stein unter seiner Arbeitsbreite mit.]]></Text>
+			<Text language="en"><![CDATA[All rocks, or the medium and big ones only: a roller presses the small ones into the ground. The picker still takes every rock under its work width.]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_all_rocks">
+			<Text language="de"><![CDATA[Alle]]></Text>
+			<Text language="en"><![CDATA[All]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_rockSize_large_rocks_only">
+			<Text language="de"><![CDATA[Nur große]]></Text>
+			<Text language="en"><![CDATA[Large only]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_cleared">
+			<Text language="en"><![CDATA[Cleared:]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_subTitle_speed">
+			<Text language="de"><![CDATA[Geschwindigkeit]]></Text>
+			<Text language="en"><![CDATA[Speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_pickingSpeed_title">
+			<Text language="de"><![CDATA[Sammelgeschwindigkeit]]></Text>
+			<Text language="en"><![CDATA[Picking speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_pickingSpeed_tooltip">
+			<Text language="de"><![CDATA[Geschwindigkeit auf den Bahnen über den Steinen, beim Einfahren und bei kurzen Wendungen zwischen Steinen. Nie über der Höchstgeschwindigkeit des Steinsammlers.]]></Text>
+			<Text language="en"><![CDATA[Speed on the passes over the stones, on the lead-in and on short turns between stones. Never above the picker's own speed limit.]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_fieldTransitSpeed_title">
+			<Text language="de"><![CDATA[Fahrgeschwindigkeit auf dem Feld]]></Text>
+			<Text language="en"><![CDATA[Field transit speed]]></Text>
+		</Translation>
+		<Translation name="CP_rockPickerJobParameters_fieldTransitSpeed_tooltip">
+			<Text language="de"><![CDATA[Höchstgeschwindigkeit auf dem Feld zu einer entfernten Bahn, zum Abladen und zur Endposition. Nie über der Feldgeschwindigkeit oder der Höchstgeschwindigkeit des Steinsammlers.]]></Text>
+			<Text language="en"><![CDATA[Top speed in the field on the way to a far pass, to the dump and to the finish position. Never above the field speed setting or the picker's own speed limit.]]></Text>
+		</Translation>
+		<Translation name="CP_rockPicker_finishReport">
+			<Text language="en"><![CDATA[Rocks left: %.1f m2 (not pickable: %.1f m2, out of reach: %.1f m2, under heaps: %.1f m2, blocked by an object next to the field: %.1f m2, too thin for a pass: %.1f m2, blocked or missed: %.1f m2)]]></Text>
 		</Translation>		
 	</Category>
 	<Category name="AI combine unloader job parameters">
@@ -359,6 +421,9 @@
 			<Text language="de"><![CDATA[CP: Silo laden]]></Text>
 			<Text language="en"><![CDATA[CP: Silo loading]]></Text>
 		</Translation>
+		<Translation name="CP_job_rockPicker">
+			<Text language="en"><![CDATA[CP: Rock picker]]></Text>
+		</Translation>
 		<Translation name="CP_ai_page_generate_course">
 			<Text language="de"><![CDATA[CP: Feldkurs generieren]]></Text>
 			<Text language="en"><![CDATA[CP: Generate fieldwork course]]></Text>
@@ -405,6 +470,21 @@
 			<Text language="de"><![CDATA[Fahrzeug ist zu weit vom Feld entfernt.]]></Text>
 			<Text language="en"><![CDATA[Vehicle is too far away from the field.]]></Text>
 		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerFull">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stone picker is full and there is no place to dump the stones on this field!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNoStones">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - no stones to pick on this field!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNoPickableStones">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNotRaised">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the stone picker did not raise, it can not reverse safely!]]></Text>
+		</Translation>
+		<Translation name="CP_ai_messageErrorRockPickerNoFieldBoundary">
+			<Text language="en"><![CDATA[AI worker %s has stopped work - the field boundary could not be detected, start the job on the field!]]></Text>
+		</Translation>
 	</Category>
 	<Category name="AI fieldwork task descriptions">	
 		<Translation name="CP_ai_taskDescriptionAttachHeader">
@@ -416,6 +496,9 @@
 		<Translation name="CP_ai_taskDescriptionCollectsBales">
 			<Text language="de"><![CDATA[Sammelt Ballen auf dem Feld]]></Text>
 			<Text language="en"><![CDATA[Collects bales on the field]]></Text>
+		</Translation>
+		<Translation name="CP_ai_taskDescriptionPicksRocks">
+			<Text language="en"><![CDATA[Picks stones on the field]]></Text>
 		</Translation>
 		<Translation name="CP_ai_taskDescriptionWrapsBales">
 			<Text language="de"><![CDATA[Wickelt Ballen auf dem Feld]]></Text>

@@ -160,6 +160,8 @@ function CpBaseHud:init(vehicle)
 
     self.siloLoaderWorkerLayout = self:addHudPage(CpSiloLoaderWorkerHudPageElement, vehicle)
 
+    self.rockPickerLayout = self:addHudPage(CpRockPickerHudPageElement, vehicle)
+
     --------------------------------------
     --- Header
     --------------------------------------
@@ -505,6 +507,8 @@ function CpBaseHud:getActiveHudPage(vehicle)
         return self.siloLoaderWorkerLayout
     elseif vehicle:cpIsHudUnloaderJobSelected() then
         return self.combineUnloaderLayout
+    elseif vehicle:cpIsHudRockPickerJobSelected() then
+        return self.rockPickerLayout
     elseif vehicle:cpIsHudStreetJobSelected() then
       --  return self.fieldworkLayout
     end
@@ -563,6 +567,8 @@ function CpBaseHud:updateContent(vehicle, status)
     self.bunkerSiloWorkerLayout:setDisabled(true)
     self.siloLoaderWorkerLayout:setVisible(false)
     self.siloLoaderWorkerLayout:setDisabled(true)
+    self.rockPickerLayout:setVisible(false)
+    self.rockPickerLayout:setDisabled(true)
 
     local activeLayout = self:getActiveHudPage(vehicle)
     if activeLayout then

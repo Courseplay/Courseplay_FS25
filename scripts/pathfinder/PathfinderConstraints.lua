@@ -57,7 +57,7 @@ function PathfinderConstraints:init(context)
     self.logger = Logger('PathfinderConstraints', Logger.level.debug, CpDebug.DBG_PATHFINDER)
     self.vehicle = context._vehicle
     self.turnRadius = AIUtil.getTurningRadius(context._vehicle) or 10
-    self.vehicleData = PathfinderUtil.VehicleData(context._vehicle, true, 0.25)
+    self.vehicleData = PathfinderUtil.VehicleData(context._vehicle, true, 0.25, context._shiftTowedImplementBox)
     self.trailerHitchLength = AIUtil.getTowBarLength(context._vehicle) or 3
     self.collisionDetector = PathfinderCollisionDetector(context._vehicle, context._vehiclesToIgnore, context._objectsToIgnore, context._collisionMask)
     self.maxFruitPercent = context._maxFruitPercent
@@ -70,6 +70,7 @@ function PathfinderConstraints:init(context)
     self.preferredPath = context._preferredPath
     self.preferredPathAffinitySquared = PathfinderContext.preferredPathAffinity * PathfinderContext.preferredPathAffinity
     self.ignoreTrailerAtStartRange = context._ignoreTrailerAtStartRange or 0
+    self.nodeValidator = context._nodeValidator
     self.initialMaxFruitPercent = self.maxFruitPercent
     self.initialOffFieldPenalty = self.offFieldPenalty
     self.strictMode = false
@@ -91,6 +92,7 @@ function PathfinderConstraints:resetCounts()
     self.trailerCollisionNodeCount = 0
     self.areaToAvoidPenaltyCount = 0
     self.preferredPathPenaltyCount = 0
+    self.nodeValidatorRejectCount = 0
 end
 
 --- Calculate penalty for this node. The penalty will be added to the cost of the node. This allows for
@@ -225,6 +227,10 @@ function PathfinderConstraints:isValidNode(node, ignoreTrailer, offFieldValid)
     local isValid = node.collidingShapes == 0
     if not isValid then
         self.collisionNodeCount = self.collisionNodeCount + 1
+    elseif self.nodeValidator and not self.nodeValidator(node, ignoreTrailer) then
+        -- the caller's own rule (context nodeValidator), for instance a rig box that would leave the field
+        self.nodeValidatorRejectCount = self.nodeValidatorRejectCount + 1
+        isValid = false
     end
     return isValid
 end
@@ -240,9 +246,10 @@ function PathfinderConstraints:resetStrictMode()
 end
 
 function PathfinderConstraints:showStatistics()
-    self.logger:debug(self.vehicle, 'Nodes: %d, Penalties: fruit: %d, off-field: %d, not owned field: %d, collisions: %d, trailer collisions: %d, area to avoid: %d, preferred path: %d',
+    self.logger:debug(self.vehicle, 'Nodes: %d, Penalties: fruit: %d, off-field: %d, not owned field: %d, collisions: %d, trailer collisions: %d, area to avoid: %d, preferred path: %d, node validator: %d',
             self.totalNodeCount, self.fruitPenaltyNodeCount, self.offFieldPenaltyNodeCount, self.notOwnedFieldPenaltyNodeCount,
-            self.collisionNodeCount, self.trailerCollisionNodeCount, self.areaToAvoidPenaltyCount, self.preferredPathPenaltyCount)
+            self.collisionNodeCount, self.trailerCollisionNodeCount, self.areaToAvoidPenaltyCount, self.preferredPathPenaltyCount,
+            self.nodeValidatorRejectCount)
     self.logger:debug(self.vehicle, '  max fruit %.1f %%, off-field penalty: %.1f',
             self.maxFruitPercent, self.offFieldPenalty)
 end

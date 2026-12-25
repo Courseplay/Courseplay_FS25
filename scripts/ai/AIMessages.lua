@@ -61,6 +61,47 @@ function AIMessageErrorTooFarFromField:getI18NText()
 	return g_i18n:getText("CP_ai_messageErrorTooFarFromField")
 end
 
+--- Rock picker: the hopper is full and no dump point on this field passes the checks (contract field, land not
+--- owned, no room). Not AIMessageErrorIsFull: its onCpFull event makes AutoDrive take the picker away.
+---@class AIMessageErrorRockPickerFull
+AIMessageErrorRockPickerFull = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerFull.name = "CP_ERROR_ROCK_PICKER_FULL"
+function AIMessageErrorRockPickerFull:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerFull")
+end
+
+--- Rock picker: the map has no stones, stones are disabled or the field holds none.
+---@class AIMessageErrorRockPickerNoStones
+AIMessageErrorRockPickerNoStones = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNoStones.name = "CP_ERROR_ROCK_PICKER_NO_STONES"
+function AIMessageErrorRockPickerNoStones:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNoStones")
+end
+
+--- Rock picker: stones on the field, but none the job's farm may pick (sown ground, land not owned, no contract).
+---@class AIMessageErrorRockPickerNoPickableStones
+AIMessageErrorRockPickerNoPickableStones = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNoPickableStones.name = "CP_ERROR_ROCK_PICKER_NO_PICKABLE_STONES"
+function AIMessageErrorRockPickerNoPickableStones:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNoPickableStones")
+end
+
+--- Rock picker: the field boundary detection gave no boundary (start position off the field) or never ended.
+---@class AIMessageErrorRockPickerNoFieldBoundary
+AIMessageErrorRockPickerNoFieldBoundary = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNoFieldBoundary.name = "CP_ERROR_ROCK_PICKER_NO_FIELD_BOUNDARY"
+function AIMessageErrorRockPickerNoFieldBoundary:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNoFieldBoundary")
+end
+
+--- Rock picker: the picker did not report raised, so the rig can not reverse.
+---@class AIMessageErrorRockPickerNotRaised
+AIMessageErrorRockPickerNotRaised = CpObject(AIMessage, AIMessage.new)
+AIMessageErrorRockPickerNotRaised.name = "CP_ERROR_ROCK_PICKER_NOT_RAISED"
+function AIMessageErrorRockPickerNotRaised:getI18NText()
+	return g_i18n:getText("CP_ai_messageErrorRockPickerNotRaised")
+end
+
 CpAIMessages = {}
 function CpAIMessages.register()
 	local function register(messageClass)
@@ -75,6 +116,11 @@ function CpAIMessages.register()
 	register(AIMessageErrorAutomaticCutterAttachNotActive)
 	register(AIMessageErrorWrongMissionFruitType)
 	register(AIMessageErrorTooFarFromField)
+	register(AIMessageErrorRockPickerFull)
+	register(AIMessageErrorRockPickerNoStones)
+	register(AIMessageErrorRockPickerNoPickableStones)
+	register(AIMessageErrorRockPickerNoFieldBoundary)
+	register(AIMessageErrorRockPickerNotRaised)
 end
 
 --- Another ugly hack, as the giants code to get the message index in mp isn't working ..
