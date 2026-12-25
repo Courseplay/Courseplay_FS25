@@ -91,8 +91,9 @@ PathfinderContext.attributesToDefaultValue = {
     -- to unload to, regardless of it is on the field or not, but we do want to have normal off-field penalty for
     -- the rest of the path
     ["areaToIgnoreOffFieldPenalty"] = CpObjectUtil.BUILDER_API_NIL,
-    -- Tell the collision detector to ignore heaps of fruit on the ground.
-    ["ignoreFruitHeaps"] = false,
+    -- Tell the collision detector to ignore heaps of fruit on the ground. This is any material on the ground, swaths too, so
+    -- it is true by default, otherwise these would block the path.
+    ["ignoreFruitHeaps"] = true,
     -- If the pathfinding fails without getting further than 1.5 * turning radius, the controller triggers
     -- the "obstacle at start" callback. This is to override that limit when needed.
     ["obstacleAtStartRange"] = CpObjectUtil.BUILDER_API_NIL,
@@ -104,8 +105,8 @@ PathfinderContext.attributesToDefaultValue = {
     -- Maximum number of iterations before the hybrid A* pathfinding gives up. The default works well
     -- for normal sized fields, on bigger maps with huge fields you may want to double or triple this
     ["maxIterations"] = HybridAStar.defaultMaxIterations,
-    -- Collision mask to use, to disable collisions completely, set to 0objectsToIgnore
-    ["collisionMask"] = CpUtil.getDefaultCollisionFlags() + CollisionFlag.TERRAIN_DELTA
+    -- Collision mask to use, to disable collisions completely, set to 0
+    ["collisionMask"] = CpUtil.getDefaultCollisionFlags()
 }
 
 function PathfinderContext:init(vehicle)
