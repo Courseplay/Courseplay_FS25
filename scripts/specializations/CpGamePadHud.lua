@@ -18,6 +18,7 @@ CpGamePadHud.SETTING_TYPES = {
 	combineUnloaderJobParameters = CpCombineUnloaderJobParameters,
 	bunkerSiloJobParameters = CpBunkerSiloJobParameters,
 	siloLoaderJobParameters = CpSiloLoaderJobParameters,
+	rockPickerJobParameters = CpRockPickerJobParameters,
 	globalSettings = CpGlobalSettings
 }
 
@@ -26,13 +27,15 @@ CpGamePadHud.BALE_LOADER_PAGE = "cpBaleLoaderGamePadHudPage"
 CpGamePadHud.UNLOADER_PAGE = "cpUnloaderGamePadHudPage"
 CpGamePadHud.BUNKER_SILO_PAGE = "cpBunkerSiloGamePadHudPage"
 CpGamePadHud.SILO_LOADER_PAGE = "cpSiloLoaderGamePadHudPage"
+CpGamePadHud.ROCK_PICKER_PAGE = "cpRockPickerGamePadHudPage"
 
 CpGamePadHud.PAGE_FILES = {
 	[CpGamePadHud.FIELDWORK_PAGE ] = {"config/gamePadHud/FieldworkGamePadHudPage.xml", CpGamePadHudFieldWorkScreen},
 	[CpGamePadHud.BALE_LOADER_PAGE] = {"config/gamePadHud/BaleLoaderGamePadHudPage.xml", CpGamePadHudBaleLoaderScreen},
 	[CpGamePadHud.UNLOADER_PAGE] = {"config/gamePadHud/UnloaderGamePadHudPage.xml", CpGamePadHudUnloaderScreen},
 	[CpGamePadHud.BUNKER_SILO_PAGE] = {"config/gamePadHud/BunkerSiloGamePadHudPage.xml", CpGamePadHudBunkerSiloScreen},
-	[CpGamePadHud.SILO_LOADER_PAGE] = {"config/gamePadHud/SiloLoaderGamePadHudPage.xml", CpGamePadHudSiloLoaderScreen}
+	[CpGamePadHud.SILO_LOADER_PAGE] = {"config/gamePadHud/SiloLoaderGamePadHudPage.xml", CpGamePadHudSiloLoaderScreen},
+	[CpGamePadHud.ROCK_PICKER_PAGE] = {"config/gamePadHud/RockPickerGamePadHudPage.xml", CpGamePadHudRockPickerScreen}
 }
 
 function CpGamePadHud.initSpecialization()
@@ -199,6 +202,8 @@ function CpGamePadHud:actionEventOpenCloseDisplay()
         page = CpGamePadHud.SILO_LOADER_PAGE
     elseif self:cpIsHudUnloaderJobSelected() then
         page = CpGamePadHud.UNLOADER_PAGE
+    elseif self:cpIsHudRockPickerJobSelected() then
+        page = CpGamePadHud.ROCK_PICKER_PAGE
     elseif self:cpIsHudStreetJobSelected() then
 		page = CpGamePadHud.FIELDWORK_PAGE
     end

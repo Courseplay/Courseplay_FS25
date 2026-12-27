@@ -75,6 +75,7 @@ function CpHud.registerFunctions(vehicleType)
     SpecializationUtil.registerFunction(vehicleType, "cpIsHudSiloLoaderJobSelected", CpHud.cpIsHudSiloLoaderJobSelected)
     SpecializationUtil.registerFunction(vehicleType, "cpIsHudUnloaderJobSelected", CpHud.cpIsHudUnloaderJobSelected)
     SpecializationUtil.registerFunction(vehicleType, "cpIsHudStreetJobSelected", CpHud.cpIsHudStreetJobSelected)
+    SpecializationUtil.registerFunction(vehicleType, "cpIsHudRockPickerJobSelected", CpHud.cpIsHudRockPickerJobSelected)
 end
 
 function CpHud.registerOverwrittenFunctions(vehicleType)
@@ -475,6 +476,10 @@ function CpHud:isStreetModeDisabled()
     return false
 end
 
+function CpHud:isRockPickerModeDisabled()
+    return not self:getCanStartCpRockPicker()
+end
+
 function CpHud:cpIsHudFieldWorkJobSelected()
     local spec = self.spec_cpHud
     local value = spec.hudSettings.selectedJob:getValue()
@@ -485,6 +490,12 @@ function CpHud:cpIsHudBaleFinderJobSelected()
     local spec = self.spec_cpHud
     local value = spec.hudSettings.selectedJob:getValue()
     return value == CpHud.hudSettings.BALE_FINDER_SELECTED
+end
+
+function CpHud:cpIsHudRockPickerJobSelected()
+    local spec = self.spec_cpHud
+    local value = spec.hudSettings.selectedJob:getValue()
+    return value == CpHud.hudSettings.ROCK_PICKER_SELECTED
 end
 
 function CpHud:cpIsHudBunkerSiloJobSelected()

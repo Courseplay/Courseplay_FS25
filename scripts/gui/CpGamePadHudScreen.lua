@@ -218,6 +218,19 @@ function CpGamePadHudBaleLoaderScreen:drawWorkWidth()
 	self.vehicle:showCpCourseWorkWidth()
 end
 
+---@class CpGamePadHudRockPickerScreen : CpGamePadHudScreen
+CpGamePadHudRockPickerScreen = {}
+local CpGamePadHudRockPickerScreen_mt = Class(CpGamePadHudRockPickerScreen, CpGamePadHudScreen)
+
+function CpGamePadHudRockPickerScreen.new(settings, target, custom_mt)
+	local self = CpGamePadHudScreen.new(settings, target, custom_mt or CpGamePadHudRockPickerScreen_mt)
+
+	return self
+end
+
+function CpGamePadHudRockPickerScreen:drawWorkWidth()
+end
+
 ---@class CpGamePadHudUnloaderScreen : CpGamePadHudScreen
 CpGamePadHudUnloaderScreen = {}
 local CpGamePadHudUnloaderScreen_mt = Class(CpGamePadHudUnloaderScreen, CpGamePadHudScreen)

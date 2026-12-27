@@ -33,6 +33,9 @@ jobs:
           lua CpMathUtilTest.lua
           lua MovingAverageTest.lua
           lua LoggerTest.lua
+          lua RockPickerTest.lua
+          lua RockPickerStrategyTest.lua
+          lua RockPickerWiringTest.lua
       - name: Run course generator unit tests
         run: |
           pushd scripts/courseGenerator/test

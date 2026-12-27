@@ -23,6 +23,7 @@
     <text name="CP_error_field_detection_still_running" text="Field detection still running."/>
     <text name="CP_error_field_detection_failed" text="Field detection failed."/>
     <text name="CP_error_not_on_field" text="Target is not on a field."/>
+    <text name="CP_error_rockPicker_noStonesOnMap" text="There are no stones on this map, or stones are disabled in this savegame."/>
     <text name="CP_error_unloader_to_far_away_from_field" text="Unloader too far away from the field."/>
     <text name="CP_error_start_position_to_far_away_from_field" text="Starting position too far away from the field."/>
     <text name="CP_error_giants_unloader_not_available" text="Giants unloader not available."/>
@@ -65,6 +66,22 @@
     <text name="CP_baleFinderJobParameters_baleWrapType_only_wrapped_bales" text="only wrapped"/>
     <text name="CP_baleFinderJobParameters_baleWrapType_only_not_wrapped_bales" text="only not wrapped"/>
     <text name="CP_baleFinder_balesLeftover" text="Bales left:"/>
+    <text name="CP_rockPicker_rocksLeft" text="Rocks left:"/>
+    <text name="CP_rockPicker_rocksLeftText" text="%d stone clusters (%d m2)"/>
+    <text name="CP_rockPicker_largeRocksLeft" text="Large rocks left:"/>
+    <text name="CP_rockPicker_finishReportLarge" text="Large rocks left: %.1f m2 (not pickable: %.1f m2, out of reach: %.1f m2, under heaps: %.1f m2, blocked by an object next to the field: %.1f m2, too thin for a pass: %.1f m2, blocked or missed: %.1f m2)"/>
+    <text name="CP_rockPickerJobParameters_subTitle_rockSize" text="Rocks to pick"/>
+    <text name="CP_rockPickerJobParameters_rockSize_title" text="Rocks"/>
+    <text name="CP_rockPickerJobParameters_rockSize_tooltip" text="All rocks, or the medium and big ones only: a roller presses the small ones into the ground. The picker still takes every rock under its work width."/>
+    <text name="CP_rockPickerJobParameters_rockSize_all_rocks" text="All"/>
+    <text name="CP_rockPickerJobParameters_rockSize_large_rocks_only" text="Large only"/>
+    <text name="CP_rockPicker_cleared" text="Cleared:"/>
+    <text name="CP_rockPickerJobParameters_subTitle_speed" text="Speed"/>
+    <text name="CP_rockPickerJobParameters_pickingSpeed_title" text="Picking speed"/>
+    <text name="CP_rockPickerJobParameters_pickingSpeed_tooltip" text="Speed on the passes over the stones, on the lead-in and on short turns between stones. Never above the picker's own speed limit."/>
+    <text name="CP_rockPickerJobParameters_fieldTransitSpeed_title" text="Field transit speed"/>
+    <text name="CP_rockPickerJobParameters_fieldTransitSpeed_tooltip" text="Top speed in the field on the way to a far pass, to the dump and to the finish position. Never above the field speed setting or the picker's own speed limit."/>
+    <text name="CP_rockPicker_finishReport" text="Rocks left: %.1f m2 (not pickable: %.1f m2, out of reach: %.1f m2, under heaps: %.1f m2, blocked by an object next to the field: %.1f m2, too thin for a pass: %.1f m2, blocked or missed: %.1f m2)"/>
     <!---->
     <!--AI combine unloader job parameters-->
     <!---->
@@ -110,6 +127,7 @@
     <text name="CP_job_combineUnload" text="CP: Unload Combine"/>
     <text name="CP_job_bunkerSilo" text="CP: Silo work"/>
     <text name="CP_job_siloLoader" text="CP: Silo loading"/>
+    <text name="CP_job_rockPicker" text="CP: Rock picker"/>
     <text name="CP_ai_page_generate_course" text="CP: Generate fieldwork course"/>
     <text name="CP_ai_page_open_course_generator" text="CP: Open/close course generator"/>
     <!---->
@@ -124,6 +142,11 @@
     <text name="CP_ai_messageErrorAutomaticCutterAttachNotActive" text="AI worker %s has stopped work unexpectedly - automatic cutter attach disabled!"/>
     <text name="CP_ai_messageErrorWrongMissionFruitType" text="AI worker %s has stopped work unexpectedly - wrong fill type for mission selected!"/>
     <text name="CP_ai_messageErrorTooFarFromField" text="Vehicle is too far away from the field."/>
+    <text name="CP_ai_messageErrorRockPickerFull" text="AI worker %s has stopped work - the stone picker is full and there is no place to dump the stones on this field!"/>
+    <text name="CP_ai_messageErrorRockPickerNoStones" text="AI worker %s has stopped work - no stones to pick on this field!"/>
+    <text name="CP_ai_messageErrorRockPickerNoPickableStones" text="AI worker %s has stopped work - the stones on this field can not be picked (sown ground or no access to the land)!"/>
+    <text name="CP_ai_messageErrorRockPickerNotRaised" text="AI worker %s has stopped work - the stone picker did not raise, it can not reverse safely!"/>
+    <text name="CP_ai_messageErrorRockPickerNoFieldBoundary" text="AI worker %s has stopped work - the field boundary could not be detected, start the job on the field!"/>
     <!---->
     <!--AI fieldwork task descriptions-->
     <!---->
@@ -132,6 +155,7 @@
     <!--AI bale finder task descriptions-->
     <!---->
     <text name="CP_ai_taskDescriptionCollectsBales" text="Collects bales on the field"/>
+    <text name="CP_ai_taskDescriptionPicksRocks" text="Picks stones on the field"/>
     <text name="CP_ai_taskDescriptionWrapsBales" text="Wraps bales on the field"/>
     <!---->
     <!--AI combine unloader task descriptions-->

@@ -23,6 +23,8 @@
 				<!--
 				<Value name="STREET_DRIVER_SELECTED" isDisabled="isStreetModeDisabled">6</Value> 
 				-->
+				<!-- Rock Picker: value 7 at the end, the saved values 1 to 5 keep their meaning -->
+				<Value name="ROCK_PICKER_SELECTED" isDisabled="isRockPickerModeDisabled">7</Value>
 			</Values>
 			<Texts>
 				<Text prefix="false">CP_job_fieldWork</Text>
@@ -31,6 +33,7 @@
 				<Text prefix="false">CP_job_siloLoader</Text>
 				<Text prefix="false">CP_job_combineUnload</Text>
 				<!-- <Text prefix="false">CP_job_street</Text> -->
+				<Text prefix="false">CP_job_rockPicker</Text>
 			</Texts>
 		</Setting>
 	</SettingSubTitle>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- 
+	Rock picker mini hud: the vehicle settings the rock picker job uses.
+-->
+
+<Settings title="CP_vehicle_setting_display">
+	<Setting type="vehicleSettings" name = "fieldWorkSpeed" />
+	<Setting type="vehicleSettings" name = "fieldSpeed" />
+	<Setting type="vehicleSettings" name = "avoidFruit" />
+</Settings>
