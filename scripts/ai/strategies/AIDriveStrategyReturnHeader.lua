@@ -213,6 +213,14 @@ function AIDriveStrategyReturnHeader:startPathToGoal(nextState, offset)
     self:changeState(self.states.WAITING_FOR_PATHFINDER)
     local context = PathfinderContext(self.vehicle):allowReverse(false):mustBeAccurate(true)
     context:offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
+    if nextState == self.states.DRIVING_TO_TRAILER then
+        -- Leave room to go around the wagon before committing to the final straight approach.
+        -- Drawbar coupling and all other modes keep the normal precise-search range.
+        local hybridRange = math.max(40, self.turningRadius * 4, (self.workWidth or 0) * 3)
+        context:hybridRange(hybridRange)
+        self:debug("Header return: precise planning range %.1f m (default %.1f m)",
+            hybridRange, self.turningRadius * 4)
+    end
     self.pathfinderController:findPathToNode(context, self.goalNode, 0, offset, 0)
 end
 

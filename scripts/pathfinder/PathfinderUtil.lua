@@ -418,13 +418,17 @@ end
 ---@param allowReverse boolean allow reverse driving
 ---@param mustBeAccurate boolean must be accurately find the goal position/angle
 ---@param maxIterations number maximum number of iterations
-function PathfinderUtil.startPathfinding(vehicle, start, goal, constraints, allowReverse, mustBeAccurate, maxIterations)
+function PathfinderUtil.startPathfinding(vehicle, start, goal, constraints, allowReverse, mustBeAccurate, maxIterations, hybridRange)
     PathfinderUtil.overlapBoxes = {}
     local pathfinder
     if vehicle:getCpSettings().useJps:getValue() then
         pathfinder = HybridAStarWithJpsInTheMiddle(vehicle, 100, maxIterations, mustBeAccurate)
     else
         pathfinder = HybridAStarWithAStarInTheMiddle(vehicle, 100, maxIterations, mustBeAccurate)
+    end
+    -- Keep this override on the search instance; unrelated searches retain their default range.
+    if type(hybridRange) == "number" and hybridRange > 0 and hybridRange < math.huge then
+        pathfinder.hybridRangeOverride = hybridRange
     end
     return pathfinder, pathfinder:start(start, goal, constraints.turnRadius, allowReverse,
             constraints, constraints.trailerHitchLength)
@@ -595,7 +599,7 @@ function PathfinderUtil.startPathfindingFromVehicleToGoal(goal, context)
     PathfinderUtil.initializeTrailerHeading(start, constraints.vehicleData)
 
     return PathfinderUtil.startPathfinding(context._vehicle, start, goal, constraints, context._allowReverse,
-            context._mustBeAccurate, context._maxIterations)
+            context._mustBeAccurate, context._maxIterations, context._hybridRange)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

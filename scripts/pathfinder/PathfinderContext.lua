@@ -41,6 +41,7 @@ local context = PathfinderContext():maxFruitPercent(100):useFieldNum(10):vehicle
 ---@field areaToIgnoreOffFieldPenalty function
 ---@field ignoreFruitHeaps function
 ---@field maxIterations function
+---@field hybridRange function
 ---@field obstacleAtStartRange function
 ---@field ignoreTrailerAtStartRange function
 ---@field _maxFruitPercent number
@@ -55,6 +56,7 @@ local context = PathfinderContext():maxFruitPercent(100):useFieldNum(10):vehicle
 ---@field _areaToIgnoreOffFieldPenalty PathfinderUtil.NodeArea|nil
 ---@field _ignoreFruitHeaps boolean
 ---@field _maxIterations number
+---@field _hybridRange number|nil
 ---@field _obstacleAtStartRange number
 ---@field _ignoreTrailerAtStartRange number
 PathfinderContext = CpObject()
@@ -105,6 +107,8 @@ PathfinderContext.attributesToDefaultValue = {
     -- Maximum number of iterations before the hybrid A* pathfinding gives up. The default works well
     -- for normal sized fields, on bigger maps with huge fields you may want to double or triple this
     ["maxIterations"] = HybridAStar.defaultMaxIterations,
+    -- Optional precise-search range in meters around start and goal. Nil preserves four turning radii.
+    ["hybridRange"] = CpObjectUtil.BUILDER_API_NIL,
     -- Collision mask to use, to disable collisions completely, set to 0
     ["collisionMask"] = CpUtil.getDefaultCollisionFlags()
 }
