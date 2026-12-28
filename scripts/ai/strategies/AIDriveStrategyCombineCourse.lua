@@ -628,8 +628,14 @@ function AIDriveStrategyCombineCourse:onLastWaypointPassed()
         else
             -- let AutoDrive know we are done and can unload
             self:debug('Fieldwork done, fill level is %.1f, now waiting to be unloaded.', fillLevel)
-            self.state = self.states.UNLOADING_ON_FIELD
-            self.unloadState = self.states.WAITING_FOR_UNLOAD_AFTER_FIELDWORK_ENDED
+            if not self:isChopper() and not self.combineController:isSugarcaneHarvesterWithBunker() then
+                -- All crop has been collected. Brake before lifting the grain
+                -- header, then wait with it raised while the tank is emptied.
+                self:stopForUnload(self.states.WAITING_FOR_UNLOAD_AFTER_FIELDWORK_ENDED, true)
+            else
+                self.state = self.states.UNLOADING_ON_FIELD
+                self.unloadState = self.states.WAITING_FOR_UNLOAD_AFTER_FIELDWORK_ENDED
+            end
         end
     else
         AIDriveStrategyFieldWorkCourse.onLastWaypointPassed(self)
@@ -2347,10 +2353,16 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     if self.headerReturn then return true end
     if not self.vehicle.isServer or self:isChopper() or self.aiWorkStartCancelled or
             self.settings.restartCourseAtEnd:getValue() or
-            not self.settings.automaticCutterAttach:getValue() or
             self.combineController:getFillLevel() >= 0.01 then return false end
+    if not self.settings.automaticCutterAttach:getValue() then
+        self:debug('Header return skipped: automatic cutter attach is disabled')
+        return false
+    end
     local data = self.vehicle.spec_cpAIFieldWorker.headerTransport
-    if not data then return false end
+    if not data then
+        self:debug('Header return skipped: no original trailer recorded in this session. Let CP pick up the header from its trailer first; this association is not yet saved with the savegame.')
+        return false
+    end
     local allowed, reason = AIDriveStrategyReturnHeader.canStart(self.vehicle, data, self.vehicle:cpGetFieldPolygon())
     if not allowed then
         self:info('Header return skipped: %s. Keeping the header attached.', reason)
