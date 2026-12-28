@@ -265,6 +265,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyCourse.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyDriveToFieldWorkStart.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyAttachHeader.lua"/>
+		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyReturnHeader.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyFieldWorkCourse.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyPlowCourse.lua"/>
 		<sourceFile filename="scripts/ai/strategies/AIDriveStrategyCombineCourse.lua"/>

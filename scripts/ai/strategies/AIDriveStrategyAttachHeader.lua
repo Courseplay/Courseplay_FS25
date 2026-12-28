@@ -80,6 +80,8 @@ function AIDriveStrategyAttachHeader:initializeImplementControllers(vehicle)
         self:debug("A cutter/header on a separate trailer is attached on the back.")
         self.trailer = AIUtil.getImplementWithSpecialization(self.vehicle, DynamicMountAttacher)
         self.dynamicMountAttacherController = DynamicMountAttacherController(vehicle, self.trailer)
+        AIDriveStrategyReturnHeader.remember(vehicle, self.trailer,
+            self.dynamicMountAttacherController:getMountedImplement())
     end
     self.attachableController = AttachableController(vehicle, self.trailer)
     self.attacherJointController = AttacherJointController(vehicle, vehicle)

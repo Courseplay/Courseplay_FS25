@@ -462,6 +462,7 @@ end
 --- State changes
 -----------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyFieldWorkCourse:finishFieldWork()
+    if self.tryReturnHeaderToTrailer and self:tryReturnHeaderToTrailer() then return end
     if (self.settings.returnToStart:getValue() and self.fieldWorkCourse:startsWithHeadland()) or
             self.settings.restartCourseAtEnd:getValue() then
         self:debug('Fieldwork ended, returning to first waypoint.')

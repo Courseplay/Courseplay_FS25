@@ -40,6 +40,7 @@ AIDriveStrategyCombineCourse.startingSlowdownFillLevelThreshold = 1.5
 AIDriveStrategyCombineCourse.normalMinimalWorkingSpeed = 5
 
 AIDriveStrategyCombineCourse.myStates = {
+    RETURNING_HEADER = {},
     -- main states
     UNLOADING_ON_FIELD = {},
     -- unload sub-states
@@ -112,6 +113,10 @@ function AIDriveStrategyCombineCourse:init(task, job)
 end
 
 function AIDriveStrategyCombineCourse:delete()
+    if self.headerReturn then
+        self.headerReturn:delete()
+        self.headerReturn = nil
+    end
     self.pocketHelperNode:destroy()
     AIDriveStrategyFieldWorkCourse.delete(self)
 end
@@ -221,6 +226,10 @@ function AIDriveStrategyCombineCourse:getPipeOffsetReferenceNode()
 end
 
 function AIDriveStrategyCombineCourse:update(dt)
+    if self.headerReturn then
+        self.headerReturn:update(dt)
+        return
+    end
     AIDriveStrategyFieldWorkCourse.update(self, dt)
     self:updateChopperFillType()
     self:onDraw()
@@ -245,6 +254,17 @@ function AIDriveStrategyCombineCourse:prepareAIWorkStart()
 end
 
 function AIDriveStrategyCombineCourse:getDriveData(dt, vX, vY, vZ)
+    if self.headerReturn then
+        if self.temporaryHold:get() or self:isBeingHeld() then
+            self.headerReturn:hold(1000)
+        end
+        self.headerReturn.frozen = self.frozen
+        local gx, gz, forward, speed, distance = self.headerReturn:getDriveData(dt, vX, vY, vZ)
+        -- The engine's blocked-worker check asks the registered (parent) strategy.
+        self.maxSpeed = speed
+        self.maxSpeedUpdatedLoopIndex = g_updateLoopIndex
+        return gx, gz, forward, speed, distance
+    end
     if not self:updateAIWorkStart() then
         return self:getAIWorkStartDriveData()
     end
@@ -2319,4 +2339,33 @@ function AIDriveStrategyCombineCourse:startFieldBoundaryDetection()
     else
         self:debug("Field boundary detection already running.")
     end
+end
+
+--- Only called from the successful, empty end-of-fieldwork path. Manual stops,
+--- errors, looping jobs and harvesters with integrated header wheels never enter it.
+function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
+    if self.headerReturn then return true end
+    if not self.vehicle.isServer or self:isChopper() or self.aiWorkStartCancelled or
+            self.settings.restartCourseAtEnd:getValue() or
+            not self.settings.automaticCutterAttach:getValue() or
+            self.combineController:getFillLevel() >= 0.01 then return false end
+    local data = self.vehicle.spec_cpAIFieldWorker.headerTransport
+    if not data then return false end
+    local allowed, reason = AIDriveStrategyReturnHeader.canStart(self.vehicle, data, self.vehicle:cpGetFieldPolygon())
+    if not allowed then
+        self:info('Header return skipped: %s. Keeping the header attached.', reason)
+        return false
+    end
+    self:cancelRendezvous()
+    self.state = self.states.RETURNING_HEADER
+    self:updateInfoTexts()
+    self:raiseImplements()
+    -- Stop the header before manoeuvring; no global AI finish event while the
+    -- existing task still owns the vehicle. Native transport preparation follows.
+    if data.header.setIsTurnedOn then data.header:setIsTurnedOn(false) end
+    if self.pipeController then self.pipeController:closePipe() end
+    self.headerReturn = AIDriveStrategyReturnHeader(self.currentTask, self.job, data)
+    self.headerReturn:setAIVehicle(self.vehicle, self.jobParameters)
+    self:debug('Fieldwork finished and tank empty: returning header to its original trailer')
+    return true
 end
