@@ -586,8 +586,7 @@ function AIDriveStrategyFieldWorkCourse:onPathfindingFailedToNextWaypoint(contro
         self:lowerImplements()
         self:startCourse(self.fieldWorkCourse, self.waypointToContinueOnFailedPathfinding)
     else
-        self:debug('Pathfinding to next waypoint failed once, retry with disabled collisions')
-        lastContext:collisionMask(0)
+        self:debug('Pathfinding to next waypoint failed once, retry')
         controller:retry(lastContext)
     end
 end
@@ -659,8 +658,7 @@ function AIDriveStrategyFieldWorkCourse:onPathfindingFailedToConnectingPathEnd(c
         self:debug('Pathfinding to end of connecting path failed again, use the connecting path/alignment course instead')
         self:startCourseToWorkStart(self.workStarterCourse)
     else
-        self:debug('Pathfinding to end of connecting path failed once, retry with disabled collisions')
-        lastContext:collisionMask(0)
+        self:debug('Pathfinding to end of connecting path failed once, retry')
         controller:retry(lastContext)
     end
 end
