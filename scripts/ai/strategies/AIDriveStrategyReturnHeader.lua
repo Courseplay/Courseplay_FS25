@@ -115,6 +115,7 @@ function AIDriveStrategyReturnHeader:setAllStaticParameters()
 end
 
 function AIDriveStrategyReturnHeader:startWithoutCourse()
+    self.vehicle.spec_cpAIFieldWorker.headerReturnDebug = nil
     self.data.trailer.cpHeaderReturnOwner = self
     self.goalNode = CpUtil.createNode('cpHeaderReturnGoal', 0, 0, 0)
     self.trailerX, _, self.trailerZ = getWorldTranslation(self.data.trailer.rootNode)
@@ -136,14 +137,16 @@ end
 function AIDriveStrategyReturnHeader:changeState(state)
     self.state = state
     self.stateStartedAt = g_time
+    self:captureDebug()
     self:debug('Header return: %s', self:getStateAsString())
 end
 
-function AIDriveStrategyReturnHeader:fail(reason)
+function AIDriveStrategyReturnHeader:fail(reason, message)
     if self.failed then return end
     self.failed = true
+    self:captureDebug(reason)
     self:info('Header return stopped: %s. No replacement trailer will be selected.', reason)
-    self.vehicle:stopCurrentAIJob(AIMessageErrorCutterNotSupported.new())
+    self.vehicle:stopCurrentAIJob(message or AIMessageErrorCutterNotSupported.new())
 end
 
 function AIDriveStrategyReturnHeader:ignoreTarget(object, vehicle)
@@ -206,6 +209,7 @@ end
 
 function AIDriveStrategyReturnHeader:startPathToGoal(nextState, offset)
     self.pathNextState, self.pathGoalOffset = nextState, offset
+    self.debugSnapshot = nil
     self:changeState(self.states.WAITING_FOR_PATHFINDER)
     local context = PathfinderContext(self.vehicle):allowReverse(false):mustBeAccurate(true)
     context:offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
@@ -215,7 +219,11 @@ end
 function AIDriveStrategyReturnHeader:onPathfindingFinished(controller, success, course)
     if self.cancelled then return end
     if self.failed or not self:targetsValid() then self:fail('target changed during pathfinding');return end
-    if not success or not course then self:fail('no collision-free approach found');return end
+    if not success or not course then
+        self:fail('no collision-free approach found', AIMessageCpErrorNoPathFound.new())
+        return
+    end
+    self:captureDebug(nil, course)
     self:changeState(self.pathNextState)
     self:startCourse(course, 1)
 end
@@ -266,7 +274,8 @@ function AIDriveStrategyReturnHeader:update(dt)
     if self.failed or self.cancelled then return end
     AIDriveStrategyCourse.update(self, dt)
     self:updateImplementControllers(dt)
-    if CpDebug:isChannelActive(CpDebug.DBG_FIELDWORK, self.vehicle) then self.course:draw() end
+    if self.state ~= self.states.PREPARING and self.state ~= self.states.WAITING_FOR_PATHFINDER and
+            CpDebug:isChannelActive(CpDebug.DBG_FIELDWORK, self.vehicle) then self.course:draw() end
 end
 
 function AIDriveStrategyReturnHeader:getDriveData(dt)
@@ -527,4 +536,47 @@ function AIDriveStrategyReturnHeader:convertIntegratedHeader()
         header:setFoldDirection(direction)
         self.nextFoldRetry = g_time + 500
     end
+end
+
+
+--- Numeric snapshots survive the driver's deletion after a failed search. Do not
+--- retain nodes, courses or the strategy itself in the vehicle's debug cache.
+function AIDriveStrategyReturnHeader:captureDebug(reason, course)
+    if not self.goalNode or self.pathGoalOffset == nil then return end
+    local function point(node, offset)
+        local x, y, z = localToWorld(node, 0, 0, offset or 0)
+        return {x = x, y = y, z = z}
+    end
+    local debug = self.debugSnapshot
+    if not debug then
+        debug = {start = point(self.vehicle:getAIDirectionNode()),
+            approach = point(self.goalNode, self.pathGoalOffset), goal = point(self.goalNode),
+            trailer = CpUtil.getName(self.data.trailer), reverse = self.pathGoalOffset > 0}
+        if self.data.mountPosition then
+            local x, y, z = localToWorld(self.data.trailer.rootNode, unpack(self.data.mountPosition))
+            debug.slot = {x = x, y = y, z = z}
+            local angle = heading(self.data.trailer.rootNode) + self.data.mountHeading
+            local hx, _, hz = localToLocal(self.data.cutterInputNode, self.data.header.rootNode, 0, 0, 0)
+            local cx = x - math.cos(angle) * hx - math.sin(angle) * hz
+            local cz = z + math.sin(angle) * hx - math.cos(angle) * hz
+            local half = (self.workWidth or 0) / 2
+            debug.headerLeft = {x = cx - math.cos(angle)*half, y = y, z = cz + math.sin(angle)*half}
+            debug.headerRight = {x = cx + math.cos(angle)*half, y = y, z = cz - math.sin(angle)*half}
+        end
+        self.debugSnapshot = debug
+    end
+    debug.phase = self:getStateAsString()
+    if reason then debug.reason = reason end
+    if course and CpDebug:isChannelActive(CpDebug.DBG_PATHFINDER, self.vehicle) then
+        debug.path = {}
+        local n = course:getNumberOfWaypoints()
+        local step = math.max(1, math.ceil(n / 160))
+        for i = 1, n, step do
+            local x, y, z = course:getWaypointPosition(i)
+            table.insert(debug.path, {x = x, y = y, z = z})
+        end
+        local x, y, z = course:getWaypointPosition(n)
+        table.insert(debug.path, {x = x, y = y, z = z})
+    end
+    self.vehicle.spec_cpAIFieldWorker.headerReturnDebug = debug
 end

@@ -266,6 +266,7 @@ function DevHelper:draw()
                 0, 100, 0)]]
     PathfinderUtil.showOverlapBoxes()
     self:drawPathfinderCollisionBoxes()
+    self:drawHeaderReturnDebug()
     g_fieldScanner:draw()
     if self.vehicle then
         self.vehicle:cpDrawFieldPolygon()
@@ -426,3 +427,60 @@ end
 -- make sure to recreate the global dev helper whenever this script is (re)loaded
 g_devHelper = DevHelper()
 
+
+
+--- Deliberately show the requested geometry even when no path was found. The
+--- short placeholder course while waiting for the search is not an approach.
+function DevHelper:drawHeaderReturnDebug()
+    local vehicle = self.vehicle
+    if not self.isEnabled or not vehicle or CpUtil.getCurrentVehicle() ~= vehicle or
+            not CpDebug:isChannelActive(CpDebug.DBG_PATHFINDER, vehicle) then return end
+    local spec = vehicle.spec_cpAIFieldWorker
+    local data = spec and spec.headerReturnDebug
+    if not data then return end
+    local function line(a, b, r, g, blue, height)
+        DebugUtil.drawDebugLine(a.x, a.y + height, a.z, b.x, b.y + height, b.z, r, g, blue)
+    end
+    local function label(p, text)
+        Utils.renderTextAtWorldPosition(p.x, p.y + 4.5, p.z, text, getCorrectTextSize(0.014), 0)
+    end
+    local function marker(p, text, r, g, b)
+        if not p then return end
+        line({x=p.x-.8,y=p.y,z=p.z}, {x=p.x+.8,y=p.y,z=p.z}, r,g,b,3.8)
+        line({x=p.x,y=p.y,z=p.z-.8}, {x=p.x,y=p.y,z=p.z+.8}, r,g,b,3.8)
+        DebugUtil.drawDebugLine(p.x,p.y+.2,p.z,p.x,p.y+4,p.z,r,g,b)
+        label(p,text)
+    end
+    marker(data.start, 'WEGSUCHE START', 1,1,1)
+    marker(data.approach, 'CYAN: PF-ZIEL / AUSRICHTUNG', 0,1,1)
+    marker(data.goal, 'GELB: DRESCHER-ZIEL', 1,1,0)
+    marker(data.slot, 'MAGENTA: SCHNEIDWERK-ABLAGE', 1,0,1)
+    if data.headerLeft and data.headerRight then
+        for _, h in ipairs({3.7,3.8,3.9}) do line(data.headerLeft,data.headerRight,1,0,1,h) end
+    end
+    if data.approach and data.goal then
+        -- Three close parallel lines stand out against the thin collision boxes.
+        for _, h in ipairs({3.4,3.5,3.6}) do line(data.approach,data.goal,0,1,1,h) end
+        local a,b = data.approach,data.goal
+        local dx,dz = b.x-a.x,b.z-a.z
+        local distance = math.sqrt(dx*dx+dz*dz)
+        if distance > .1 then
+            dx,dz = dx/distance,dz/distance
+            for d=math.min(2,distance),distance,3 do
+                local p={x=a.x+dx*d,y=a.y+(b.y-a.y)*d/distance,z=a.z+dz*d}
+                line(p,{x=p.x-dx-dz*.5,y=p.y,z=p.z-dz+dx*.5},0,1,1,3.5)
+                line(p,{x=p.x-dx+dz*.5,y=p.y,z=p.z-dz-dx*.5},0,1,1,3.5)
+            end
+        end
+        label({x=(a.x+b.x)/2,y=(a.y+b.y)/2+1,z=(a.z+b.z)/2},
+            data.reverse and 'GERADE RUECKWAERTS ZUM ANSCHLUSS' or 'GERADE ENDANFAHRT')
+    end
+    if data.path then
+        for i=2,#data.path do line(data.path[i-1],data.path[i],0,1,0,3.5) end
+    end
+    if data.approach then
+        label({x=data.approach.x,y=data.approach.y+2,z=data.approach.z},
+            data.reason and ('PF/ABLAUF ABGEBROCHEN: '..data.reason) or
+                ('PHASE: '..tostring(data.phase)..' | '..data.trailer))
+    end
+end
