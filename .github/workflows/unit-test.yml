@@ -34,6 +34,7 @@ jobs:
           lua MovingAverageTest.lua
           lua LoggerTest.lua
           lua PathfinderUtilTest.lua
+          lua PathfinderCollisionMaskTest.lua
       - name: Run course generator unit tests
         run: |
           pushd scripts/courseGenerator/test
