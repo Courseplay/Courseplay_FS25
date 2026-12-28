@@ -73,6 +73,9 @@ function CpAIWorker.registerFunctions(vehicleType)
 end
 
 function CpAIWorker.registerOverwrittenFunctions(vehicleType)
+    if vehicleType.functions['prepareForAIDriving'] ~= nil then
+        SpecializationUtil.registerOverwrittenFunction(vehicleType, 'prepareForAIDriving', CpAIWorker.prepareForAIDriving)
+    end
     SpecializationUtil.registerOverwrittenFunction(vehicleType, 'stopCurrentAIJob', CpAIWorker.stopCurrentAIJob)
     SpecializationUtil.registerOverwrittenFunction(vehicleType, 'getCanMotorRun', CpAIWorker.getCanMotorRun)
     SpecializationUtil.registerOverwrittenFunction(vehicleType, 'stopFieldWorker', CpAIWorker.stopFieldWorker)
@@ -686,4 +689,13 @@ function CpAIWorker:consoleCommandPrintCurrentSelectedJobParameters(name)
         return
     end
     CpUtil.infoVehicle(vehicle, tostring(parameters[name]))
+end
+
+--- Include GIANTS drive-to tasks belonging to a CP job. The scoped marker avoids
+--- re-entering the guard when CP prepares transport after its worker flag cleared.
+function CpAIWorker:prepareForAIDriving(superFunc, ...)
+    if self.isServer and self:getIsCpActive() and not self.cpHeaderTransportPreparing then
+        return AIUtil.prepareForAIDrivingWithHeaderWheelsProtected(self, superFunc, ...)
+    end
+    return superFunc(self, ...)
 end

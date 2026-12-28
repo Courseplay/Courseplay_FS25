@@ -833,7 +833,7 @@ function AIDriveStrategyCourse:onFinished(hasFinished)
     if hasFinished and self.settings.foldImplementAtEnd:getValue() then
         --- Folds implements at the end if the setting is active.
         self:debug("Finished with folding implements of the implements.")
-        self.vehicle:prepareForAIDriving()
+        AIUtil.prepareForAIDrivingWithHeaderWheelsProtected(self.vehicle)
     end
 end
 

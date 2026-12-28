@@ -4,7 +4,7 @@
 --- The combine keeps its existing fieldwork task; only server-side driving is delegated.
 AIDriveStrategyReturnHeader = CpObject(AIDriveStrategyCourse)
 AIDriveStrategyReturnHeader.myStates = {
-    PREPARING = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {},
+    PREPARING = {}, CONVERTING_HEADER = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {},
     DETACHING_HEADER = {}, WAITING_FOR_MOUNT = {}, CLEARING_HEADER = {},
     DRIVING_TO_DRAWBAR = {}, COUPLING_TRAILER = {}, WAITING_FOR_COUPLING = {}, FINISHED = {}
 }
@@ -56,9 +56,22 @@ end
 
 --- Only the original, unoccupied and unclaimed trailer in/near this field qualifies.
 function AIDriveStrategyReturnHeader.canStart(vehicle, data, polygon)
-    if not vehicle.isServer or not data or not polygon or not alive(data.trailer) or not alive(data.header) then
-        return false, 'original trailer/header or field boundary missing'
+    if not vehicle.isServer or not data or not alive(data.trailer) or not alive(data.header) then
+        return false, 'trailer/header missing'
     end
+    if data.integrated then
+        local cutter, transport = AIUtil.getHeaderTransportJoints(data.header)
+        local active = cutter and data.header:getInputAttacherJoint()
+        local allowed = cutter ~= nil and transport ~= nil and active ~= nil and
+            (active.jointType == AttacherJoints.JOINTTYPE_CUTTER or active.jointType == AttacherJoints.JOINTTYPE_CUTTERHARVESTER) and
+            data.header:getAttacherVehicle() == vehicle and
+            data.header.cpHeaderReturnOwner == nil and entityExists(data.trailerInputNode) and
+            vehicle:getAttacherJoints()[data.rearJointIndex] ~= nil and
+            vehicle:getImplementIndexByJointDescIndex(data.rearJointIndex) == nil
+        if allowed then return true end
+        return false, 'integrated header or rear hitch unavailable'
+    end
+    if not polygon then return false, 'field boundary missing' end
     local trailer, header = data.trailer, data.header
     if not entityExists(data.cutterInputNode) or not entityExists(data.trailerInputNode) or
             trailer:getOwnerFarmId() ~= data.ownerFarmId then return false, 'original trailer has changed' end
@@ -66,6 +79,9 @@ function AIDriveStrategyReturnHeader.canStart(vehicle, data, polygon)
             trailer.cpHeaderReturnOwner ~= nil then return false, 'original trailer is attached or reserved' end
     if header:getAttacherVehicle() ~= vehicle then return false, 'original header is no longer attached' end
     local spec = trailer.spec_dynamicMountAttacher
+    if trailer.getAllowDynamicMountObjects and not trailer:getAllowDynamicMountObjects() then
+        return false, 'trailer is not ready to receive the header'
+    end
     if not spec or next(spec.dynamicMountedObjects) ~= nil then return false, 'original trailer is occupied' end
     if next(spec.pendingDynamicMountObjects or {}) ~= nil then return false, 'objects pending on original trailer' end
     local joint = vehicle:getAttacherJoints()[data.rearJointIndex]
@@ -143,6 +159,7 @@ end
 --- Keep the original trailer stationary throughout the manoeuvre. Moving it before
 --- the return starts is allowed: all saved placement coordinates are trailer-local.
 function AIDriveStrategyReturnHeader:targetsValid()
+    if self.data.integrated then return self:canUseIntegratedHeader() end
     local d = self.data
     if not alive(d.trailer) or not alive(d.header) or not entityExists(d.cutterInputNode) or
             not entityExists(d.trailerInputNode) then return false end
@@ -233,6 +250,12 @@ function AIDriveStrategyReturnHeader:startPathToDrawbar()
         self.vehicle:getAIDirectionNode(), 0, 0, 0)
     local x, y, z = getWorldTranslation(d.trailerInputNode)
     local angle = heading(d.trailer.rootNode)
+    if d.integrated then
+        -- The transport drawbar is usually at the end of the cutting bar, not
+        -- along its working direction. Approach from the drawbar side.
+        local hx, _, hz = getWorldTranslation(d.header.rootNode)
+        angle = MathUtil.getYRotationFromDirection(x - hx, z - hz)
+    end
     setRotation(self.goalNode, 0, angle, 0)
     setTranslation(self.goalNode, x - math.cos(angle) * rx - math.sin(angle) * rz,
         y, z + math.sin(angle) * rx - math.cos(angle) * rz)
@@ -264,8 +287,15 @@ function AIDriveStrategyReturnHeader:getDriveData(dt)
     local s, d, elapsed = self.state, self.data, g_time - self.stateStartedAt
     if s == self.states.PREPARING then
         if self:isStopped() and not self.vehicle:getIsAIPreparingToDrive() then
-            self:setPlacementGoal()
-            self:startPathToGoal(self.states.DRIVING_TO_TRAILER, -math.max(6, self.turningRadius))
+            if d.integrated then
+                if d.header:isDetachAllowed() then
+                    d.header:startDetachProcess()
+                    self:changeState(self.states.DETACHING_HEADER)
+                end
+            else
+                self:setPlacementGoal()
+                self:startPathToGoal(self.states.DRIVING_TO_TRAILER, -math.max(6, self.turningRadius))
+            end
         elseif elapsed > 30000 then self:fail('timeout preparing for transport') end
     elseif s == self.states.DRIVING_TO_TRAILER or s == self.states.DRIVING_TO_DRAWBAR then
         requestedSpeed = math.min(10, self.settings.fieldSpeed:getValue())
@@ -286,8 +316,11 @@ function AIDriveStrategyReturnHeader:getDriveData(dt)
         if elapsed > 45000 then self:fail('timeout aligning header above trailer') end
     elseif s == self.states.DETACHING_HEADER then
         if not d.header.spec_attachable.detachingInProgress and d.header:getAttacherVehicle() == nil then
-            self:changeState(self.states.WAITING_FOR_MOUNT)
+            self:changeState(d.integrated and self.states.CONVERTING_HEADER or self.states.WAITING_FOR_MOUNT)
         elseif elapsed > 15000 then self:fail('timeout detaching header') end
+    elseif s == self.states.CONVERTING_HEADER then
+        if elapsed > 30000 then self:fail('integrated header transport conversion timed out')
+        else self:convertIntegratedHeader() end
     elseif s == self.states.WAITING_FOR_MOUNT then
         -- Do not fake a mount or drive away merely because detach finished.
         if d.trailer.spec_dynamicMountAttacher.dynamicMountedObjects[d.header] ~= nil then
@@ -340,5 +373,158 @@ function AIDriveStrategyReturnHeader:onWaypointPassed(ix, course)
     elseif self.state == self.states.CLEARING_HEADER then self:startPathToDrawbar()
     elseif self.state == self.states.PLACING_HEADER or self.state == self.states.COUPLING_TRAILER then
         self:fail('final approach ended before placement/coupling was confirmed')
+    end
+end
+
+
+local function matchesFilename(filename, suffix)
+    if type(filename) ~= 'string' or type(suffix) ~= 'string' or suffix == '' then return false end
+    filename = filename:gsub('\\', '/'):lower()
+    suffix = suffix:gsub('\\', '/'):gsub('%$data', 'data'):lower()
+    return filename:sub(-#suffix) == suffix
+end
+
+local function getAttachedHeader(vehicle)
+    for _, implement in ipairs(vehicle:getAttachedImplements()) do
+        local h = implement.object
+        if h.spec_cutter and h.getInputAttacherJoints then
+            for _, joint in ipairs(h:getInputAttacherJoints()) do
+                if joint.jointType == AttacherJoints.JOINTTYPE_CUTTER or joint.jointType == AttacherJoints.JOINTTYPE_CUTTERHARVESTER then
+                    return h, joint.node
+                end
+            end
+        end
+    end
+end
+
+local function freeRearJoint(vehicle, input)
+    for i, joint in ipairs(vehicle:getAttacherJoints()) do
+        local node = joint.jointTransform or joint.rootNode
+        if node and entityExists(node) and joint.jointType == input.jointType and
+                vehicle:getImplementIndexByJointDescIndex(i) == nil then
+            local _, _, z = localToLocal(node, vehicle:getAIDirectionNode(), 0, 0, 0)
+            if z < 0 then return i end
+        end
+    end
+end
+
+--- Resolve a declared native slot, not a guessed trailer centre. Unknown mod
+--- combinations can still use their measured, original pickup association.
+local function nativeSlot(trailer, header)
+    for _, slot in ipairs(trailer.spec_dynamicMountAttacher.lockPositions or {}) do
+        local active = not slot.state
+        if trailer.getIsDynamicLockPositionActive then active = trailer:getIsDynamicLockPositionActive(slot) end
+        if active and matchesFilename(header.configFileName, slot.xmlFilename) and entityExists(slot.jointNode) then
+            local compatible = true
+            for name, value in pairs(slot.configurations or {}) do
+                if header.configurations and header.configurations[name] ~= value then compatible = false end
+            end
+            if compatible then return slot.jointNode, {0, 0, 0}, {0, 0, 0} end
+        end
+    end
+    if header.getMountableLockPositions then
+        for _, slot in ipairs(header:getMountableLockPositions() or {}) do
+            if matchesFilename(trailer.configFileName, slot.xmlFilename) then
+                local node = I3DUtil.indexToObject(trailer.components, slot.jointNode, trailer.i3dMappings)
+                if node and entityExists(node) then
+                    return node, slot.transOffset or {0, 0, 0}, slot.rotOffset or {0, 0, 0}
+                end
+            end
+        end
+    end
+end
+
+function AIDriveStrategyReturnHeader.findData(vehicle, polygon)
+    if not vehicle.isServer then return nil, 'server only' end
+    local header, cutterNode = getAttachedHeader(vehicle)
+    if not header then return nil, 'no attached cutter found' end
+    -- Measured original association is preferred and never replaced merely
+    -- because its trailer is occupied or out of range.
+    local original = vehicle.spec_cpAIFieldWorker.headerTransport
+    if original and original.header == header then return original end
+    local cutter, tow = AIUtil.getHeaderTransportJoints(header)
+    if cutter then
+        local rear = freeRearJoint(vehicle, tow)
+        if not rear then return nil, 'no free compatible rear hitch for integrated header trailer' end
+        return {integrated = true, header = header, trailer = header, cutterInputNode = cutter.node,
+            trailerInputNode = tow.node, rearJointIndex = rear, ownerFarmId = header:getOwnerFarmId()}
+    end
+    if not polygon then return nil, 'field boundary missing' end
+    local best, bestDistance = nil, math.huge
+    local vx, _, vz = getWorldTranslation(vehicle.rootNode)
+    local hx, hy, hz = localToLocal(cutterNode, header.rootNode, 0, 0, 0)
+    for _, trailer in pairs(g_currentMission.vehicleSystem.vehicles) do
+        if alive(trailer) and trailer ~= vehicle and trailer.spec_dynamicMountAttacher and
+                trailer.getInputAttacherJoints and
+                g_currentMission.accessHandler:canFarmAccess(vehicle:getActiveFarm(), trailer) then
+            local slot, trans, rot = nativeSlot(trailer, header)
+            if slot then
+                for _, input in ipairs(trailer:getInputAttacherJoints()) do
+                    local rear = freeRearJoint(vehicle, input)
+                    if rear then
+                        local root = createTransformGroup('cpHeaderSlot')
+                        link(slot, root)
+                        setTranslation(root, unpack(trans));setRotation(root, unpack(rot))
+                        local x, y, z = localToLocal(root, trailer.rootNode, hx, hy, hz)
+                        local data = {trailer = trailer, header = header, cutterInputNode = cutterNode,
+                            trailerInputNode = input.node, rearJointIndex = rear, ownerFarmId = trailer:getOwnerFarmId(),
+                            mountPosition = {x, y, z}, mountHeading = heading(root, trailer.rootNode), selectedBySearch = true}
+                        delete(root)
+                        local allowed = AIDriveStrategyReturnHeader.canStart(vehicle, data, polygon)
+                        if allowed then
+                            local tx, _, tz = getWorldTranslation(trailer.rootNode)
+                            local distance = (tx - vx)^2 + (tz - vz)^2
+                            if distance < bestDistance then best, bestDistance = data, distance end
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    if best then
+        vehicle.spec_cpAIFieldWorker.headerTransport = best
+        CpUtil.debugVehicle(CpDebug.DBG_FIELDWORK, vehicle, 'Header return: selected compatible trailer %s from native mount slot', CpUtil.getName(best.trailer))
+        return best
+    end
+    return nil, 'no free compatible header trailer within field search area'
+end
+
+function AIDriveStrategyReturnHeader:canUseIntegratedHeader()
+    local d = self.data
+    if not alive(d.header) or not d.header.spec_foldable or not entityExists(d.trailerInputNode) or
+            d.header:getOwnerFarmId() ~= d.ownerFarmId then return false end
+    if d.header.cpHeaderReturnOwner ~= self then return false end
+    local parent = d.header:getAttacherVehicle()
+    if parent ~= nil then
+        if parent ~= self.vehicle then return false end
+        return self.state == self.states.PREPARING or self.state == self.states.DETACHING_HEADER or
+            self.state == self.states.WAITING_FOR_COUPLING
+    end
+    if d.parked then
+        local x, _, z = getWorldTranslation(d.header.rootNode)
+        if MathUtil.vector2Length(x - self.trailerX, z - self.trailerZ) > 0.5 or
+                math.abs(CpMathUtil.getDeltaAngle(heading(d.header.rootNode), self.trailerHeading)) > math.rad(5) then return false end
+    end
+    return self.state ~= self.states.PREPARING
+end
+
+--- The wheels/drawbar are only deployed once the header is no longer carried
+--- at the front. Never drive with a half-converted header.
+function AIDriveStrategyReturnHeader:convertIntegratedHeader()
+    local header = self.data.header
+    local direction = -(header.spec_foldable.turnOnFoldDirection or 1)
+    local target = direction > 0 and 1 or 0
+    local time = header.spec_foldable.foldAnimTime
+    if time ~= nil and math.abs(time - target) < 0.01 and g_time - self.stateStartedAt > 1000 then
+        self.trailerX, _, self.trailerZ = getWorldTranslation(header.rootNode)
+        self.trailerHeading = heading(header.rootNode)
+        self.data.parked = true
+        self.reverser = AIReverseDriver(self.vehicle, self.ppc)
+        self:changeState(self.states.CLEARING_HEADER)
+        self:startCourse(Course.createStraightReverseCourse(self.vehicle, math.max(6, AIUtil.getLength(self.vehicle)), 0), 1)
+    elseif not self.nextFoldRetry or g_time >= self.nextFoldRetry then
+        header:setFoldDirection(direction)
+        self.nextFoldRetry = g_time + 500
     end
 end

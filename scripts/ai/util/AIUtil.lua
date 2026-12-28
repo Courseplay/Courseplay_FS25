@@ -821,3 +821,61 @@ function AIUtil.hasChainedAttachments(vehicle)
 	end
 	return false
 end
+--- A configured cutter with its own transport drawbar/wheels, not a foldable
+--- cutting bar alone. Only currently configured input joints are considered.
+function AIUtil.getHeaderTransportJoints(header)
+    if not header or not header.spec_cutter or not header.spec_foldable or not header.getInputAttacherJoints then return end
+    local cutter, transport
+    for _, joint in ipairs(header:getInputAttacherJoints()) do
+        if joint.jointType == AttacherJoints.JOINTTYPE_CUTTER or joint.jointType == AttacherJoints.JOINTTYPE_CUTTERHARVESTER then
+            cutter = cutter or joint
+        elseif joint.jointType ~= nil and (joint.jointType == AttacherJoints.JOINTTYPE_TRAILER or
+                joint.jointType == AttacherJoints.JOINTTYPE_TRAILERLOW or
+                joint.jointType == AttacherJoints.JOINTTYPE_SEMITRAILER) then
+            transport = transport or joint
+        end
+    end
+    if cutter and transport then return cutter, transport end
+end
+
+--- Prepare transport normally, except the wheels/drawbar of a header still
+--- mounted on the front. Restore the exact listener objects, even on an error.
+function AIUtil.prepareForAIDrivingWithHeaderWheelsProtected(vehicle, superFunc, ...)
+    superFunc = superFunc or vehicle.prepareForAIDriving
+    if not vehicle.isServer then return superFunc(vehicle, ...) end
+    local protected = {}
+    for _, implement in ipairs(vehicle:getAttachedImplements()) do
+        local header = implement.object
+        local cutter = AIUtil.getHeaderTransportJoints(header)
+        local active = cutter and header:getInputAttacherJoint()
+        if active and (active.jointType == AttacherJoints.JOINTTYPE_CUTTER or
+                active.jointType == AttacherJoints.JOINTTYPE_CUTTERHARVESTER) then
+            local action = header.spec_foldable.controlledActionFold
+            local removed = {}
+            if action and action.aiEventListener then
+                for i = #action.aiEventListener, 1, -1 do
+                    if action.aiEventListener[i].eventName == 'onAIImplementPrepare' then
+                        table.insert(removed, 1, {index = i, listener = table.remove(action.aiEventListener, i)})
+                    end
+                end
+            end
+            table.insert(protected, {header = header, action = action, removed = removed})
+        end
+    end
+    local function pack(...) return {n = select('#', ...), ...} end
+    local previous = vehicle.cpHeaderTransportPreparing
+    vehicle.cpHeaderTransportPreparing = true
+    local result = pack(pcall(superFunc, vehicle, ...))
+    vehicle.cpHeaderTransportPreparing = previous
+    for _, entry in ipairs(protected) do
+        for _, saved in ipairs(entry.removed) do
+            table.insert(entry.action.aiEventListener, saved.index, saved.listener)
+        end
+    end
+    if not result[1] then error(result[2], 0) end
+    for _, entry in ipairs(protected) do
+        -- Work-ready means wheels and drawbar folded away on these headers.
+        entry.header:setFoldDirection(entry.header.spec_foldable.turnOnFoldDirection or 1)
+    end
+    return unpack(result, 2, result.n)
+end

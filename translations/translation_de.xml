@@ -121,7 +121,7 @@
     <text name="CP_ai_messageErrorNoPathFound" text="Helfer %s hat die Arbeit gestoppt - Keinen Weg gefunden!"/>
     <text name="CP_ai_messageErrorGroundUnloadNotSupported" text="Helfer %s hat die Arbeit gestoppt - Abladen auf dem Boden nicht möglich!"/>
     <text name="CP_ai_messageErrorCutterNotSupported" text="Helfer %s hat die Arbeit gestoppt - Ankuppeln des Schneidwerks nicht möglich!"/>
-    <text name="CP_ai_messageErrorAutomaticCutterAttachNotActive" text="Helfer %s hat die Arbeit gestoppt - Schneidwerk automatisch ankuppeln deaktiviert!"/>
+    <text name="CP_ai_messageErrorAutomaticCutterAttachNotActive" text="Helfer %s hat die Arbeit gestoppt - Schneidwerk automatisch an-/abkuppeln deaktiviert!"/>
     <text name="CP_ai_messageErrorWrongMissionFruitType" text="Helfer %s hat die Arbeit gestoppt - Falsche Frucht für die Mission ausgewählt!"/>
     <text name="CP_ai_messageErrorTooFarFromField" text="Fahrzeug ist zu weit vom Feld entfernt."/>
     <!---->
@@ -277,8 +277,8 @@
     <!---->
     <!--Vehicle settings combine-->
     <!---->
-    <text name="CP_vehicle_setting_automaticCutterAttach_title" text="Schneidwerk automatisch ankuppeln"/>
-    <text name="CP_vehicle_setting_automaticCutterAttach_tooltip" text="Ermöglicht das automatische Ankuppeln von Schneidwerken, welche als Anhänger angekuppelt sind."/>
+    <text name="CP_vehicle_setting_automaticCutterAttach_title" text="Schneidwerk automatisch an-/abkuppeln"/>
+    <text name="CP_vehicle_setting_automaticCutterAttach_tooltip" text="Ermöglicht das automatische Aufnehmen und Ablegen des Schneidwerks sowie das Ankuppeln des Schneidwerkswagens nach Arbeitsende und bei leerem Korntank."/>
     <text name="CP_vehicle_setting_pipeAlwaysUnfold_title" text="Rohr immer ausfahren"/>
     <text name="CP_vehicle_setting_pipeAlwaysUnfold_tooltip" text="Rohr ausfahren, wenn der Drescher voll ist und auf den Abfahrer wartet."/>
     <text name="CP_vehicle_setting_stopForUnload_title" text="Beim Entladen stehen bleiben"/>

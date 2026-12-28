@@ -2348,7 +2348,8 @@ function AIDriveStrategyCombineCourse:startFieldBoundaryDetection()
 end
 
 --- Only called from the successful, empty end-of-fieldwork path. Manual stops,
---- errors, looping jobs and harvesters with integrated header wheels never enter it.
+--- errors and looping jobs never enter it. A measured original trailer takes
+--- priority; otherwise a native compatible slot or integrated header is selected.
 function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     if self.headerReturn then return true end
     if not self.vehicle.isServer or self:isChopper() or self.aiWorkStartCancelled or
@@ -2358,9 +2359,9 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
         self:debug('Header return skipped: automatic cutter attach is disabled')
         return false
     end
-    local data = self.vehicle.spec_cpAIFieldWorker.headerTransport
+    local data, selectionReason = AIDriveStrategyReturnHeader.findData(self.vehicle, self.vehicle:cpGetFieldPolygon())
     if not data then
-        self:debug('Header return skipped: no original trailer recorded in this session. Let CP pick up the header from its trailer first; this association is not yet saved with the savegame.')
+        self:debug('Header return skipped: %s', selectionReason)
         return false
     end
     local allowed, reason = AIDriveStrategyReturnHeader.canStart(self.vehicle, data, self.vehicle:cpGetFieldPolygon())
@@ -2378,6 +2379,6 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     if self.pipeController then self.pipeController:closePipe() end
     self.headerReturn = AIDriveStrategyReturnHeader(self.currentTask, self.job, data)
     self.headerReturn:setAIVehicle(self.vehicle, self.jobParameters)
-    self:debug('Fieldwork finished and tank empty: returning header to its original trailer')
+    self:debug('Fieldwork finished and tank empty: preparing header transport after fieldwork')
     return true
 end

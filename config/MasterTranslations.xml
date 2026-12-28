@@ -394,8 +394,8 @@
 			<Text language="en"><![CDATA[AI worker %s has stopped work unexpectedly - attaching of the header is impossible!]]></Text>
 		</Translation>
 		<Translation name="CP_ai_messageErrorAutomaticCutterAttachNotActive">
-			<Text language="de"><![CDATA[Helfer %s hat die Arbeit gestoppt - Schneidwerk automatisch ankuppeln deaktiviert!]]></Text>
-			<Text language="en"><![CDATA[AI worker %s has stopped work unexpectedly - automatic cutter attach disabled!]]></Text>
+			<Text language="de"><![CDATA[Helfer %s hat die Arbeit gestoppt - Schneidwerk automatisch an-/abkuppeln deaktiviert!]]></Text>
+			<Text language="en"><![CDATA[AI worker %s has stopped work unexpectedly - automatic header attach/detach disabled!]]></Text>
 		</Translation>
 		<Translation name="CP_ai_messageErrorWrongMissionFruitType">
 			<Text language="de"><![CDATA[Helfer %s hat die Arbeit gestoppt - Falsche Frucht für die Mission ausgewählt!]]></Text>
@@ -910,12 +910,12 @@
 	</Category>
 	<Category name="Vehicle settings combine">
 		<Translation name="CP_vehicle_setting_automaticCutterAttach_title">
-			<Text language="de"><![CDATA[Schneidwerk automatisch ankuppeln]]></Text>
-			<Text language="en"><![CDATA[Automatic cutter attach]]></Text>
+			<Text language="de"><![CDATA[Schneidwerk automatisch an-/abkuppeln]]></Text>
+			<Text language="en"><![CDATA[Automatically attach/detach header]]></Text>
 		</Translation>
 		<Translation name="CP_vehicle_setting_automaticCutterAttach_tooltip">
-			<Text language="de"><![CDATA[Ermöglicht das automatische Ankuppeln von Schneidwerken, welche als Anhänger angekuppelt sind.]]></Text>
-			<Text language="en"><![CDATA[Allows automatic attaching of a cutter, which needs to be attached as a trailer or on a seperate header trailer.]]></Text>
+			<Text language="de"><![CDATA[Ermöglicht das automatische Aufnehmen und Ablegen des Schneidwerks sowie das Ankuppeln des Schneidwerkswagens nach Arbeitsende und bei leerem Korntank.]]></Text>
+			<Text language="en"><![CDATA[Automatically picks up and puts away the header, then couples its transport trailer after fieldwork has finished and the grain tank is empty.]]></Text>
 		</Translation>
 		<Translation name="CP_vehicle_setting_pipeAlwaysUnfold_title">
 			<Text language="de"><![CDATA[Rohr immer ausfahren]]></Text>
