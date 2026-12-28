@@ -8,6 +8,27 @@ function CutterController:init(vehicle, implement)
     self.cutterSpec = self.implement.spec_cutter
 end
 
+--- Drop the previous manually harvested crop before the first CP work tick.
+--- CP disables Cutter's automatic AI fruit binding, including its normal start
+--- reset. A stale single requirement is nevertheless used by GIANTS to calculate
+--- harvested litres. Use the public API so the field-crops query is updated too.
+function CutterController:onStart()
+    local implement = self.implement
+    if not implement.isServer or implement.spec_fruitPreparer ~= nil or
+            implement.spec_pickup ~= nil or self.cutterSpec.useWindrow or
+            type(implement.getAIFruitRequirements) ~= "function" or
+            type(implement.clearAIFruitRequirements) ~= "function" then
+        -- Preparers have persistent requirements installed at load; pickups
+        -- collect material from the ground rather than harvesting a new crop.
+        return
+    end
+    local requirements = implement:getAIFruitRequirements()
+    if requirements ~= nil and #requirements > 0 then
+        implement:clearAIFruitRequirements()
+        self:debug('Cleared previous cutter AI fruit requirements at CP start')
+    end
+end
+
 function CutterController:cancelDelayedTurnOff()
     if self.delayedTurnOff then
         self.delayedTurnOff:delete()
