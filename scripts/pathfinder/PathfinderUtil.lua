@@ -561,6 +561,26 @@ function PathfinderUtil.getWaypointAsState3D(waypoint, xOffset, zOffset)
     return result
 end
 
+
+--- Create a goal on the vehicle track of a course, including its current offsets.
+--- Unlike getWaypointAsState3D, this explicitly opts in to course offsets; callers
+--- targeting raw waypoints (e.g. unloaders) retain their existing offset handling.
+---@param course Course
+---@param waypointIx number
+---@param xOffset number additional side offset (left < 0 < right)
+---@param zOffset number additional length offset
+---@return State3D
+function PathfinderUtil.getCourseWaypointAsState3D(course, waypointIx, xOffset, zOffset)
+    local waypoint = course:getWaypoint(waypointIx)
+    local goal = PathfinderUtil.getWaypointAsState3D(waypoint, xOffset, zOffset)
+    local x, _, z = course:getWaypointPosition(waypointIx)
+    -- Let Course resolve temporary offsets, reverse offsets and turn-start direction.
+    -- Apply the resulting world displacement only once, without changing the course.
+    goal.x = goal.x + x - waypoint.x
+    goal.y = goal.y - (z - waypoint.z)
+    return goal
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 --- Interface function to start the pathfinder in the game, using a State3D pose as the goal
 ------------------------------------------------------------------------------------------------------------------------

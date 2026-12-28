@@ -176,7 +176,11 @@ function AIDriveStrategyDriveToFieldWorkStart:startCourseWithPathfinding(course,
     self:debug('Pathfinding to waypoint %d, with zOffset %.1f = min(%.1f, %.1f)', ix, self.zOffset,
             -self.frontMarkerDistance, -steeringLength)
 
-    self.pathfinderController:findPathToWaypoint(context, course, ix, 0, self.zOffset, 1)
+    -- Reach the offset vehicle track before handing over to fieldwork. The raw
+    -- waypoint would leave the lateral correction until the first working meters.
+    local goal = PathfinderUtil.getCourseWaypointAsState3D(course, ix, 0, self.zOffset)
+    context:mustBeAccurate(true)
+    self.pathfinderController:findPathToGoal(context, goal, 1)
 end
 
 --- Pathfinding has finished

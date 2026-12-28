@@ -147,7 +147,14 @@ function AIDriveStrategyFieldWorkCourse:getDriveData(dt, vX, vY, vZ)
     if not self:updateAIWorkStart() then
         return self:getAIWorkStartDriveData()
     end
-    self:updateFieldworkOffset(self.course)
+    if self.state == self.states.DRIVING_TO_WORK_START_WAYPOINT and self.course ~= self.fieldWorkCourse then
+        -- Pathfinder and analytic alignment courses already contain the fieldwork
+        -- offset in their world coordinates. Only add the dynamic curve correction.
+        -- A direct start on fieldWorkCourse still needs the normal fieldwork offset.
+        self.course:setOffset(self.tightTurnOffset or 0, 0)
+    else
+        self:updateFieldworkOffset(self.course)
+    end
     self:updateLowFrequencyImplementControllers()
     Markers.refreshMarkerNodes(self.vehicle, self.measuredBackDistance)
 
