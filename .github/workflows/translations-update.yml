@@ -82,6 +82,10 @@ jobs:
           #Pulls the translation changes from above.
           - name: Pull changes
             run: git pull origin
+          - name: Setup node
+            uses: actions/setup-node@v7
+            with:
+                node-version: 24
           - name: Create local changes
             run: |
                 cd .github/scripts/update-contributors
