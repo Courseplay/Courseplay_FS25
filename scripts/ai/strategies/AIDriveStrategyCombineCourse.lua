@@ -234,12 +234,12 @@ function AIDriveStrategyCombineCourse:hold(periodMs)
     self.temporaryHold:set(true, math.min(math.max(0, periodMs), 30000))
 end
 
---- The normal pipe handler runs only after startup readiness. A folded forage
---- spout can itself keep preparation pending, so request opening in that phase.
---- Finite-bunker harvesters and pipes without auto aim retain their normal flow.
+--- Request the working pipe position during preparation as well as fieldwork.
+--- A folded forage spout or buffered sugarcane elevator may block readiness.
 function AIDriveStrategyCombineCourse:prepareAIWorkStart()
-    if self.vehicle.isServer and self:isChopper() and self.pipeController and
-        self.pipeController:isAutoAimPipe() then
+    if self.vehicle.isServer and not self.aiWorkStartCancelled and self.pipeController and
+            (self.combineController:isSugarcaneHarvesterWithBunker() or
+             (self:isChopper() and self.pipeController:isAutoAimPipe())) then
         self.pipeController:openPipe()
     end
 end
@@ -1528,7 +1528,15 @@ end
 --- Pipe handling
 -----------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyCombineCourse:handlePipe(dt)
-    if self:isChopper() then
+    if self.combineController:isSugarcaneHarvesterWithBunker() then
+        -- This elevator's closed state is a transport position, not a standby
+        -- position between trailers. Keep it ready through turns and bunker-full
+        -- waiting; actual discharge still depends on a valid receiving trailer.
+        -- Stop/end events retain their existing control once the strategy stops.
+        if self.vehicle.isServer and not self.aiWorkStartCancelled then
+            self.pipeController:openPipe()
+        end
+    elseif self:isChopper() then
         self.pipeController:handleChopperPipe()
     else
         self:handleCombinePipe(dt)
