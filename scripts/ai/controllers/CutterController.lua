@@ -88,13 +88,19 @@ function CutterController:onRaising()
     self.implement:aiImplementEndLine()
 end
 
---- Makes sure every cutter/pickup headers dont't use the fruit requirements while CP is driving.
-local disableAIFruitRequirements = function (implement, superFunc)
-    if implement.rootVehicle and implement.rootVehicle.getIsCpActive and implement.rootVehicle:getIsCpActive() then 
+--- Some pickup cutters (e.g. MacDon PW8) have no fruitTypeIndices table.
+--- GIANTS onAIImplementStart iterates that table when AI fruit binding is allowed.
+--- Keep the compatibility exception only for these cutters. Regular cutters must
+--- retain GIANTS' start reset so a previously harvested crop cannot affect yield.
+local allowAIFruitRequirements = function (implement, superFunc)
+    local rootVehicle = implement.rootVehicle
+    local cutterSpec = implement.spec_cutter
+    if rootVehicle and rootVehicle.getIsCpActive and rootVehicle:getIsCpActive() and
+            cutterSpec and type(cutterSpec.fruitTypeIndices) ~= "table" then
         return false
     end
     return superFunc(implement)
 end
 Cutter.getAllowCutterAIFruitRequirements = Utils.overwrittenFunction(
-    Cutter.getAllowCutterAIFruitRequirements, 
-    disableAIFruitRequirements)
+    Cutter.getAllowCutterAIFruitRequirements,
+    allowAIFruitRequirements)
