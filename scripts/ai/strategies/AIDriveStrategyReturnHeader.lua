@@ -4,11 +4,14 @@
 --- The combine keeps its existing fieldwork task; only server-side driving is delegated.
 AIDriveStrategyReturnHeader = CpObject(AIDriveStrategyCourse)
 AIDriveStrategyReturnHeader.myStates = {
-    PREPARING = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {}, LOWERING_HEADER = {},
+    PREPARING = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {},
     DETACHING_HEADER = {}, WAITING_FOR_MOUNT = {}, CLEARING_HEADER = {},
     DRIVING_TO_DRAWBAR = {}, COUPLING_TRAILER = {}, WAITING_FOR_COUPLING = {}, FINISHED = {}
 }
 AIDriveStrategyReturnHeader.maxDistanceFromField = 20
+-- The original trailer's native lock position snaps the released header into place.
+AIDriveStrategyReturnHeader.placementDistanceTolerance = 0.75
+AIDriveStrategyReturnHeader.placementAngleTolerance = math.rad(15)
 
 local function alive(object)
     return object ~= nil and not object.isDeleted and object.rootNode ~= nil and entityExists(object.rootNode)
@@ -129,7 +132,7 @@ end
 
 function AIDriveStrategyReturnHeader:ignoreTarget(object, vehicle)
     local s = self.state
-    if s == self.states.PLACING_HEADER or s == self.states.LOWERING_HEADER or
+    if s == self.states.PLACING_HEADER or
             s == self.states.DETACHING_HEADER or s == self.states.WAITING_FOR_MOUNT or
             s == self.states.CLEARING_HEADER or s == self.states.COUPLING_TRAILER then
         return vehicle == self.data.trailer or vehicle == self.data.header
@@ -163,7 +166,7 @@ function AIDriveStrategyReturnHeader:targetsValid()
     local headerParent = d.header:getAttacherVehicle()
     if headerParent ~= nil and headerParent ~= self.vehicle then return false end
     if self.state == self.states.PREPARING or self.state == self.states.DRIVING_TO_TRAILER or
-            self.state == self.states.PLACING_HEADER or self.state == self.states.LOWERING_HEADER then
+            self.state == self.states.PLACING_HEADER then
         if headerParent ~= self.vehicle then return false end
     end
     if self.state == self.states.CLEARING_HEADER or self.state == self.states.DRIVING_TO_DRAWBAR or
@@ -271,26 +274,16 @@ function AIDriveStrategyReturnHeader:getDriveData(dt)
         local error, height, angle = self:getPlacementError()
         self:debugSparse('Header placement: distance %.2f m, height difference %.2f m, angle %.1f deg',
             error, height, math.deg(angle))
-        if error < 0.35 and angle < math.rad(5) then
-            if self:isStopped() then self:changeState(self.states.LOWERING_HEADER) end
-        elseif distance > 0.5 then self:fail('placement target passed without alignment')
-        else requestedSpeed = math.min(3, math.max(0.5, -distance * 1.5)) end
-        if elapsed > 45000 then self:fail('timeout aligning header above trailer') end
-    elseif s == self.states.LOWERING_HEADER then
-        local implement = self.vehicle:getImplementByObject(d.header)
-        if not implement then self:fail('header detached before placement');return 0,0,true,0,100 end
-        self.vehicle:setJointMoveDown(implement.jointDescIndex, true)
-        local error, height, angle = self:getPlacementError()
-        self:debugSparse('Header lowering: distance %.2f m, height difference %.2f m, angle %.1f deg',
-            error, height, math.deg(angle))
-        if elapsed > 2000 and self:isStopped() and error < 0.65 and math.abs(height) < 0.6 and angle < math.rad(6) then
-            local allowed = d.header:isDetachAllowed()
-            if allowed then
+        if error <= self.placementDistanceTolerance and angle <= self.placementAngleTolerance then
+            -- Release the raised header above its original slot. Gravity and the
+            -- native mount trigger handle the drop and final alignment.
+            if self:isStopped() and d.header:isDetachAllowed() then
                 d.header:startDetachProcess()
                 self:changeState(self.states.DETACHING_HEADER)
             end
-        end
-        if elapsed > 15000 then self:fail('header could not be lowered safely into its original slot') end
+        elseif distance > 0.5 then self:fail('placement target passed without alignment')
+        else requestedSpeed = math.min(3, math.max(0.5, -distance * 1.5)) end
+        if elapsed > 45000 then self:fail('timeout aligning header above trailer') end
     elseif s == self.states.DETACHING_HEADER then
         if not d.header.spec_attachable.detachingInProgress and d.header:getAttacherVehicle() == nil then
             self:changeState(self.states.WAITING_FOR_MOUNT)
