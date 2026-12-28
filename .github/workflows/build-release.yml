@@ -3,22 +3,26 @@ on:
   push:
     branches:
       - main
+    paths:
+      - modDesc.xml
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@v7
       - name: Build Release Zip
         uses: thedoctor0/zip-release@0.7.5
         with:
           type: 'zip'
           filename: 'FS25_Courseplay.zip'
-          exclusions: '*.git* *.editorconfig *README* *LICENSE* test/* *.bat scripts/*.bat *.md Contributors.md'
+          exclusions: '*.git* *.editorconfig *README* *LICENSE* test/* scripts/test/* scripts/pathfinder/test/* scripts/courseGenerator/test/* *.bat scripts/*.bat *.md Contributors.md'
       - name: Get Version
         id: get_version
         run: echo "version=$(grep '<version>' modDesc.xml | sed -e 's/<\/*version>//g' -e 's/^[ \t]*//')" >> $GITHUB_ENV
       - name: Upload Release
-        uses: ncipollo/release-action@v1.12.0
+        uses: ncipollo/release-action@v1.21.0
         with:
           artifacts: "FS25_Courseplay.zip"
           tag: '${{ env.version }}'

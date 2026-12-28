@@ -1,5 +1,5 @@
 # The workflow name
-name: Run unit tests
+name: Unit Tests
 
 # Controls when the workflow will run
 # - push will trigger when a push to any branch is made (only when any lua file is changed)
@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
       - name: Setup Lua
-        uses: leafo/gh-actions-lua@v10
+        uses: leafo/gh-actions-lua@v13
         with:
           # because atan2 is deprecated in 5.3
           luaVersion: "5.2.4"
