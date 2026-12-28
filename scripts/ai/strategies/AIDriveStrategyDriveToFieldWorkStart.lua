@@ -203,7 +203,7 @@ end
 ---@param currentRetryAttempt number
 function AIDriveStrategyDriveToFieldWorkStart:onPathfindingFailed(controller, lastContext, wasLastRetry, currentRetryAttempt)
     self:debug('Failed to find a path, trying with a reduced off-field penalty and no fruit avoidance again')
-    lastContext:offFieldPenalty(PathfinderContext.defaultOffFieldPenalty / 2):ignoreFruit(true):ignoreFruitHeaps()
+    lastContext:offFieldPenalty(PathfinderContext.defaultOffFieldPenalty / 2):ignoreFruit(true):ignoreFruitHeaps(true)
     controller:retry(lastContext)
 end
 
