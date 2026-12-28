@@ -2350,6 +2350,14 @@ end
 --- Only called from the successful, empty end-of-fieldwork path. Manual stops,
 --- errors and looping jobs never enter it. A measured original trailer takes
 --- priority; otherwise a native compatible slot or integrated header is selected.
+-- Header transport takes precedence even if no compatible wagon was found.
+-- Do not send a grain combine back to the field-course start in that case.
+-- Looping jobs still use their existing explicit restart handling.
+function AIDriveStrategyCombineCourse:getShouldReturnToStartAfterDone()
+    return AIDriveStrategyFieldWorkCourse.getShouldReturnToStartAfterDone(self) and
+        (self:isChopper() or not self.settings.automaticCutterAttach:getValue())
+end
+
 function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     if self.headerReturn then return true end
     if not self.vehicle.isServer or self:isChopper() or self.aiWorkStartCancelled or
@@ -2379,6 +2387,11 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     if self.pipeController then self.pipeController:closePipe() end
     self.headerReturn = AIDriveStrategyReturnHeader(self.currentTask, self.job, data)
     self.headerReturn:setAIVehicle(self.vehicle, self.jobParameters)
+    -- The fieldwork PPC no longer owns movement. Keep its waypoint bookkeeping,
+    -- but remove its finished course so it cannot report leaving that course
+    -- while the independent header-return PPC follows its own approach.
+    self.ppc:setCourse(nil)
+    self:debug('Header return: retired fieldwork PPC; header-return PPC owns the approach')
     self:debug('Fieldwork finished and tank empty: preparing header transport after fieldwork')
     return true
 end
