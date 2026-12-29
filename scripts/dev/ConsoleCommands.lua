@@ -13,7 +13,6 @@ CpConsoleCommands.commands = {
 	{ 'printStrategyVariable', 'Print a CP drive strategy variable', 'printStrategyVariable' },
 	{ 'printAiPageVariable', 'Print a in game menu ai page variable.', 'printAiPageVariable' },
 	{ 'cpLoadFile', 'Load a lua file', 'loadFile' },
-	{ 'cpLevelerHeightTest', 'cpLevelerHeightTest on [layer meters, default 0.15] | off; current active silo worker, server only', 'cpLevelerHeightTest' },
 	{ 'cpToggleDevHelper', 'Toggle development helper visual debug info', 'cpToggleDevHelper' },
 	{ 'cpSaveAllFields', 'Save all fields of the map to an XML file for offline debugging', 'cpSaveAllFields' },
 	{ 'cpSaveAllVehiclePositions', 'Save the position of all vehicles', 'cpSaveAllVehiclePositions' },
@@ -279,33 +278,5 @@ end
 
 
 
-function CpConsoleCommands:cpLevelerHeightTest(mode, layer)
-    if not g_server then return 'Leveler height test: use SP or the host; client control is not supported.' end
-    local vehicle = CpUtil.getCurrentVehicle()
-    local strategy = vehicle and vehicle.getCpDriveStrategy and vehicle:getCpDriveStrategy()
-    if not strategy or not strategy.is_a or not strategy:is_a(AIDriveStrategyBunkerSilo) then
-        return 'Leveler height test: enter the vehicle and start CP silo pushing first.'
-    end
-    if mode ~= 'on' and mode ~= 'off' then return 'Usage: cpLevelerHeightTest on [0.05..0.40 meters] | off' end
-    local value = layer == nil and 0.15 or tonumber(layer)
-    if mode == 'on' and (not value or value ~= value or value < 0.05 or value > 0.40) then
-        return 'Layer must be between 0.05 and 0.40 meters.'
-    end
-    local count = 0
-    for _, controller in ipairs(strategy.controllers) do
-        if controller:is_a(LevelerController) then
-            local spec = controller.attacherJointControlSpec
-            if mode == 'off' or (spec and spec.jointDesc and spec.heightController and
-                    type(controller.implement.controlAttacherJoint) == 'function') or
-                    (controller.armTool and controller.levelerTool) then
-                controller:setHeightTest(mode == 'on' and value or nil)
-                count = count + 1
-            end
-        end
-    end
-    if count == 0 then return 'Leveler height test: no shield with a supported height actuator found.' end
-    return string.format('Leveler height test %s, %d shield(s), layer %.2f m. Resets when the worker stops.',
-        mode, count, mode == 'on' and value or 0)
-end
 
 g_consoleCommands = CpConsoleCommands()
