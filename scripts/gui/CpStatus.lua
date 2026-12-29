@@ -57,7 +57,8 @@ function CpStatus:update(dt, isActive, strategy)
             strategy:updateCpStatus(self)
         end
     end 
-    self:setActive(isActive)
+    -- Normalize before setActive so diagnostic wrappers also see a stable boolean.
+    self:setActive(isActive == true)
 end
 
 ---@param currentWaypointIx number

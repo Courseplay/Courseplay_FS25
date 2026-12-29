@@ -309,7 +309,11 @@ end
 --- Is a cp worker active ?
 --- Every cp job should be an instance of type CpAIJob.
 function CpAIWorker:getIsCpActive()
-    return self:getIsAIActive() and self:getJob() and self:getJob().is_a and self:getJob():is_a(CpAIJob)
+    if not self:getIsAIActive() then return false end
+    local job = self:getJob()
+    -- AI may be active without a job (for example during another driver's control).
+    -- HUD state comparisons require a boolean, never nil.
+    return job ~= nil and type(job.is_a) == 'function' and job:is_a(CpAIJob) == true
 end
 
 --- Is cp drive to field work active
