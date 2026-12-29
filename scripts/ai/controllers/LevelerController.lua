@@ -57,6 +57,13 @@ function LevelerController:getDriveData()
     return nil, nil, nil, maxSpeed
 end
 
+-- Intentional preparation must not trigger the silo's stuck/recovery timer.
+function LevelerController:isWaitingForHeight()
+    local state = self.heightControl
+    return state ~= nil and self.driveStrategy:isLevelerLoweringAllowed() and
+        (state.phase == 'PREPARE' or state.phase == 'PAUSED')
+end
+
 function LevelerController:getTargetTerrainHeight()
 	local x, y, z = getWorldTranslation(self.levelerNode)
 	local terrainHeight = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, y, z)
@@ -326,7 +333,7 @@ function LevelerController:updateAutomaticHeight(dt)
         -- Each push gets a fresh reference. Normal lifting/parking remains unchanged.
         heightState.target, heightState.startSurface, heightState.lastX, heightState.lastZ, heightState.distance = nil, nil, nil, nil, 0
         heightState.phase, heightState.prepareTime, heightState.settledTime = 'APPROACH', 0, 0
-        heightState.error, heightState.phaseBeforePause = nil, nil
+        heightState.error, heightState.phaseBeforePause, heightState.limitTime = nil, nil, 0
         heightState.relief, heightState.reliefActive, heightState.reliefCandidateTime = 0, false, 0
         self.vehicle.cpLevelerHeightDebug = nil
         return false
@@ -335,7 +342,7 @@ function LevelerController:updateAutomaticHeight(dt)
     local jointControl = spec and spec.jointDesc and spec.heightController
     local function stop(reason)
         self.vehicle.cpLevelerHeightDebug = nil
-        if reason and reason ~= 'blade outside silo' then
+        if reason and reason ~= 'blade outside entrance approach' then
             if heightState.phase ~= 'PAUSED' then heightState.phaseBeforePause = heightState.phase end
             heightState.phase = 'PAUSED'
         end
@@ -360,13 +367,22 @@ function LevelerController:updateAutomaticHeight(dt)
     if length < 0.001 then stop('invalid drive direction');return true end
     dx, dz = dx / length, dz / length
     local floor = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, y, z)
-    if not strategy.silo:isPointInSilo(x, z) then
+    local inSilo = strategy.silo:isPointInSilo(x, z)
+    local atEntrance = inSilo or strategy.silo:isPointInSilo(x + dx * 2, z + dz * 2) or
+        strategy.silo:isPointInSilo(x + dx * 4, z + dz * 4)
+    if not atEntrance then
         heightState.phase, heightState.target, heightState.startSurface = 'APPROACH', nil, nil
         heightState.phaseBeforePause = nil
         heightState.lastX, heightState.lastZ, heightState.distance = nil, nil, 0
         heightState.relief, heightState.reliefActive, heightState.reliefCandidateTime = 0, false, 0
-        stop('blade outside silo');return true
+        heightState.limitTime = 0
+        stop('blade outside entrance approach');return true
     end
+    local surfaceHere = DensityMapHeightUtil.getHeightAtWorldPos(x, y, z)
+    if type(surfaceHere) ~= 'number' or surfaceHere ~= surfaceHere or math.abs(surfaceHere) == math.huge then
+        stop('invalid height below blade');return true
+    end
+    local onMaterial = surfaceHere - floor > 0.10
     local step = heightState.lastX and math.sqrt((x-heightState.lastX)^2 + (z-heightState.lastZ)^2) or 0
     heightState.lastX, heightState.lastZ = x, z
     heightState.distance = (heightState.distance or 0) + math.min(step, 1)
@@ -389,8 +405,8 @@ function LevelerController:updateAutomaticHeight(dt)
         end
     end
     if #heights == 0 then
-        -- At the entrance the points behind the blade may all still be outside.
-        -- Use the blade's in-silo position to lower before moving further in.
+        -- At the entrance the rear probes may all be outside. The blade may
+        -- itself still be on clear ground just before the bunker boundary.
         local surface = DensityMapHeightUtil.getHeightAtWorldPos(x, y, z)
         if type(surface) ~= 'number' or surface ~= surface or math.abs(surface) == math.huge then
             stop('invalid entrance height sample');return true
@@ -434,10 +450,16 @@ function LevelerController:updateAutomaticHeight(dt)
     end
     heightState.lastOffset = offset
     if not heightState.target then
-        -- Start from the working surface, not the raised transport height.
-        heightState.target, heightState.phase = raw, 'PREPARE'
-        heightState.prepareTime, heightState.settledTime = 0, 0
-        self:debugHeight('Leveler height: PREPARE actual=%.2f target=%.2f; waiting for work height', y, raw)
+        heightState.prepareTime, heightState.settledTime, heightState.limitTime = 0, 0, 0
+        if onMaterial then
+            -- Already standing on material: don't try to reach buried terrain.
+            heightState.target, heightState.phase = y, 'TRACK'
+            self:debugHeight('Leveler height: TRACK actual=%.2f; already on material, skipping ground preparation', y)
+        else
+            heightState.target, heightState.phase = floor + LevelerController.workingClearance + offset, 'PREPARE'
+            self:debugHeight('Leveler height: PREPARE ground actual=%.2f target=%.2f inside=%s',
+                y, heightState.target, tostring(inSilo))
+        end
     elseif heightState.phase == 'TRACK' then
         local limit = (raw > heightState.target and 0.35 or 0.5) * seconds
         heightState.target = heightState.target + CpMathUtil.clamp(raw-heightState.target, -limit, limit)
@@ -447,6 +469,26 @@ function LevelerController:updateAutomaticHeight(dt)
     end
     local error = heightState.target - y
     heightState.error = error
+    if heightState.phase == 'PREPARE' and onMaterial then
+        -- Braking can move the blade onto material after preparation has begun.
+        -- End the terrain wait and let the normal surface/relief control take over.
+        self:debugHeight('Leveler height: TRACK actual=%.2f; material reached during ground preparation', y)
+        heightState.phase, heightState.target = 'TRACK', y
+        error, heightState.error = 0, 0
+    end
+    if heightState.phase == 'PREPARE' then
+        local atLowerStop = jointControl and error < -0.06 and
+            spec.heightController.moveAlpha >= spec.jointDesc.lowerAlpha - 0.005
+        if atLowerStop and self.vehicle:getLastSpeed() < 0.5 then
+            heightState.limitTime = (heightState.limitTime or 0) + seconds
+        else heightState.limitTime = 0 end
+        if heightState.limitTime >= 0.5 then
+            self:debugHeight('Leveler height: TRACK actual=%.2f target=%.2f; lower stop reached, using reachable height',
+                y, heightState.target)
+            heightState.phase, heightState.target = 'TRACK', y
+            error, heightState.error = 0, 0
+        end
+    end
     if heightState.phase == 'PREPARE' then
         heightState.prepareTime = heightState.prepareTime + seconds
         if math.abs(error) <= 0.06 and self.vehicle:getLastSpeed() < 0.5 then

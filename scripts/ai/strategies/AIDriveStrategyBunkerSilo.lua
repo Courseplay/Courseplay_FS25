@@ -146,7 +146,7 @@ function AIDriveStrategyBunkerSilo:setAllStaticParameters()
 
 
     self.isStuckTimer:setFinishCallback(function ()
-            if self.frozen then 
+            if self.frozen or self:isWaitingForLevelerHeight() then 
                 return
             end
             self:debug("is stuck, trying to drive out of the silo.")
@@ -230,7 +230,11 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
 
     self:checkProximitySensors(moveForwards)
 
-    if self:isTemporaryOutOfSiloDrivingAllowed() then
+    if self:isWaitingForLevelerHeight() then
+        -- A scheduled lowering/data hold is not a failed pushing attempt.
+        -- Discard elapsed stuck time so it cannot fire immediately after release.
+        self.isStuckTimer:stop()
+    elseif self:isTemporaryOutOfSiloDrivingAllowed() then
         self.isStuckTimer:startIfNotRunning()
     end
 
@@ -260,9 +264,16 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
     return gx, gz, moveForwards, self.maxSpeed, 100
 end
 
+function AIDriveStrategyBunkerSilo:isWaitingForLevelerHeight()
+    for _, controller in ipairs(self.controllers) do
+        if controller.isWaitingForHeight and controller:isWaitingForHeight() then return true end
+    end
+    return false
+end
+
 function AIDriveStrategyBunkerSilo:isTemporaryOutOfSiloDrivingAllowed()
     return (self.state == self.states.DRIVING_INTO_SILO or self.state == self.states.DRIVING_TURN) and 
-            AIUtil.isStopped(self.vehicle) 
+            AIUtil.isStopped(self.vehicle) and not self:isWaitingForLevelerHeight() 
             and not self.siloController:hasNearbyUnloader()
             and not self.proximityController:isStopped()
 end
