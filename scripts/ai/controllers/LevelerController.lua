@@ -430,8 +430,13 @@ function LevelerController:updateHeightTest(dt)
         end
     end
     local maxCommand = test.phase == 'PREPARE' and 0.35 or 0.2
+    local gain = 0.8
+    if test.phase == 'PREPARE' and error < 0 then
+        -- Lower promptly at the entrance; do not speed up raising or TRACK control.
+        maxCommand, gain = 0.6, 2
+    end
     local command = 0
-    if math.abs(error) > 0.04 then command = CpMathUtil.clamp(error * 0.8, -maxCommand, maxCommand) end
+    if math.abs(error) > 0.04 then command = CpMathUtil.clamp(error * gain, -maxCommand, maxCommand) end
     local alphaBefore, alphaRequested = -1, -1
     if jointControl then
         -- heightTargetAlpha uses a fixed native travel speed even for tiny
@@ -493,11 +498,11 @@ function LevelerController:updateHeightTestRelief(test, seconds, distance, front
     if wanted > current then
         -- At driving speed limit the rise to 25 percent of distance travelled.
         -- When blocked, allow a slow stationary lift so the tractor can get moving.
-        local rise = 0.18 * seconds
+        local rise = 0.12 * seconds
         if self.vehicle:getLastSpeed() >= 0.5 then rise = math.min(rise, 0.25 * distance) end
         current, mode = math.min(wanted, current + rise), 'RAISE'
     elseif wanted < current then
-        current, mode = math.max(wanted, current - 0.08 * seconds), 'RETURN'
+        current, mode = math.max(wanted, current - 0.05 * seconds), 'RETURN'
     else mode = current > 0 and 'HOLD' or 'OFF' end
     test.relief = CpMathUtil.clamp(current, 0, 0.60)
     return test.relief, mode
