@@ -284,6 +284,7 @@ function CpBunkerSiloVehicleController:generateMaps(width, unitWidth, widthCount
         self.materialLayout = layout
         self.loadingFailures, self.loadingAttempt = {}, nil
         self.materialPass, self.sweepLine, self.sweepDirection = 0, nil, nil
+        self.repeatLine, self.repeatCount = nil, 0
     end
 	local lenDirX, lenDirZ = self.silo:getLengthDirection()
 	local widthDirX, widthDirZ = self.silo:getWidthDirection()
@@ -422,19 +423,29 @@ function CpBunkerSiloLevelerController:getNextLine(numLines, width)
     if not self.driveStrategy.leveler then return self:getNextSequentialLine(numLines, width) end
     local stats = self:scanMaterialMap()
     self.materialPass = (self.materialPass or 0) + 1
+    -- One shared consecutive-pass budget, irrespective of selection reason.
+    -- Short recovery moves reuse their course and never select a new target.
+    -- A single-lane bunker has no alternative, so must remain usable.
+    local excluded = numLines > 1 and (self.repeatCount or 0) >= 3 and self.repeatLine or nil
     local best, score
     for line, item in ipairs(stats) do
-        if item.total > 0 and (not score or item.frontWeighted > score or
+        if line ~= excluded and item.total > 0 and (not score or item.frontWeighted > score or
                 (item.frontWeighted == score and math.abs(line-(self.lastLine or line)) < math.abs(best-(self.lastLine or best)))) then
             best, score = line, item.frontWeighted
         end
     end
+    local reason = 'front-priority'
     if self.materialPass % 3 == 0 or not best then
         best = self:getCoverageLine(numLines, width)
-        self:debug('Silo material: pushing lane=%d reason=coverage pass=%d', best, self.materialPass)
-    else
-        self:debug('Silo material: pushing lane=%d reason=front-priority score=%.1f pass=%d', best, score, self.materialPass)
+        -- Advance the coverage cursor past the capped lane rather than using
+        -- priority here: low-volume lanes must still get their regular pass.
+        if best == excluded then best = self:getCoverageLine(numLines, width) end
+        reason = 'coverage'
     end
+    self.repeatCount = best == self.repeatLine and (self.repeatCount or 0)+1 or 1
+    self.repeatLine = best
+    self:debug('Silo material: pushing lane=%d reason=%s pass=%d consecutive=%d/3 excluded=%s',
+        best, reason, self.materialPass, self.repeatCount, tostring(excluded))
     return best
 end
 
