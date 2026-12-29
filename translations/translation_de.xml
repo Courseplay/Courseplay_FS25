@@ -512,6 +512,7 @@ Der Kurs wird beim Schließen automatisch gespeichert und überschrieben.
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForSiloMaterial" text="Warte auf erreichbares Material im Silo"/>
     <text name="CP_infoTexts_waitingForTpsPositions" text="Warte auf gültige TPS-Positionen 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Hängt fest"/>
     <text name="CP_infoTexts_blockedByObject" text="Wird blockiert"/>
@@ -1127,6 +1128,5 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
-    <text name="CP_infoTexts_waitingForSiloMaterial" text="Warte auf erreichbares Material im Silo"/>
   </texts>
 </l10n>

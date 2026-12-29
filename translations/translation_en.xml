@@ -512,6 +512,7 @@ The course is saved automatically on closing of the editor and overrides the sel
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForSiloMaterial" text="Waiting for accessible material in the silo"/>
     <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Helper is stuck"/>
     <text name="CP_infoTexts_blockedByObject" text="Blocked by an object"/>
@@ -1143,6 +1144,5 @@ Now your selection should look similar to the image.
     <text name="CP_siloAreaEditor_inactive" text="DISABLED"/>
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
-    <text name="CP_infoTexts_waitingForSiloMaterial" text="Waiting for accessible material in the silo"/>
   </texts>
 </l10n>

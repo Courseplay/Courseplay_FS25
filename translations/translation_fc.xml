@@ -509,6 +509,7 @@
     <!---->
     <!--Info texts-->
     <!---->
+    <text name="CP_infoTexts_waitingForSiloMaterial" text="Waiting for accessible material in the silo"/>
     <text name="CP_infoTexts_waitingForTpsPositions" text="Waiting for valid TPS positions 1–4"/>
     <text name="CP_infoTexts_isStuck" text="Helper is stuck"/>
     <text name="CP_infoTexts_blockedByObject" text="Blocked by an object"/>
