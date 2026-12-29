@@ -46,8 +46,10 @@ function LevelerController:getDriveData()
     if test and self.driveStrategy:isLevelerLoweringAllowed() then
         -- Only this opt-in experiment waits for lowering and limits pushing speed.
         if test.phase == 'PREPARE' or test.phase == 'PAUSED' then maxSpeed = 0
-        elseif test.phase == 'TRACK' then maxSpeed = math.abs(test.error or 0) > 0.25 and 2 or 5
-        else maxSpeed = 2 end
+        elseif test.phase == 'TRACK' and math.abs(test.error or 0) > 0.4 then
+            maxSpeed = 5
+        end
+        -- Otherwise use the configured silo speed, including the entrance approach.
     end
     return nil, nil, nil, maxSpeed
 end
