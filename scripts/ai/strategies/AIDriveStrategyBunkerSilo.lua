@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 AIDriveStrategyBunkerSilo = CpObject(AIDriveStrategyCourse)
 
 AIDriveStrategyBunkerSilo.myStates = {
+    WAITING_FOR_SILO_PARTNER = {fuelSaveAllowed = true},
     DRIVING_TO_SILO = {},
     DRIVING_TO_PARK_POSITION = {},
     WAITING_AT_PARK_POSITION = {fuelSaveAllowed = true},
@@ -56,6 +57,7 @@ function AIDriveStrategyBunkerSilo:init(task, job)
 end
 
 function AIDriveStrategyBunkerSilo:delete()
+    CpSiloWorkCoordinator.unregister(self)
     self.silo:resetTarget(self.vehicle)
     self.isStuckTimer:delete()
     if self.parkNode then 
@@ -115,6 +117,14 @@ function AIDriveStrategyBunkerSilo:startWithoutCourse(jobParameters)
 
     --- Setup the silo controller, that handles the driving conditions and coordinations.
 	self.siloController = self.silo:setupLevelerTarget(self.vehicle, self, self.siloEndDetectionMarker)
+    if self.vehicle.isServer then
+        local accepted,reason=CpSiloWorkCoordinator.register(self)
+        if not accepted then
+            self:info('Silo team: cannot start: %s',reason)
+            self.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+            return
+        end
+    end
 end
 
 function AIDriveStrategyBunkerSilo:getGeneratedCourse()
@@ -150,7 +160,7 @@ function AIDriveStrategyBunkerSilo:setAllStaticParameters()
 
 
     self.isStuckTimer:setFinishCallback(function ()
-            if self.frozen or self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending then 
+            if self.frozen or self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending or self:isWaitingForSiloTraffic() or CpSiloWorkCoordinator.pauseForPartner(self) then 
                 return
             end
             self:debug("is stuck, trying to drive out of the silo.")
@@ -208,6 +218,10 @@ function AIDriveStrategyBunkerSilo:onWaypointPassed(ix, course)
             self.vehicle:raiseAIEvent('onAIFieldWorkerPrepareForWork', 'onAIImplementPrepareForWork')
         elseif self.state == self.states.DRIVING_TO_PARK_POSITION then
             self.state = self.states.WAITING_AT_PARK_POSITION
+            if self.siloWorkGroup then
+                self.siloWorkGroup.maneuver=nil
+                self.workLane=nil;self.workPhase='park'
+            end
         elseif self.state == self.states.DRIVING_TEMPORARY_OUT_OF_SILO then
             local course = self:getRememberedCourseAndIx()
             self:startDrivingIntoSilo(course)
@@ -228,15 +242,23 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
 
     local moveForwards = not self.ppc:isReversing()
     self:updateLowFrequencyImplementControllers()
-    self:updateMaterialDropDetection()
-    self:drive(dt)
+    CpSiloWorkCoordinator.update(self)
+    if not CpSiloWorkCoordinator.pauseForPartner(self) then
+        if not self:isWaitingForSiloTraffic() then self:clearInfoText(InfoTextManager.WAITING_FOR_SILO_PARTNER) end
+        self:updateMaterialDropDetection()
+        self:drive(dt)
+    else
+        self:setMaxSpeed(0)
+        self:setInfoText(InfoTextManager.WAITING_FOR_SILO_PARTNER)
+        self.isStuckTimer:stop()
+    end
     AIDriveStrategyFieldWorkCourse.setAITarget(self)
 
 	self:setMaxSpeed(self.settings.bunkerSiloSpeed:getValue())
 
     self:checkProximitySensors(moveForwards)
 
-    if self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending then
+    if self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending or self:isWaitingForSiloTraffic() or CpSiloWorkCoordinator.pauseForPartner(self) then
         -- A scheduled lowering/data hold is not a failed pushing attempt.
         -- Discard elapsed stuck time so it cannot fire immediately after release.
         self.isStuckTimer:stop()
@@ -419,12 +441,27 @@ end
 -----------------------------------------------------------------------------------------------------------------------
 
 function AIDriveStrategyBunkerSilo:drive(dt)
-    if self.state == self.states.INITIAL then
+    if self.state == self.states.WAITING_FOR_SILO_PARTNER then
         self:setMaxSpeed(0)
+        if not self.frozen and not self:isBeingHeld() and AIUtil.isStopped(self.vehicle) and
+                (not self.teamRetryAt or g_time>=self.teamRetryAt) then
+            self.teamRetryAt=g_time+1000
+            local action=self.teamWaitAction
+            if action=='exit' then self:startDrivingOutOfSilo(true)
+            elseif action=='recovery' then self:startDrivingTemporaryOutOfSilo()
+            elseif action=='parkReturn' then self:resumeFromTeamPark()
+            elseif action=='park' then self:startPathfindingToParkPosition()
+            elseif action=='initial' then self.state=self.states.INITIAL
+            else self:startTransitionToNextLane() end
+        end
+    elseif self.state == self.states.INITIAL then
+        self:setMaxSpeed(0)
+        if not self:requestSiloManeuver('initial') then return end
         if self.silo:isVehicleInSilo(self.vehicle) then 
             self:startDrivingIntoSilo()
         else 
             local course, _ = self:getDriveIntoSiloCourse()
+            if not course then self:waitForSiloTeam('initial');return end
             self:startPathfindingToSiloCourse( course, 1, self:isDriveDirectionReverse())
         end
     elseif self.state == self.states.DRIVING_INTO_SILO then
@@ -467,10 +504,7 @@ function AIDriveStrategyBunkerSilo:drive(dt)
         self:setMaxSpeed(0)
         self:setInfoText(InfoTextManager.WAITING_FOR_UNLOADER)
         if not self.siloController:hasNearbyUnloader() then
-            self:debug('Silo parking: area clear, reassessing lanes before return')
-            local course, _ = self:getDriveIntoSiloCourse()
-            self:startPathfindingToSiloCourse( course, 1, self:isDriveDirectionReverse())
-            self:clearInfoText(InfoTextManager.WAITING_FOR_UNLOADER)
+            self:resumeFromTeamPark()
         end
     elseif self.state == self.states.DRIVING_TURN then 
         self:setMaxSpeed(self.settings.turnSpeed:getValue())
@@ -521,15 +555,17 @@ end
 
 --- Gets the work width.
 function AIDriveStrategyBunkerSilo:getWorkWidth()
-    return self.settings.bunkerSiloWorkWidth:getValue()
+    return self.siloWorkGroup and self.siloWorkGroup.shared and self.siloWorkGroup.width or self.settings.bunkerSiloWorkWidth:getValue()
 end
 
 function AIDriveStrategyBunkerSilo:startTransitionToNextLane()
+    if not self:requestSiloManeuver('transition') then return end
     self.state = self.states.DRIVING_TURN
     local plan = self.pendingSiloTarget
     self.pendingSiloTarget = nil
     if plan and math.abs(plan.width - self:getWorkWidth()) > 0.0001 then plan = nil end
     local course, ix = self:getDriveIntoSiloCourse(plan)
+    if not course then self:waitForSiloTeam('transition');return end
     if plan and plan.sameLane then
         self.ppc:setNormalLookaheadDistance()
         self:startDrivingIntoSilo(course)
@@ -573,6 +609,7 @@ function AIDriveStrategyBunkerSilo:startDrivingIntoSilo(oldCourse)
         course = oldCourse
         firstWpIx = self:getNearestWaypoints(oldCourse, self:isDriveDirectionReverse())
     end
+    if not course then self:waitForSiloTeam('initial');return end
     self:startCourse(course, firstWpIx)
     self.state = self.states.DRIVING_INTO_SILO
     self:lowerImplements()
@@ -582,9 +619,10 @@ end
 --- Start driving out of silo.
 function AIDriveStrategyBunkerSilo:startDrivingOutOfSilo(forceFullReturn)
     if self.leveler and self.state == self.states.DRIVING_OUT_OF_SILO then return end
+    if not self:requestSiloManeuver('exit') then return end
     self.pendingSiloTarget = nil
     local mustPark = self:isDrivingToParkPositionAllowed() and self.siloController:hasNearbyUnloader()
-    if self.leveler and not mustPark then
+    if self.leveler and not mustPark and not (self.siloWorkGroup and self.siloWorkGroup.shared) then
         local plan = self.siloController:planNextTarget(self:getWorkWidth())
         if plan then
             plan.sameLane = plan.line == self.siloController.lastLine
@@ -614,6 +652,7 @@ function AIDriveStrategyBunkerSilo:startDrivingOutOfSilo(forceFullReturn)
 end
 
 function AIDriveStrategyBunkerSilo:startDrivingTemporaryOutOfSilo()
+    if not self:requestSiloManeuver('recovery') then return end
     self:rememberCourse(self.course, 1)
     local driveDirection = self:isDriveDirectionReverse()
     local course 
@@ -638,6 +677,7 @@ function AIDriveStrategyBunkerSilo:getDriveIntoSiloCourse(plan)
     local startPos, endPos
     if plan then startPos, endPos = self.siloController:applyPlannedTarget(plan)
     else startPos, endPos = self.siloController:getTarget(self:getWorkWidth()) end
+    if not startPos then return nil, nil end
     local x, z = unpack(startPos)
     local dx, dz = unpack(endPos)
 
@@ -800,6 +840,8 @@ function AIDriveStrategyBunkerSilo:startPathfindingToParkPosition()
     -- Parking may allow new material to be delivered. Do not retain a lane
     -- selected before the wait; WAITING_AT_PARK_POSITION selects a fresh target.
     self.pendingSiloTarget = nil
+    if not self:requestSiloManeuver('park') then return end
+    self.workPhase='parkTravel'
     self.state = self.states.DRIVING_TO_PARK_POSITION
     self.vehicle:prepareForAIDriving()
     local context = PathfinderContext(self.vehicle):allowReverse(true):offFieldPenalty(0)
@@ -810,4 +852,39 @@ end
 ---@param status CpStatus
 function AIDriveStrategyBunkerSilo:updateCpStatus(status)
     status:setLevelSiloStatus(self.silo:getCompactionPercentage())
+end
+function AIDriveStrategyBunkerSilo:isWaitingForSiloTraffic()
+    return self.state==self.states.WAITING_FOR_SILO_PARTNER
+end
+
+function AIDriveStrategyBunkerSilo:waitForSiloTeam(action)
+    self.teamWaitAction=action
+    self.state=self.states.WAITING_FOR_SILO_PARTNER
+    self:setMaxSpeed(0)
+    self.isStuckTimer:stop()
+    self:setInfoText(InfoTextManager.WAITING_FOR_SILO_PARTNER)
+    self:debug('Silo team: waiting for %s; lane=%s',action,tostring(self.workLane))
+    -- No lane was available: do not keep the entrance locked while waiting.
+    if action~='exit' and action~='recovery' and self.siloWorkGroup and self.siloWorkGroup.maneuver==self then
+        self.siloWorkGroup.maneuver=nil;self.workPhase='outside'
+    end
+end
+
+function AIDriveStrategyBunkerSilo:requestSiloManeuver(action)
+    if CpSiloWorkCoordinator.request(self,action) then
+        self:clearInfoText(InfoTextManager.WAITING_FOR_SILO_PARTNER)
+        return true
+    end
+    self:waitForSiloTeam(action)
+    return false
+end
+
+function AIDriveStrategyBunkerSilo:resumeFromTeamPark()
+    if self.siloController:hasNearbyUnloader() then return end
+    if not self:requestSiloManeuver('parkReturn') then return end
+    self:debug('Silo parking: area clear, reassessing lanes before return')
+    local course=self:getDriveIntoSiloCourse()
+    if not course then self:waitForSiloTeam('parkReturn');return end
+    self:startPathfindingToSiloCourse(course,1,self:isDriveDirectionReverse())
+    self:clearInfoText(InfoTextManager.WAITING_FOR_UNLOADER)
 end

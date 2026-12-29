@@ -3436,4 +3436,10 @@ TPS extension
             <Text language="en"><![CDATA[Default area]]></Text>
         </Translation>
     </Category>
+    <Category name="Silo cooperation">
+        <Translation name="CP_infoTexts_waitingForSiloPartner">
+            <Text language="de"><![CDATA[Warte auf freie Bahn / zweiten Siloarbeiter]]></Text>
+            <Text language="en"><![CDATA[Waiting for a free lane / other silo worker]]></Text>
+        </Translation>
+    </Category>
 </Translations>

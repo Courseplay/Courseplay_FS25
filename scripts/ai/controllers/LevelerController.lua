@@ -329,6 +329,13 @@ function LevelerController:updateAutomaticHeight(dt)
     local heightState = self.heightControl
     if not heightState or not self.vehicle.isServer then return false end
     local strategy = self.driveStrategy
+    if strategy.isWaitingForSiloTraffic and (strategy:isWaitingForSiloTraffic() or CpSiloWorkCoordinator.pauseForPartner(strategy)) then
+        local spec=self.attacherJointControlSpec
+        if spec and spec.heightController then
+            spec.heightTargetAlpha=-1;spec.nextHeightDampingUpdateTime=g_time+100
+        elseif self.armTool then Cylindered.actionEventInput(self.armToolVehicle,"",0,self.armToolIx,true) end
+        return true
+    end
     if strategy.isBrakingForMaterialDrop and strategy:isBrakingForMaterialDrop() then
         -- Keep the current pose until the vehicle stops. Raising is done by the
         -- regular return transition, after braking, not while approaching the edge.

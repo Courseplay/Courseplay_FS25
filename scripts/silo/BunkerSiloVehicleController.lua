@@ -432,8 +432,29 @@ function CpBunkerSiloLevelerController:getCoverageLine(numLines, width)
     return line
 end
 function CpBunkerSiloLevelerController:getNextLine(numLines, width)
-    if not self.driveStrategy.leveler then return self:getNextSequentialLine(numLines, width) end
+    local strategy=self.driveStrategy
+    local paired=strategy.siloWorkGroup and strategy.siloWorkGroup.shared
+    if not strategy.leveler then
+        if not paired then return self:getNextSequentialLine(numLines,width) end
+        local previousLine,previousDirection=self.lastLine,self.lastDirection
+        for _=1,2*numLines do
+            local line=self:getNextSequentialLine(numLines,width)
+            if CpSiloWorkCoordinator.laneAllowed(strategy,line,numLines) then
+                self.lastLine=previousLine
+                CpSiloWorkCoordinator.reserve(strategy,line,numLines)
+                return line
+            end
+            self.lastLine=line
+        end
+        self.lastLine,self.lastDirection=previousLine,previousDirection
+        return nil
+    end
     local stats = self:scanMaterialMap()
+    local available=false
+    for line=1,numLines do
+        if CpSiloWorkCoordinator.laneAllowed(strategy,line,numLines) then available=true;break end
+    end
+    if not available then return nil end
     self.materialPass = (self.materialPass or 0) + 1
     -- One shared consecutive-pass budget, irrespective of selection reason.
     -- Short recovery moves reuse their course and never select a new target.
@@ -441,23 +462,33 @@ function CpBunkerSiloLevelerController:getNextLine(numLines, width)
     local excluded = numLines > 1 and (self.repeatCount or 0) >= 3 and self.repeatLine or nil
     local best, score
     for line, item in ipairs(stats) do
-        if line ~= excluded and item.total > 0 and (not score or item.frontWeighted > score or
+        if line ~= excluded and CpSiloWorkCoordinator.laneAllowed(strategy,line,numLines) and item.total > 0 and (not score or item.frontWeighted > score or
                 (item.frontWeighted == score and math.abs(line-(self.lastLine or line)) < math.abs(best-(self.lastLine or best)))) then
             best, score = line, item.frontWeighted
         end
     end
     local reason = 'front-priority'
     if self.materialPass % 3 == 0 or not best then
-        best = self:getCoverageLine(numLines, width)
+        local previousSweep,previousDirection=self.sweepLine,self.sweepDirection
+        best=nil
+        for _=1,2*numLines do
+            local line=self:getCoverageLine(numLines,width)
+            if line~=excluded and CpSiloWorkCoordinator.laneAllowed(strategy,line,numLines) then best=line;break end
+        end
+        if not best then
+            self.sweepLine,self.sweepDirection=previousSweep,previousDirection
+            self.materialPass=self.materialPass-1
+            return nil
+        end
         -- Advance the coverage cursor past the capped lane rather than using
         -- priority here: low-volume lanes must still get their regular pass.
-        if best == excluded then best = self:getCoverageLine(numLines, width) end
         reason = 'coverage'
     end
     self.repeatCount = best == self.repeatLine and (self.repeatCount or 0)+1 or 1
     self.repeatLine = best
     self:debug('Silo material: pushing lane=%d reason=%s pass=%d consecutive=%d/3 excluded=%s',
         best, reason, self.materialPass, self.repeatCount, tostring(excluded))
+    CpSiloWorkCoordinator.reserve(strategy,best,numLines)
     return best
 end
 
@@ -666,4 +697,149 @@ function CpBunkerSiloLoaderController:draw()
 		end
 	end
 	CpBunkerSiloVehicleController.draw(self)
+end
+
+-- Server-local coordination shared by the two silo workers. No vehicle/network
+-- references are serialized: native AI movement and info texts remain authoritative.
+CpSiloWorkCoordinator = {}
+
+function CpSiloWorkCoordinator.register(strategy)
+    local silo = strategy.silo
+    local group = silo.cpWorkGroup
+    if not group then group={members={},width=strategy.settings.bunkerSiloWorkWidth:getValue()};silo.cpWorkGroup=group end
+    if #group.members>=2 then return false, 'two workers already registered' end
+    -- A joining vehicle must wait outside while the old raster is still in use.
+    if #group.members>0 and not CpSiloWorkCoordinator.isClear(strategy) then return false, 'second worker must start outside silo' end
+    group.members[#group.members+1]=strategy
+    strategy.siloWorkGroup=group
+    if #group.members==2 then
+        group.shared=true
+        for _,s in ipairs(group.members) do
+            s.workPhase=CpSiloWorkCoordinator.isClear(s) and 'outside' or 'working'
+            s.pendingSiloTarget=nil
+            local line=s.siloController.lastLine
+            local count=math.ceil(s.silo:getWidth()/group.width)
+            if line then s.workLane=s.siloController.isInverted and count+1-line or line end
+            if s.state==s.states.DRIVING_TURN or s.state==s.states.DRIVING_TO_SILO or
+                    s.state==s.states.WAITING_FOR_PATHFINDER then
+                group.maneuver=s;s.workPhase='entry'
+            elseif s.state==s.states.DRIVING_OUT_OF_SILO or s.state==s.states.DRIVING_TO_PARK_POSITION then
+                group.maneuver=s;s.workPhase='exit'
+            end
+        end
+    end
+    strategy:info('Silo team: registered worker %d/2, width %.2f',#group.members,group.width)
+    return true
+end
+
+function CpSiloWorkCoordinator.unregister(strategy)
+    local g=strategy.siloWorkGroup
+    if not g then return end
+    if g.maneuver==strategy then g.maneuver=nil end
+    for i=#g.members,1,-1 do if g.members[i]==strategy then table.remove(g.members,i) end end
+    strategy.siloWorkGroup=nil
+    if #g.members==0 then strategy.silo.cpWorkGroup=nil end
+end
+
+function CpSiloWorkCoordinator.isClear(strategy)
+    -- Include front/rear implement markers and both outer edges; release a lane
+    -- only after the whole marked envelope has cleared the silo.
+    local half=strategy.settings.bunkerSiloWorkWidth:getValue()/2
+    local node=strategy.vehicle:getAIDirectionNode()
+    for _,z in ipairs({strategy.frontMarkerDistance or 0,0,strategy.backMarkerDistance or 0}) do
+        for _,x in ipairs({-half,0,half}) do
+            local wx,_,wz=localToWorld(node,x,0,z)
+            if strategy.silo:isPointInSilo(wx,wz) then return false end
+        end
+    end
+    return true
+end
+
+function CpSiloWorkCoordinator.update(strategy)
+    local g=strategy.siloWorkGroup
+    if not g or not g.shared then return end
+    local wanted=0
+    for _,s in ipairs(g.members) do wanted=math.max(wanted,s.settings.bunkerSiloWorkWidth:getValue()) end
+    g.pendingWidth=math.abs(wanted-g.width)>.001 and wanted or nil
+    local allClear=not g.maneuver
+    for _,s in ipairs(g.members) do
+        if not CpSiloWorkCoordinator.isClear(s) or s.workPhase=='entry' then allClear=false end
+    end
+    if g.pendingWidth and allClear then
+        g.width=g.pendingWidth;g.pendingWidth=nil
+        for _,s in ipairs(g.members) do
+            s.workLane=nil;s.pendingSiloTarget=nil
+            s:debug('Silo team: common raster width changed to %.2f',g.width)
+        end
+    end
+    if g.maneuver==strategy and strategy.workPhase=='entry' and
+            strategy.state==strategy.states.DRIVING_INTO_SILO then
+        -- The lane is reserved throughout the straight entry. Release the shared
+        -- maneuver zone once both longitudinal markers are inside the silo.
+        local inside=true
+        for _,offset in ipairs({strategy.frontMarkerDistance or 0,strategy.backMarkerDistance or 0}) do
+            local x,_,wz=localToWorld(strategy.vehicle:getAIDirectionNode(),0,0,offset)
+            if not strategy.silo:isPointInSilo(x,wz) then inside=false end
+        end
+        if inside then g.maneuver=nil;strategy.workPhase='working' end
+    end
+end
+
+function CpSiloWorkCoordinator.request(strategy, action)
+    local g=strategy.siloWorkGroup
+    if not g or not g.shared then return true end
+    if action=='exit' or action=='recovery' then
+        if g.maneuver and g.maneuver~=strategy then return false end
+        g.maneuver=strategy;strategy.workPhase=action=='recovery' and 'entry' or 'exit';return true
+    end
+    -- The original worker may have been started inside just before its partner
+    -- joined. Let it finish one pass on the old raster, then meet outside.
+    if action=='initial' and g.members[1]==strategy and not CpSiloWorkCoordinator.isClear(strategy) then
+        if g.maneuver and g.maneuver~=strategy then return false end
+        g.maneuver=strategy;strategy.workPhase='entry';return true
+    end
+    if not CpSiloWorkCoordinator.isClear(strategy) then return false end
+    if g.maneuver and g.maneuver~=strategy then return false end
+    -- On reaching the outside boundary the preceding return reservation ends.
+    if g.maneuver==strategy then g.maneuver=nil end
+    strategy.workLane=nil;strategy.workPhase='outside'
+    CpSiloWorkCoordinator.update(strategy)
+    if g.pendingWidth then return false end
+    for _,s in ipairs(g.members) do
+        if s~=strategy then
+            -- Opposite entrances require a later, more capable traffic solver.
+            -- This prototype lets the existing worker finish before admitting it.
+            if s.siloController.isInverted~=strategy.siloController.isInverted and s.workLane then return false end
+            if not strategy.leveler and s.leveler and s.workPhase=='outside' and
+                    s.state~=s.states.WAITING_AT_PARK_POSITION then return false end
+            if strategy.leveler and s.leveler and s.workPhase=='outside' and
+                    g.members[1]==s and s.state~=s.states.WAITING_AT_PARK_POSITION then return false end
+        end
+    end
+    g.maneuver=strategy;strategy.workPhase='entry'
+    return true
+end
+
+function CpSiloWorkCoordinator.laneAllowed(strategy, line, count)
+    local g=strategy.siloWorkGroup
+    if not g or not g.shared then return true end
+    local canonical=strategy.siloController.isInverted and count+1-line or line
+    for _,s in ipairs(g.members) do
+        if s~=strategy and s.workLane then
+            if s.siloController.isInverted~=strategy.siloController.isInverted or math.abs(canonical-s.workLane)<=1 then return false end
+        end
+    end
+    return true
+end
+
+function CpSiloWorkCoordinator.reserve(strategy, line, count)
+    local g=strategy.siloWorkGroup
+    if not g or not g.shared then return end
+    strategy.workLane=strategy.siloController.isInverted and count+1-line or line
+    strategy:debug('Silo team: reserve lane=%d canonical=%d width=%.2f',line,strategy.workLane,g.width)
+end
+
+function CpSiloWorkCoordinator.pauseForPartner(strategy)
+    local g=strategy.siloWorkGroup
+    return g and g.shared and g.maneuver and g.maneuver~=strategy
 end

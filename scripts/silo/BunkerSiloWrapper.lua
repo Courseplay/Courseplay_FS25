@@ -614,13 +614,17 @@ end
 ---@param vehicleToIgnore table
 ---@return boolean
 function CpBunkerSilo:hasNearbyUnloader(vehicleToIgnore)
-	local num = self.numNearbyUnloaders
-	if vehicleToIgnore and self.nearbyUnloaders[vehicleToIgnore.rootNode] then 
-		num = num - 1
-	end
-	return num > 0
+    for _,vehicle in pairs(self.nearbyUnloaders) do
+        local ignore=vehicle==vehicleToIgnore
+        if self.cpWorkGroup then
+            for _,strategy in ipairs(self.cpWorkGroup.members) do
+                if strategy.vehicle==vehicle then ignore=true;break end
+            end
+        end
+        if not ignore then return true end
+    end
+    return false
 end
-
 function CpBunkerSilo:shouldUnloadersWaitForSiloWorker()
 	local needsWaiting = false
 	for _, controller in pairs(self.controllers) do 
