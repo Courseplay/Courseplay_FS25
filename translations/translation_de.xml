@@ -1128,7 +1128,13 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
+    <!---->
+    <!--Silo cooperation-->
+    <!---->
     <text name="CP_infoTexts_waitingForSiloPartner" text="Warte auf freie Bahn / zweiten Siloarbeiter"/>
+    <!---->
+    <!--Savegame library filter-->
+    <!---->
     <text name="CP_global_setting_savedCourseScope_title" text="Gespeicherte Kurse anzeigen"/>
     <text name="CP_global_setting_savedCourseScope_tooltip" text="Zeigt alle gespeicherten Kurse oder nur Kurse dieses Spielstands beziehungsweise Servers. Alte Kurse ohne Kennung bleiben unter Alle sichtbar."/>
     <text name="CP_global_setting_savedFieldScope_title" text="Gespeicherte Feldrandkurse anzeigen"/>
