@@ -36,6 +36,8 @@ AIDriveStrategyBunkerSilo.isStuckMs = 1000 * 15
 AIDriveStrategyBunkerSilo.isStuckBackOffset = 12
 AIDriveStrategyBunkerSilo.maxDriveIntoTheSiloAttempts = 2
 AIDriveStrategyBunkerSilo.endReachedOffset = 3
+AIDriveStrategyBunkerSilo.sameLaneApproachMargin = 4
+AIDriveStrategyBunkerSilo.firstReliefBackDistance = 3
 
 function AIDriveStrategyBunkerSilo:init(task, job)
     AIDriveStrategyCourse.init(self, task, job)
@@ -153,7 +155,7 @@ function AIDriveStrategyBunkerSilo:setAllStaticParameters()
             if self:isTemporaryOutOfSiloDrivingAllowed() then 
                 if self.driveIntoSiloAttempts >= self.maxDriveIntoTheSiloAttempts then
                     self:debug("Max attempts reached, trying a new approach.")
-                    self:startDrivingOutOfSilo()
+                    self:startDrivingOutOfSilo(true)
                 else
                     self:startDrivingTemporaryOutOfSilo()
                 end
@@ -189,8 +191,9 @@ function AIDriveStrategyBunkerSilo:onWaypointPassed(ix, course)
         elseif self.state == self.states.DRIVING_OUT_OF_SILO then 
             if self:isDrivingToParkPositionAllowed() and self.siloController:hasNearbyUnloader() then
                 --- Only allow driving to park position here for now, as the silo interferes with the pathfinder.
+                self.pendingSiloTarget = nil
                 self:startPathfindingToParkPosition()
-            else 
+            else
                 self:startTransitionToNextLane()
             end
         elseif self.state == self.states.DRIVING_TURN then 
@@ -392,6 +395,7 @@ function AIDriveStrategyBunkerSilo:getEndOffset()
 end
 
 function AIDriveStrategyBunkerSilo:getTemporaryBackCourseLength()
+    if self.leveler and self.driveIntoSiloAttempts == 0 then return self.firstReliefBackDistance end
     return self.isStuckBackOffset + math.abs(self.frontMarkerDistance) + math.abs(self.backMarkerDistance)
 end
 
@@ -411,7 +415,16 @@ end
 
 function AIDriveStrategyBunkerSilo:startTransitionToNextLane()
     self.state = self.states.DRIVING_TURN
-    local course, ix = self:getDriveIntoSiloCourse()
+    local plan = self.pendingSiloTarget
+    self.pendingSiloTarget = nil
+    if plan and math.abs(plan.width - self:getWorkWidth()) > 0.0001 then plan = nil end
+    local course, ix = self:getDriveIntoSiloCourse(plan)
+    if plan and plan.sameLane then
+        self.ppc:setNormalLookaheadDistance()
+        self:startDrivingIntoSilo(course)
+        self:debug('Silo return: same lane %d, continuing directly without a turn', plan.line)
+        return
+    end
     self:rememberCourse(course, ix)
     self.ppc:setShortLookaheadDistance()
 
@@ -439,6 +452,7 @@ end
 
 --- Starts driving into the silo.
 function AIDriveStrategyBunkerSilo:startDrivingIntoSilo(oldCourse)
+    self.pendingSiloTarget = nil
     local firstWpIx, course
     if not oldCourse then 
         course, firstWpIx = self:getDriveIntoSiloCourse()
@@ -453,13 +467,37 @@ function AIDriveStrategyBunkerSilo:startDrivingIntoSilo(oldCourse)
 end
 
 --- Start driving out of silo.
-function AIDriveStrategyBunkerSilo:startDrivingOutOfSilo()
-    local course, firstWpIx = self:getDriveOutOfSiloCourse(self.course)
+function AIDriveStrategyBunkerSilo:startDrivingOutOfSilo(forceFullReturn)
+    if self.leveler and self.state == self.states.DRIVING_OUT_OF_SILO then return end
+    self.pendingSiloTarget = nil
+    local mustPark = self:isDrivingToParkPositionAllowed() and self.siloController:hasNearbyUnloader()
+    if self.leveler and not mustPark then
+        local plan = self.siloController:planNextTarget(self:getWorkWidth())
+        if plan then
+            plan.sameLane = plan.line == self.siloController.lastLine
+            self.pendingSiloTarget = plan
+            self:debug('Silo return: planned lane=%d current=%s same=%s fullFallback=%s',
+                plan.line, tostring(self.siloController.lastLine), tostring(plan.sameLane), tostring(forceFullReturn or false))
+        end
+    end
+    local plan = self.pendingSiloTarget
+    local course, firstWpIx
+    if plan and plan.sameLane and not forceFullReturn then
+        course, firstWpIx = self:getSameLaneReturnCourse()
+    else
+        course, firstWpIx = self:getDriveOutOfSiloCourse(self.course)
+    end
+    self.driveIntoSiloAttempts = 0
+    if not course then
+        self:raiseImplements()
+        if mustPark then self:startPathfindingToParkPosition()
+        else self:startTransitionToNextLane() end
+        return
+    end
     self:startCourse(course, firstWpIx)
     self.state = self.states.DRIVING_OUT_OF_SILO
     self:raiseImplements()
     self:debug("Started driving out of the silo.")
-    self.driveIntoSiloAttempts = 0
 end
 
 function AIDriveStrategyBunkerSilo:startDrivingTemporaryOutOfSilo()
@@ -481,18 +519,45 @@ end
 --- Create a straight course into the silo.
 ---@return Course generated course 
 ---@return number first waypoint of the course relative to the vehicle position.
-function AIDriveStrategyBunkerSilo:getDriveIntoSiloCourse()
+function AIDriveStrategyBunkerSilo:getDriveIntoSiloCourse(plan)
 	local driveDirection = self:isDriveDirectionReverse()
 	
-    local startPos, endPos = self.siloController:getTarget(self:getWorkWidth())
+    local startPos, endPos
+    if plan then startPos, endPos = self.siloController:applyPlannedTarget(plan)
+    else startPos, endPos = self.siloController:getTarget(self:getWorkWidth()) end
     local x, z = unpack(startPos)
     local dx, dz = unpack(endPos)
 
     local course = Course.createFromTwoWorldPositions(self.vehicle, x, z, dx, dz, 0, 
-                                                self:getStartOffset(), 0, 3, driveDirection)
+                                                plan and plan.sameLane and -self:getSameLaneClearance() or self:getStartOffset(), 0, 3, driveDirection)
 
 	local firstWpIx = self:getNearestWaypoints(course, driveDirection)
 	return course, firstWpIx
+end
+
+function AIDriveStrategyBunkerSilo:getSameLaneClearance()
+    -- Keep the shield clear of the entrance with room for ground preparation.
+    return math.abs(self:getEndOffset()) + self.sameLaneApproachMargin
+end
+
+function AIDriveStrategyBunkerSilo:createReturnCourseToPoint(ex, ez)
+    local x, _, z = getWorldTranslation(self.vehicle:getAIDirectionNode())
+    local dirX, dirZ = self.siloController:getDriveIntoDirection()
+    if (ex-x)*dirX + (ez-z)*dirZ >= -0.2 then
+        self:debug('Silo return: already clear of return point, no extra reverse course')
+        return nil
+    end
+    local course = Course.createFromTwoWorldPositions(self.vehicle, x, z, ex, ez,
+        0, 0, 0, 1, not self:isDriveDirectionReverse())
+    return course, 1
+end
+
+function AIDriveStrategyBunkerSilo:getSameLaneReturnCourse()
+    local entry = self.siloController:getLastTarget()
+    local dirX, dirZ = self.siloController:getDriveIntoDirection()
+    local clearance = self:getSameLaneClearance()
+    self:debug('Silo return: same lane, outside clearance %.1f m including shield', clearance)
+    return self:createReturnCourseToPoint(entry[1]-dirX*clearance, entry[2]-dirZ*clearance)
 end
 
 --- Create a straight course out of the silo.
@@ -518,6 +583,10 @@ function AIDriveStrategyBunkerSilo:getDriveOutOfSiloCourse(driveInCourse)
 
 	local course = Course.createFromTwoWorldPositions(self.vehicle, x, z, dx, dz, 0, 0, 
     self:getEndOffset(), 3, not driveDirection)
+    if self.leveler then
+        local ex, _, ez = course:getWaypointPosition(course:getNumberOfWaypoints())
+        return self:createReturnCourseToPoint(ex, ez)
+    end
 	local firstWpIx = self:getNearestWaypoints(course, not driveDirection)
 	return course, firstWpIx
 end

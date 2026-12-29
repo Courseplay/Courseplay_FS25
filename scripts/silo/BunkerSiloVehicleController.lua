@@ -112,6 +112,22 @@ function CpBunkerSiloVehicleController:getTarget(width)
 	return {x, z}, {dx, dz}	
 end
 
+-- Select once at the end of a push without replacing its still-active target.
+-- Selection counters advance now; applying the plan must not measure/select again.
+function CpBunkerSiloVehicleController:planNextTarget(width)
+    local previousTarget, previousLine, previousActive = self.drivingTarget, self.lastLine, self.activeMaterialLine
+    local startPos, endPos = self:getTarget(width)
+    local plan = startPos and {startPos=startPos, endPos=endPos, line=self.lastLine, width=width} or nil
+    self.drivingTarget, self.lastLine, self.activeMaterialLine = previousTarget, previousLine, previousActive
+    return plan
+end
+
+function CpBunkerSiloVehicleController:applyPlannedTarget(plan)
+    self.drivingTarget = {plan.startPos, plan.endPos}
+    self.lastLine, self.activeMaterialLine = plan.line, plan.line
+    return plan.startPos, plan.endPos
+end
+
 --- Gets the last generated target.
 function CpBunkerSiloVehicleController:getLastTarget()
 	return unpack(self.drivingTarget)
