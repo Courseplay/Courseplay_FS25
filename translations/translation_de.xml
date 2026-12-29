@@ -1127,5 +1127,6 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_siloAreaEditor_inactive" text="DEAKTIVIERT"/>
     <text name="CP_siloAreaEditor_disabled" text="Fläche deaktiviert – Punkte bleiben erhalten"/>
     <text name="CP_siloAreaEditor_reset" text="Standardfläche"/>
+    <text name="CP_infoTexts_waitingForSiloMaterial" text="Warte auf erreichbares Material im Silo"/>
   </texts>
 </l10n>

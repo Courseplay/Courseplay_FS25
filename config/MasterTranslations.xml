@@ -1821,7 +1821,11 @@ The course is saved automatically on closing of the editor and overrides the sel
 		-->
 
 	</Category>
-	<Category name="Info texts">	
+	<Category name="Info texts">
+        <Translation name="CP_infoTexts_waitingForSiloMaterial">
+            <Text language="de"><![CDATA[Warte auf erreichbares Material im Silo]]></Text>
+            <Text language="en"><![CDATA[Waiting for accessible material in the silo]]></Text>
+        </Translation>	
         <Translation name="CP_infoTexts_waitingForTpsPositions">
             <Text language="de"><![CDATA[Warte auf gültige TPS-Positionen 1–4]]></Text>
             <Text language="en"><![CDATA[Waiting for valid TPS positions 1–4]]></Text>

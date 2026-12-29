@@ -50,6 +50,7 @@ AIDriveStrategyShovelSiloLoader.myStates = {
     DRIVING_INTO_SILO = { shovelPosition = ShovelController.POSITIONS.LOADING, shovelMovingSpeed = 0 },
     DRIVING_OUT_OF_SILO = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
     DRIVING_TEMPORARY_OUT_OF_SILO = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
+    WAITING_FOR_SILO_MATERIAL = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
     WAITING_FOR_TRAILER = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
     DRIVING_TO_UNLOAD_POSITION = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
     DRIVING_TO_UNLOAD_TRAILER = { shovelPosition = ShovelController.POSITIONS.TRANSPORT },
@@ -92,6 +93,7 @@ function AIDriveStrategyShovelSiloLoader:init(task, job)
 end
 
 function AIDriveStrategyShovelSiloLoader:delete()
+    self:clearInfoText(InfoTextManager.WAITING_FOR_SILO_MATERIAL)
     AIDriveStrategyCourse.delete(self)
     if self.siloController then 
         self.siloController:delete()
@@ -232,13 +234,16 @@ function AIDriveStrategyShovelSiloLoader:onWaypointPassed(ix, course)
         elseif self.state == self.states.DRIVING_INTO_SILO then
             self:startDrivingOutOfSilo()
         elseif self.state == self.states.DRIVING_OUT_OF_SILO then
-            if self.isUnloadingAtTrailerActive then
+            if self.shovelController:isEmpty() then
+                self:startDrivingToSilo()
+            elseif self.isUnloadingAtTrailerActive then
                 self:setNewState(self.states.WAITING_FOR_TRAILER)
             else
                 self:startPathfindingToUnloadPosition()
             end
         elseif self.state == self.states.DRIVING_TEMPORARY_OUT_OF_SILO then
-            self:startDrivingToSilo({ self.siloController:getLastTarget() })
+            if self.siloController:isLastLoadingLaneDeferred() then self:startDrivingToSilo()
+            else self:startDrivingToSilo({ self.siloController:getLastTarget() }) end
         elseif self.state == self.states.DRIVING_TO_UNLOAD_TRAILER then
             self:approachTrailerForUnloading()
         elseif self.state == self.states.DRIVING_TO_UNLOAD_POSITION then
@@ -289,7 +294,17 @@ function AIDriveStrategyShovelSiloLoader:getDriveData(dt, vX, vY, vZ)
         self:setMaxSpeed(self.settings.fieldSpeed:getValue())
     elseif self.state == self.states.WAITING_FOR_PATHFINDER then
         self:setMaxSpeed(0)
+    elseif self.state == self.states.WAITING_FOR_SILO_MATERIAL then
+        self:setMaxSpeed(0)
+        if g_time >= self.materialRetryAt then
+            if self.silo:getTotalFillLevel() <= 0 then
+                self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
+                return gx, gz, moveForwards, 0, 100
+            else self:startDrivingToSilo() end
+        end
     elseif self.state == self.states.DRIVING_INTO_SILO then
+        self.siloController:recordLoadingProgress(self.shovelController:getFillLevelPercentage(),
+            self.silo:isNodeInSilo(self.shovelController:getShovelNode()))
         self:setMaxSpeed(self.settings.bunkerSiloSpeed:getValue())
         if AIUtil.isStopped(self.vehicle) and not self.proximityController:isStopped() then
             --- Updates the is stuck timer
@@ -665,6 +680,15 @@ function AIDriveStrategyShovelSiloLoader:startDrivingToSilo(target)
     else
         startPos, endPos = self.siloController:getTarget(self:getWorkWidth())
     end
+    if not startPos or not endPos then
+        self:setNewState(self.states.WAITING_FOR_SILO_MATERIAL)
+        self:setInfoText(InfoTextManager.WAITING_FOR_SILO_MATERIAL)
+        self.materialRetryAt = g_time + 2000
+        self.isStuckTimer:stop()
+        return
+    end
+    self:clearInfoText(InfoTextManager.WAITING_FOR_SILO_MATERIAL)
+    self.siloController:beginLoadingAttempt(self.shovelController:getFillLevelPercentage())
     local x, z = unpack(startPos)
     local dx, dz = unpack(endPos)
     local siloCourse = Course.createFromTwoWorldPositions(self.vehicle, x, z, dx, dz,
@@ -686,6 +710,10 @@ function AIDriveStrategyShovelSiloLoader:startDrivingToSilo(target)
 end
 
 function AIDriveStrategyShovelSiloLoader:startDrivingOutOfSilo()
+    if self.state == self.states.DRIVING_INTO_SILO then
+        self.siloController:finishLoadingAttempt(self.shovelController:getFillLevelPercentage(),
+            self.silo:isNodeInSilo(self.shovelController:getShovelNode()))
+    end
     --- Creates the straight reverse course.
     local startPos, endPos = self.siloController:getLastTarget()
     local x, z = unpack(endPos)

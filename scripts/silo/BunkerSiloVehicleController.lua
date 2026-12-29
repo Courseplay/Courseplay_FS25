@@ -102,6 +102,8 @@ function CpBunkerSiloVehicleController:getTarget(width)
 	self:generateMaps(width, unitWidth, widthCount)
 
 	local targetLine = self:getNextLine(widthCount, width)
+    self.activeMaterialLine = targetLine
+    if not targetLine then return nil, nil end
 	self:debug("target line: %d", targetLine)
 
 	local x, z, dx, dz = self:getPositionsForLine(targetLine, width, widthCount, unitWidth)
@@ -196,14 +198,22 @@ function CpBunkerSiloVehicleController:draw()
 				local x, z, dx, dz = unpack(line)
 				local y = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, 0, z)
 				local dy = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, dx, 0, dz)
+                if self.materialStats and i == self.activeMaterialLine then
+                    drawDebugLine(x, y + 2, z, 0, 1, 0, dx, dy + 2, dz, 0, 1, 0)
+                else
 				drawDebugLine(x, y + 2, z, 1, 0, 1, dx, dy + 2, dz, 0, 1, 1)
+                end
 				local numRows = #lineData
 				for j, data in ipairs(lineData) do
 					local x1, z1, x2, z2, x3, z3 = unpack(data)
-					DebugUtil.drawDebugAreaRectangle(x1, y + 3, z1, 
-						x2, y + 3, z2, 
+                    local r, g, b = 0.5, 0.5, j/numRows
+                    if data.fillLevel ~= nil then
+                        r, g, b = 0.1, 0.3, data.fillLevel > 0 and 1 or 0.15
+                    end
+					DebugUtil.drawDebugAreaRectangle(x1, y + 3, z1,
+						x2, y + 3, z2,
 						x3, y + 3, z3,
-						false, 0.5 , 0.5, j/numRows, 0.2)
+                        false, r, g, b, 0.2)
 				end
 			end
 		end
@@ -229,7 +239,7 @@ function CpBunkerSiloVehicleController:isEndReached(node, margin)
 	return false, math.huge
 end
 
---- Check if the drive target direction is within 45° relative to the given node.
+--- Check if the drive target direction is within 45Ã‚Â° relative to the given node.
 --- @param node number
 --- @return boolean
 function CpBunkerSiloVehicleController:isSameDirection(node)
@@ -250,8 +260,15 @@ function CpBunkerSiloVehicleController:generateMaps(width, unitWidth, widthCount
 	self.map = {}
 	local x, z, dx, dz
 	local x1, z1, x2, z2, x3, z3
-	local lengthCount = math.ceil(self.silo:getLength() / unitWidth)
+    local cellLength = self:getRasterCellLength(unitWidth)
+	local lengthCount = math.max(1, math.ceil(self.silo:getLength() / cellLength))
 	local unitLength = self.silo:getLength() / lengthCount
+    local layout = string.format('%d:%d:%.4f:%.4f:%s', widthCount, lengthCount, unitWidth, unitLength, tostring(self.isInverted))
+    if self.materialLayout ~= layout then
+        self.materialLayout = layout
+        self.loadingFailures, self.loadingAttempt = {}, nil
+        self.materialPass, self.sweepLine, self.sweepDirection = 0, nil, nil
+    end
 	local lenDirX, lenDirZ = self.silo:getLengthDirection()
 	local widthDirX, widthDirZ = self.silo:getWidthDirection()
 	local sx, sz = self.silo:getStartPosition()
@@ -268,6 +285,45 @@ function CpBunkerSiloVehicleController:generateMaps(width, unitWidth, widthCount
 			table.insert(self.map[i], {x1, z1, x2, z2, x3, z3})
 		end
 	end
+end
+
+
+-- Sampling resolution is independent of working width, but bounded on long silos.
+function CpBunkerSiloVehicleController:getRasterCellLength(unitWidth)
+    return unitWidth
+end
+
+function CpBunkerSiloVehicleController:getFineRasterCellLength(unitWidth)
+    return math.max(math.min(2, unitWidth), self.silo:getLength() / 128)
+end
+
+-- Read each cell once per lane selection, never in the per-frame drive loop.
+-- Native map coordinates stay unchanged; depth weighting follows the entry side.
+function CpBunkerSiloVehicleController:scanMaterialMap()
+    local stats = {}
+    if not self.vehicle.isServer then return stats end
+    for line, cells in ipairs(self.map or {}) do
+        local item = {total=0, frontWeighted=0}
+        local count = #cells
+        for row, cell in ipairs(cells) do
+            local ft = DensityMapHeightUtil.getFillTypeAtArea(unpack(cell))
+            local liters = ft and ft ~= 0 and DensityMapHeightUtil.getFillLevelAtArea(ft, unpack(cell)) or 0
+            if type(liters) ~= 'number' or liters ~= liters or liters < 0 or liters == math.huge then liters = 0 end
+            cell.fillLevel, cell.fillType = liters, ft
+            local depth = (row - 0.5) / count
+            if self.isInverted then depth = 1 - depth end
+            item.total = item.total + liters
+            item.frontWeighted = item.frontWeighted + liters * (4 - 3 * depth)
+            if liters > 0 and (not item.firstDepth or depth < item.firstDepth) then
+                item.firstDepth, item.firstRow = depth, row
+            end
+        end
+        stats[line] = item
+        self:debug('Silo material: lane=%d liters=%.1f frontScore=%.1f firstDepth=%.2f',
+            line, item.total, item.frontWeighted, item.firstDepth or -1)
+    end
+    self.materialStats = stats
+    return stats
 end
 
 --- Silo controller for a Bunker silo leveler driver.
@@ -304,7 +360,7 @@ end
 ---@param numLines number
 ---@param width number
 ---@return number new line to drive on
-function CpBunkerSiloLevelerController:getNextLine(numLines, width)
+function CpBunkerSiloLevelerController:getNextSequentialLine(numLines, width)
 	if self.lastLine == nil then 
 		return self:getFirstLineApproach(numLines, width)
 	end
@@ -330,6 +386,40 @@ function CpBunkerSiloLevelerController:getNextLine(numLines, width)
 	end
 	self.lastDirection = nextDirection
 	return nextLine
+end
+
+
+function CpBunkerSiloLevelerController:getRasterCellLength(unitWidth)
+    return self.driveStrategy.leveler and self:getFineRasterCellLength(unitWidth) or unitWidth
+end
+
+function CpBunkerSiloLevelerController:getCoverageLine(numLines, width)
+    local previousLine, previousDirection = self.lastLine, self.lastDirection
+    self.lastLine, self.lastDirection = self.sweepLine, self.sweepDirection or self.LAST_DIRECTIONS.LEFT
+    local line = self:getNextSequentialLine(numLines, width)
+    self.sweepLine, self.sweepDirection = line, self.lastDirection
+    self.lastLine, self.lastDirection = previousLine, previousDirection
+    return line
+end
+
+function CpBunkerSiloLevelerController:getNextLine(numLines, width)
+    if not self.driveStrategy.leveler then return self:getNextSequentialLine(numLines, width) end
+    local stats = self:scanMaterialMap()
+    self.materialPass = (self.materialPass or 0) + 1
+    local best, score
+    for line, item in ipairs(stats) do
+        if item.total > 0 and (not score or item.frontWeighted > score or
+                (item.frontWeighted == score and math.abs(line-(self.lastLine or line)) < math.abs(best-(self.lastLine or best)))) then
+            best, score = line, item.frontWeighted
+        end
+    end
+    if self.materialPass % 3 == 0 or not best then
+        best = self:getCoverageLine(numLines, width)
+        self:debug('Silo material: pushing lane=%d reason=coverage pass=%d', best, self.materialPass)
+    else
+        self:debug('Silo material: pushing lane=%d reason=front-priority score=%.1f pass=%d', best, score, self.materialPass)
+    end
+    return best
 end
 
 function CpBunkerSiloLevelerController:draw()
@@ -374,10 +464,80 @@ function CpBunkerSiloLoaderController:init(silo, vehicle, driveStrategy)
 
 end
 
+
+function CpBunkerSiloLoaderController:usesMaterialPriority()
+    return self.driveStrategy.is_a and self.driveStrategy:is_a(AIDriveStrategyShovelSiloLoader)
+end
+
+function CpBunkerSiloLoaderController:getRasterCellLength(unitWidth)
+    return self:usesMaterialPriority() and self:getFineRasterCellLength(unitWidth) or unitWidth
+end
+
+function CpBunkerSiloLoaderController:getLineWithTheMostFillLevel(width)
+    if not self:usesMaterialPriority() then return self:getLegacyLineWithTheMostFillLevel(width) end
+    local stats = self:scanMaterialMap()
+    local best, most
+    self.loadingFailures = self.loadingFailures or {}
+    self.bestLoadTarget = nil
+    for line, item in ipairs(stats) do
+        local failure = self.loadingFailures[line]
+        if failure and failure.fillLevel and math.abs(item.total-failure.fillLevel) > math.max(10, failure.fillLevel*0.05) then
+            self.loadingFailures[line], failure = nil, nil
+        end
+        local deferred = failure and failure.untilTime and failure.untilTime > g_time
+        if item.total > 0 and not deferred and (not most or item.total > most) then best, most = line, item.total end
+    end
+    if best then
+        self.bestLoadTarget = self.map[best][stats[best].firstRow]
+        self:debug('Silo material: loading lane=%d reason=total-volume liters=%.1f', best, most)
+    else
+        self:debug('Silo material: no eligible loading lane; waiting before rescan')
+    end
+    return best
+end
+
+function CpBunkerSiloLoaderController:beginLoadingAttempt(fillPercent)
+    self.loadingAttempt = {line=self.lastLine, start=fillPercent, peak=fillPercent, entered=false}
+end
+
+function CpBunkerSiloLoaderController:recordLoadingProgress(fillPercent, inSilo)
+    local attempt = self.loadingAttempt
+    if attempt then
+        attempt.peak = math.max(attempt.peak, fillPercent)
+        attempt.entered = attempt.entered or inSilo
+    end
+end
+
+function CpBunkerSiloLoaderController:finishLoadingAttempt(fillPercent, inSilo)
+    self:recordLoadingProgress(fillPercent, inSilo)
+    local attempt = self.loadingAttempt
+    self.loadingAttempt = nil
+    if not attempt or not attempt.line then return end
+    self.loadingFailures = self.loadingFailures or {}
+    if attempt.peak - attempt.start > 0.01 then
+        self.loadingFailures[attempt.line] = nil
+    elseif attempt.entered then
+        local failure = self.loadingFailures[attempt.line] or {count=0}
+        failure.count = failure.count + 1
+        if failure.count >= 2 then
+            failure.untilTime = g_time + 30000
+            failure.fillLevel = self.materialStats and self.materialStats[attempt.line].total or 0
+        end
+        self.loadingFailures[attempt.line] = failure
+        self:debug('Silo material: loading lane=%d no pickup, failures=%d deferred=%s',
+            attempt.line, failure.count, tostring(failure.untilTime and failure.untilTime > g_time or false))
+    end
+end
+
+function CpBunkerSiloLoaderController:isLastLoadingLaneDeferred()
+    local failure = self.loadingFailures and self.loadingFailures[self.lastLine]
+    return failure and failure.untilTime and failure.untilTime > g_time or false
+end
+
 --- Gets the next line with the most fill level.
 ---@param width number
 ---@return number next lane to take.
-function CpBunkerSiloLoaderController:getLineWithTheMostFillLevel(width)
+function CpBunkerSiloLoaderController:getLegacyLineWithTheMostFillLevel(width)
 	local bestLine, mostFillLevel, fillType, fillLevel = 1, 0, nil, 0
 	local numLengthTiles = #self.map[1]
 	self.bestLoadTarget = nil
