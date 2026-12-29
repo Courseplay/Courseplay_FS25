@@ -20,7 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ---@class LevelerController : ImplementController
 LevelerController = CpObject(ImplementController)
 -- Fixed automatic working clearance, before the player's additive height offset.
-LevelerController.workingClearance = 0.05
+LevelerController.workingClearance = 0.02
 LevelerController.maxReliefHeight = 0.60
 
 function LevelerController:init(vehicle, leveler)
