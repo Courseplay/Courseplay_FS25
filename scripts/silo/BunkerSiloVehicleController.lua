@@ -708,6 +708,14 @@ function CpSiloWorkCoordinator.register(strategy)
     local group = silo.cpWorkGroup
     if not group then group={members={},width=strategy.settings.bunkerSiloWorkWidth:getValue()};silo.cpWorkGroup=group end
     if #group.members>=2 then return false, 'two workers already registered' end
+    if #group.members>0 then
+        local widest=strategy.settings.bunkerSiloWorkWidth:getValue()
+        for _,member in ipairs(group.members) do widest=math.max(widest,member.settings.bunkerSiloWorkWidth:getValue())end
+        local minimum=math.max(30,6*widest)
+        if silo:getWidth()+.01<minimum then
+            return false,string.format('silo too narrow for two workers: %.2fm, need %.2fm (30m / six work widths)',silo:getWidth(),minimum)
+        end
+    end
     -- A joining vehicle must wait outside while the old raster is still in use.
     if #group.members>0 and not CpSiloWorkCoordinator.isClear(strategy) then return false, 'second worker must start outside silo' end
     group.members[#group.members+1]=strategy

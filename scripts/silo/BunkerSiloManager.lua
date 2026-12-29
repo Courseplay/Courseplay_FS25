@@ -53,6 +53,7 @@ function BunkerSiloManager:getSiloWrapperByNode(node)
 end
 
 function BunkerSiloManager:update(dt)
+    self:updateKitDiagnostics()
 	for _, silo in pairs(self.silos) do 
 		silo:update(dt)
 	end
@@ -60,6 +61,7 @@ end
 
 function BunkerSiloManager:draw(dt)
 	if CpDebug:isChannelActive(CpDebug.DBG_SILO) then
+        self:drawKitDiagnostics()
 		for _, silo in pairs(self.silos) do 
 			silo:draw(dt)
 		end
@@ -223,4 +225,187 @@ function BunkerSiloManagerUtil.createHeapBunkerSilo(vehicle, node, xOffset, leng
 	CpUtil.destroyNode(point)
 
 	return true, bunker
+end
+
+-- Diagnostic-only adapter for FS25_bunkerSiloKit v1.0.0.0. The independent
+-- GIANTS bunker silos and all operational CP wrappers remain unchanged.
+BunkerSiloKitDiagnostics = {}
+BunkerSiloKitDiagnostics.profiles = {
+    ['bunkersilo10x10']={-5.000000,-5.000000,5.000000,5.000000},
+    ['bunkersilo5x10']={-2.500000,-5.000000,2.500000,5.000000},
+    ['wallbigcorner']={-0.600000,0.609330,0.600000,-0.612680},
+    ['wallbigdoublesided']={-0.600000,5.000000,0.600000,-5.000000},
+    ['wallbigsinglesided']={-0.600000,5.000000,0.600000,-5.000000},
+    ['wallbigstairs01']={-0.600000,5.000000,0.600000,-5.000000},
+    ['wallbigstairs02']={-0.600000,5.000000,0.600000,-5.000000},
+    ['wallbigstairs03']={-0.600000,5.000000,0.600000,-5.000000},
+    ['wallbigt']={-0.600000,0.609330,0.600000,-0.612680},
+    ['wallsmall']={-0.409735,5.000000,0.405834,-5.000000},
+    ['wallsmallcorner']={-0.409584,0.409584,0.399583,-0.401586},
+    ['wallsmallramp']={-0.409735,5.000000,0.405834,-5.000000},
+    ['wallsmallt']={-0.394024,0.397497,0.409584,-0.411586},
+}
+
+function BunkerSiloKitDiagnostics.model(filename)
+    local name=string.lower(filename or ''):gsub('\\','/')
+    return name:match('/fs25_bunkersilokit/xml/([^/]+)%.xml$')
+end
+
+function BunkerSiloKitDiagnostics.snapshot(placeables)
+    local tiles,walls,signature={},{},{}
+    for _,p in pairs(placeables or {}) do
+        local model=BunkerSiloKitDiagnostics.model(p.configFileName)
+        local profile=model and BunkerSiloKitDiagnostics.profiles[model]
+        if profile and p.rootNode and p.rootNode~=0 then
+            local owner=p.getOwnerFarmId and p:getOwnerFarmId() or p.ownerFarmId
+            local points={}
+            for _,v in ipairs({{profile[1],profile[2]},{profile[3],profile[2]},
+                    {profile[3],profile[4]},{profile[1],profile[4]}}) do
+                local x,y,z=localToWorld(p.rootNode,v[1],0,v[2])
+                points[#points+1]={x=x,y=y,z=z}
+            end
+            local item={model=model,owner=owner,points=points,id=p.rootNode}
+            local dx,dz=points[2].x-points[1].x,points[2].z-points[1].z
+            local length=math.sqrt(dx*dx+dz*dz)
+            item.ux,item.uz=dx/length,dz/length
+            item.vx,item.vz=-item.uz,item.ux
+            item.y=points[1].y
+            local isFloor=model=='bunkersilo5x10' or model=='bunkersilo10x10'
+            table.insert(isFloor and tiles or walls,item)
+            local stamp={tostring(p.rootNode),model,tostring(owner)}
+            for _,q in ipairs(points) do stamp[#stamp+1]=string.format('%.4f,%.4f,%.4f',q.x,q.y,q.z)end
+            signature[#signature+1]=table.concat(stamp,':')
+        end
+    end
+    table.sort(signature)
+    table.sort(tiles,function(a,b)return tostring(a.id)<tostring(b.id)end)
+    return tiles,walls,table.concat(signature,'|')
+end
+
+function BunkerSiloKitDiagnostics.bounds(item,frame)
+    local r={x0=math.huge,z0=math.huge,x1=-math.huge,z1=-math.huge}
+    for _,p in ipairs(item.points) do
+        local x,z=p.x*frame.ux+p.z*frame.uz,p.x*frame.vx+p.z*frame.vz
+        r.x0,r.x1=math.min(r.x0,x),math.max(r.x1,x)
+        r.z0,r.z1=math.min(r.z0,z),math.max(r.z1,z)
+    end
+    return r
+end
+
+function BunkerSiloKitDiagnostics.connection(a,b,walls)
+    if a.owner==nil or a.owner~=b.owner or math.abs(a.y-b.y)>.25 then return nil end
+    local dot=math.abs(a.ux*b.ux+a.uz*b.uz)
+    if dot<.999 and dot>.001 then return nil end
+    local ar,br=BunkerSiloKitDiagnostics.bounds(a,a),BunkerSiloKitDiagnostics.bounds(b,a)
+    local axis,edge,lo,hi
+    if math.abs(ar.x1-br.x0)<=.3 or math.abs(br.x1-ar.x0)<=.3 then
+        axis='x';edge=math.abs(ar.x1-br.x0)<=.3 and (ar.x1+br.x0)/2 or (br.x1+ar.x0)/2
+        lo,hi=math.max(ar.z0,br.z0),math.min(ar.z1,br.z1)
+    elseif math.abs(ar.z1-br.z0)<=.3 or math.abs(br.z1-ar.z0)<=.3 then
+        axis='z';edge=math.abs(ar.z1-br.z0)<=.3 and (ar.z1+br.z0)/2 or (br.z1+ar.z0)/2
+        lo,hi=math.max(ar.x0,br.x0),math.min(ar.x1,br.x1)
+    end
+    if not axis or hi-lo<.5 then return nil end -- corner-only contacts do not join
+    local intervals={}
+    for _,wall in ipairs(walls)do
+        if math.abs(wall.y-a.y)<=.5 then
+            local r=BunkerSiloKitDiagnostics.bounds(wall,a)
+            local n0,n1,t0,t1
+            if axis=='x' then n0,n1,t0,t1=r.x0,r.x1,r.z0,r.z1 else n0,n1,t0,t1=r.z0,r.z1,r.x0,r.x1 end
+            if n0<=edge+.1 and n1>=edge-.1 and t1>lo and t0<hi then
+                intervals[#intervals+1]={math.max(lo,t0),math.min(hi,t1)}
+            end
+        end
+    end
+    table.sort(intervals,function(u,v)return u[1]<v[1]end)
+    local cursor,opening=lo,0
+    for _,v in ipairs(intervals)do opening=math.max(opening,v[1]-cursor);cursor=math.max(cursor,v[2])end
+    opening=math.max(opening,hi-cursor)
+    -- This is only a first grouping diagnostic, not a driving-clearance proof.
+    local needed=math.min(3,hi-lo-.1)
+    local connected=opening>=needed
+    local function point(normal,tangent)
+        local x,z=axis=='x' and normal or tangent,axis=='x' and tangent or normal
+        return {x=x*a.ux+z*a.vx,z=x*a.uz+z*a.vz,y=a.y}
+    end
+    return {a=point(edge,lo),b=point(edge,hi),connected=connected,opening=opening}
+end
+
+function BunkerSiloKitDiagnostics.group(tiles,walls)
+    local links,edges={},{}
+    for i=1,#tiles do links[i]={}end
+    for i=1,#tiles do for j=i+1,#tiles do
+        local edge=BunkerSiloKitDiagnostics.connection(tiles[i],tiles[j],walls)
+        if edge then
+            edges[#edges+1]=edge
+            if edge.connected then links[i][#links[i]+1]=j;links[j][#links[j]+1]=i end
+        end
+    end end
+    local groups,visited={},{}
+    for i,tile in ipairs(tiles) do if not visited[i] then
+        local group={tiles={},frame=tile,owner=tile.owner,y=tile.y}
+        local queue={i};visited[i]=true;local head=1
+        while head<=#queue do
+            local n=queue[head];head=head+1;group.tiles[#group.tiles+1]=tiles[n]
+            for _,j in ipairs(links[n]) do if not visited[j]then visited[j]=true;queue[#queue+1]=j end end
+        end
+        local r={x0=math.huge,z0=math.huge,x1=-math.huge,z1=-math.huge};local area=0
+        for _,item in ipairs(group.tiles) do
+            local q=BunkerSiloKitDiagnostics.bounds(item,tile)
+            r.x0,r.x1=math.min(r.x0,q.x0),math.max(r.x1,q.x1)
+            r.z0,r.z1=math.min(r.z0,q.z0),math.max(r.z1,q.z1)
+            area=area+(q.x1-q.x0)*(q.z1-q.z0)
+        end
+        group.bounds=r;group.sizeX,group.sizeZ=r.x1-r.x0,r.z1-r.z0
+        group.rectangular=math.abs(group.sizeX*group.sizeZ-area)<=.5
+        group.internalWalls=0
+        for _,wall in ipairs(walls)do
+            local q=BunkerSiloKitDiagnostics.bounds(wall,tile)
+            local x,z=(q.x0+q.x1)/2,(q.z0+q.z1)/2
+            if math.abs(wall.y-tile.y)<=.5 and x>r.x0+.5 and x<r.x1-.5 and z>r.z0+.5 and z<r.z1-.5 then group.internalWalls=group.internalWalls+1 end
+        end
+        groups[#groups+1]=group
+    end end
+    return groups,edges
+end
+
+function BunkerSiloManager:updateKitDiagnostics()
+    if not g_currentMission or not g_currentMission.placeableSystem then return end
+    if self.kitNextCheck and g_time<self.kitNextCheck then return end
+    self.kitNextCheck=g_time+1000
+    local tiles,walls,signature=BunkerSiloKitDiagnostics.snapshot(g_currentMission.placeableSystem.placeables)
+    if signature~=self.kitSignature then
+        self.kitSignature=signature
+        self.kitGroups,self.kitEdges=BunkerSiloKitDiagnostics.group(tiles,walls)
+    end
+    if CpDebug:isChannelActive(CpDebug.DBG_SILO) and signature~=self.kitLoggedSignature then
+        self.kitLoggedSignature=signature
+        CpUtil.info('Silo kit diagnostic: %d floor modules, %d walls, %d groups; operational silos unchanged',#tiles,#walls,#self.kitGroups)
+        for i,group in ipairs(self.kitGroups) do
+            CpUtil.info('Silo kit diagnostic: group=%d owner=%s modules=%d size=%.2fx%.2f rectangular=%s internalWalls=%d',
+                i,tostring(group.owner),#group.tiles,group.sizeX,group.sizeZ,tostring(group.rectangular),group.internalWalls)
+        end
+    end
+end
+
+function BunkerSiloManager:drawKitDiagnostics()
+    if not g_devHelper or not g_devHelper.isEnabled or not self.kitGroups then return end
+    local palette={{0,1,1},{1,.5,0},{.4,1,.2},{1,.2,.7},{.6,.4,1}}
+    local function line(a,b,color)
+        DebugUtil.drawDebugLine(a.x,a.y+.15,a.z,b.x,b.y+.15,b.z,color[1],color[2],color[3])
+    end
+    for i,group in ipairs(self.kitGroups)do
+        local color=palette[(i-1)%#palette+1]
+        for _,tile in ipairs(group.tiles)do for j=1,4 do line(tile.points[j],tile.points[j%4+1],color)end end
+        local r,f=group.bounds,group.frame
+        local points={}
+        for _,q in ipairs({{r.x0,r.z0},{r.x1,r.z0},{r.x1,r.z1},{r.x0,r.z1}})do
+            points[#points+1]={x=q[1]*f.ux+q[2]*f.vx,z=q[1]*f.uz+q[2]*f.vz,y=group.y+.05}
+        end
+        for j=1,4 do line(points[j],points[j%4+1],color)end
+        local x,z=(points[1].x+points[3].x)/2,(points[1].z+points[3].z)/2
+        Utils.renderTextAtWorldPosition(x,group.y+1.5,z,string.format('KIT %d: %d MODULE | %.1f x %.1f m | NUR DIAGNOSE%s',
+            i,#group.tiles,group.sizeX,group.sizeZ,(not group.rectangular or group.internalWalls>0) and ' | FORM/HINDERNIS PRUEFEN' or ''),getCorrectTextSize(.014),0)
+    end
+    for _,edge in ipairs(self.kitEdges or {})do line(edge.a,edge.b,edge.connected and {0,1,0} or {1,0,0})end
 end
