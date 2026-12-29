@@ -267,6 +267,7 @@ function DevHelper:draw()
     PathfinderUtil.showOverlapBoxes()
     self:drawPathfinderCollisionBoxes()
     self:drawHeaderReturnDebug()
+    self:drawLevelerHeightDebug()
     g_fieldScanner:draw()
     if self.vehicle then
         self.vehicle:cpDrawFieldPolygon()
@@ -483,4 +484,25 @@ function DevHelper:drawHeaderReturnDebug()
             data.reason and ('PF/ABLAUF ABGEBROCHEN: '..data.reason) or
                 ('PHASE: '..tostring(data.phase)..' | '..data.trailer))
     end
+end
+
+
+function DevHelper:drawLevelerHeightDebug()
+    local vehicle = self.vehicle
+    if not self.isEnabled or not vehicle or CpUtil.getCurrentVehicle() ~= vehicle or
+            not CpDebug:isChannelActive(CpDebug.DBG_SILO, vehicle) then return end
+    local d = vehicle.cpLevelerHeightDebug
+    if not d then return end
+    for _, p in ipairs(d.samples) do
+        DebugUtil.drawDebugLine(p.x-.2,p.y+.1,p.z,p.x+.2,p.y+.1,p.z,0,1,0)
+        DebugUtil.drawDebugLine(p.x,p.y+.1,p.z-.2,p.x,p.y+.1,p.z+.2,0,1,0)
+    end
+    DebugUtil.drawDebugLine(d.x-1,d.y+.1,d.z,d.x+1,d.y+.1,d.z,0,1,1)
+    DebugUtil.drawDebugLine(d.x-1,d.target+.15,d.z,d.x+1,d.target+.15,d.z,1,1,0)
+    DebugUtil.drawDebugLine(d.x,d.y+.1,d.z,d.x,d.target+.15,d.z,1,1,0)
+    local a = d.ahead
+    DebugUtil.drawDebugLine(a.x-.3,a.y+.1,a.z,a.x+.3,a.y+.1,a.z,1,0,1)
+    Utils.renderTextAtWorldPosition(d.x,d.y+2,d.z,
+        string.format('LEVELER TEST: layer %.2f m | error %+.2f m | command %+.2f',d.layer,d.error,d.command),
+        getCorrectTextSize(0.014),0)
 end

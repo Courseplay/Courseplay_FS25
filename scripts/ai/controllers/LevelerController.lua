@@ -32,6 +32,7 @@ function LevelerController:init(vehicle, leveler)
 end
 
 function LevelerController:update(dt)
+    if self:updateHeightTest(dt) then return end
 	if self.attacherJointControlSpec and self.attacherJointControlSpec.jointDesc ~= nil then 
 		self:updateHeight(dt)	
 	elseif self.levelerTool then 
@@ -264,3 +265,115 @@ function LevelerController.actionEventAttacherJointControl(object, superFunc, ..
 	superFunc(object, ...)
 end
 AttacherJointControl.actionEventAttacherJointControl = Utils.overwrittenFunction(AttacherJointControl.actionEventAttacherJointControl, LevelerController.actionEventAttacherJointControl)
+
+
+-- Experimental, runtime-only control. Reuses the native height/arm actuators;
+-- no material is created, removed or moved directly by this controller.
+function LevelerController:setHeightTest(layer)
+    self.heightTest = layer and {layer = layer} or nil
+    self.vehicle.cpLevelerHeightDebug = nil
+    if self.attacherJointControlSpec then self.attacherJointControlSpec.heightTargetAlpha = -1 end
+    if self.armTool then Cylindered.actionEventInput(self.armToolVehicle, "", 0, self.armToolIx, true) end
+    self:info('Leveler height test %s, layer %.2f m', layer and 'ON' or 'OFF', layer or 0)
+end
+
+function LevelerController:delete()
+    if self.heightTest then self:setHeightTest(nil) end
+    ImplementController.delete(self)
+end
+
+function LevelerController:updateHeightTest(dt)
+    local test = self.heightTest
+    if not test or not self.vehicle.isServer then return false end
+    local strategy = self.driveStrategy
+    if not strategy:isLevelerLoweringAllowed() then
+        -- Each push gets a fresh reference. Normal lifting/parking remains unchanged.
+        test.target, test.startSurface, test.lastX, test.lastZ, test.distance = nil, nil, nil, nil, 0
+        self.vehicle.cpLevelerHeightDebug = nil
+        return false
+    end
+    local spec = self.attacherJointControlSpec
+    local jointControl = spec and spec.jointDesc and spec.heightController
+    local function stop(reason)
+        self.vehicle.cpLevelerHeightDebug = nil
+        if reason and (not test.nextWarning or g_time >= test.nextWarning) then
+            self:info("Leveler height test paused: %s", reason)
+            test.nextWarning = g_time + 5000
+        end
+        if jointControl then spec.heightTargetAlpha = -1
+        elseif self.armTool then Cylindered.actionEventInput(self.armToolVehicle, "", 0, self.armToolIx, true) end
+    end
+    if strategy.frozen or strategy:isBeingHeld() then stop();return true end
+    if not DensityMapHeightUtil or not DensityMapHeightUtil.getHeightAtWorldPos then
+        stop('material height API unavailable');return true
+    end
+    local x, y, z = getWorldTranslation(self.levelerNode)
+    local node = self.vehicle:getAIDirectionNode()
+    local dx, _, dz = localDirectionToWorld(node, 0, 0, strategy.ppc:isReversing() and -1 or 1)
+    local length = math.sqrt(dx * dx + dz * dz)
+    if length < 0.001 then stop('invalid drive direction');return true end
+    dx, dz = dx / length, dz / length
+    local floor = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, y, z)
+    if not strategy.silo:isPointInSilo(x, z) then stop('blade outside silo');return true end
+    local step = test.lastX and math.sqrt((x-test.lastX)^2 + (z-test.lastZ)^2) or 0
+    test.lastX, test.lastZ = x, z
+    test.distance = (test.distance or 0) + math.min(step, 1)
+    local seconds = math.min(math.max(dt or 0, 0), 100) / 1000
+    -- Three support samples behind the blade reject a narrow ridge on either side.
+    -- The forward pile is diagnostic only: following its top would lift the blade
+    -- out of the material instead of spreading it into a layer.
+    local samples, heights = {}, {}
+    for i = -1, 1 do
+        local sx, sz = x - dx * 1.5 + dz * i * 0.6, z - dz * 1.5 - dx * i * 0.6
+        if strategy.silo:isPointInSilo(sx, sz) then
+            local ground = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, sx, y, sz)
+            local surface = DensityMapHeightUtil.getHeightAtWorldPos(sx, y, sz)
+            if type(surface) ~= 'number' or surface ~= surface or math.abs(surface) == math.huge then
+                stop("invalid material height sample");return true
+            end
+            surface = math.max(ground, surface)
+            table.insert(samples, {x=sx,y=surface,z=sz})
+            table.insert(heights, surface)
+        end
+    end
+    if #heights == 0 then stop('no support samples inside silo');return true end
+    table.sort(heights)
+    local support = heights[math.ceil(#heights / 2)]
+    local ax, az = x + dx * 2, z + dz * 2
+    local ahead = strategy.silo:isPointInSilo(ax, az) and DensityMapHeightUtil.getHeightAtWorldPos(ax, y, az) or floor
+    if type(ahead) ~= 'number' or ahead ~= ahead or math.abs(ahead) == math.huge then ahead = floor end
+    local offset = self.settings.levelerHeightOffset:getValue()
+    test.startSurface = test.startSurface or support
+    -- At most 15 percent rise along this push, plus 25 cm initial allowance.
+    local raw = math.max(floor + offset, math.min(support + test.layer + offset,
+        test.startSurface + 0.25 + 0.15 * test.distance + offset))
+    test.target = test.target or y
+    local limit = 0.15 * seconds
+    test.target = test.target + CpMathUtil.clamp(raw-test.target, -limit, limit)
+    local error = test.target - y
+    local command = 0
+    if math.abs(error) > 0.04 then command = CpMathUtil.clamp(error * 0.8, -0.3, 0.3) end
+    if jointControl then
+        -- Native alpha decreases when raising. Bound speed and alpha, unlike
+        -- the legacy per-frame fixed increment; retain a 4 cm dead band.
+        spec.heightTargetAlpha = command == 0 and -1 or
+            CpMathUtil.clamp(spec.heightController.moveAlpha - command * seconds, 0, 1)
+        if spec.maxTiltAngle and spec.maxTiltAngle > 0 then
+            self:controlShieldTilt(dt, spec.jointDesc, spec.maxTiltAngle, 0)
+        end
+    elseif self.armTool and self.levelerTool then
+        Cylindered.actionEventInput(self.armToolVehicle, "", command, self.armToolIx, true)
+        self:setCylinderedLevelerRotation(dt, 0)
+    else
+        stop('no supported height actuator');return true
+    end
+    self.vehicle.cpLevelerHeightDebug = {x=x,y=y,z=z,target=test.target,raw=raw,floor=floor,
+        samples=samples,ahead={x=ax,y=ahead,z=az},layer=test.layer,error=error,command=command}
+    if not test.nextLog or g_time >= test.nextLog then
+        self:info('Leveler height test: layer=%.2f ground=%.2f support=%.2f ahead=%.2f actual=%.2f target=%.2f raw=%.2f error=%+.2f command=%+.3f travel=%.1f actuator=%s alpha=%.3f->%.3f',
+            test.layer,floor,support,ahead,y,test.target,raw,error,command,test.distance,jointControl and 'attacher' or 'cylindered',
+            jointControl and spec.heightController.moveAlpha or -1, jointControl and spec.heightTargetAlpha or -1)
+        test.nextLog = g_time + 1000
+    end
+    return true
+end
