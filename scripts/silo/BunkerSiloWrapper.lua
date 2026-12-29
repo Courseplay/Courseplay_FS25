@@ -744,3 +744,81 @@ function CpBunkerSilo:getDebugData()
 	end
 	return data
 end
+
+
+-- CP-only union of known kit modules. Never alter native fermentation/network
+-- objects; use a stable real member as anchor for the existing area editor.
+CpKitBunkerSilo = CpObject(CpBunkerSilo)
+function CpKitBunkerSilo:init(group,members,orientation)
+    CpBunkerSilo.init(self,members[1].silo)
+    self.kitMembers=members;self.kitGroup=group
+    CpSilo.init(self,orientation.start.x,orientation.start.z,orientation.width.x,orientation.width.z,orientation.height.x,orientation.height.z)
+    self.siloMode=orientation.oneSided and self.SIDE_MODES.ONE_SIDED or self.SIDE_MODES.OPEN
+    self.initialized=true
+    self.plot:setAreas(self:getPlotAreas())
+end
+
+function CpKitBunkerSilo:initialize()
+    -- Client stream callbacks must not re-run the native module raycasts and
+    -- overwrite the whole-group orientation with a single module's geometry.
+    self.initialized=true
+    self.plot:setAreas(self:getPlotAreas())
+end
+
+function CpKitBunkerSilo:getTotalFillLevel()
+    return CpSilo.getTotalFillLevel(self) -- union avoids double-counting overlaps
+end
+
+function CpKitBunkerSilo:getFillType()
+    return CpSilo.getFillType(self)
+end
+
+function CpKitBunkerSilo:getCompactionPercentage()
+    local total,compacted=0,0
+    for _,member in ipairs(self.kitMembers)do
+        local liters=math.max(0,member.silo.fillLevel or 0)
+        total=total+liters;compacted=compacted+liters*(member.silo.compactedPercent or 0)
+    end
+    return total>0 and compacted/total or 0
+end
+
+function CpKitBunkerSilo:canBeFilled()
+    for _,member in ipairs(self.kitMembers)do if not member:canBeFilled()then return false end end
+    return true
+end
+
+function CpKitBunkerSilo:canBeEmptied()
+    for _,member in ipairs(self.kitMembers)do
+        if (member.silo.fillLevel or 0)>0 and not member:canBeEmptied()then return false end
+    end
+    return self:getTotalFillLevel()>0
+end
+
+function CpKitBunkerSilo:isTheSameSilo(object)
+    local model=object and BunkerSiloKitDiagnostics.model(object.configFileName)
+    if not model or not BunkerSiloKitDiagnostics.profiles[model] or not object.rootNode then return false end
+    local x,_,z=getWorldTranslation(object.rootNode)
+    local dx,dz=x-self.sx,z-self.sz
+    local width=dx*self.dirXWidth+dz*self.dirZWidth
+    local length=dx*self.dirXLength+dz*self.dirZLength
+    return width>=-2 and width<=self.width+2 and length>=-2 and length<=self.length+2
+end
+
+function CpKitBunkerSilo:delete()
+    if self.kitDeleted then return end
+    self.kitDeleted=true
+    -- Stop before rebuilding geometry or touching deleted native members.
+    local controllers={}
+    for _,controller in pairs(self.controllers)do controllers[#controllers+1]=controller end
+    for _,controller in ipairs(controllers)do
+        local strategy=controller.driveStrategy
+        if strategy and strategy.vehicle and strategy.vehicle.isServer then
+            strategy:info('Silo kit: construction/layout changed; stopping before rebuilding shared silo')
+            strategy.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+        end
+    end
+    local unloaders={}
+    for _,vehicle in pairs(self.nearbyUnloaders)do unloaders[#unloaders+1]=vehicle end
+    for _,vehicle in ipairs(unloaders)do self:removeNearbyUnloader(vehicle)end
+    self.plot:delete()
+end

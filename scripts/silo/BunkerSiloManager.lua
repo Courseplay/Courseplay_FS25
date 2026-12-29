@@ -7,6 +7,7 @@ function BunkerSiloManager:init()
 end
 
 function BunkerSiloManager:addBunkerSilo(silo)
+    self.kitNextCheck=nil
 	local triggerNode = silo.interactionTriggerNode
 	if triggerNode then
 		self.silos[triggerNode] = CpBunkerSilo(silo)
@@ -14,6 +15,9 @@ function BunkerSiloManager:addBunkerSilo(silo)
 end
 
 function BunkerSiloManager:removeBunkerSilo(silo)
+    -- Invalidate before the native silo is deleted, not on the next scan.
+    if self.kitMemberWrappers and self.kitMemberWrappers[silo.interactionTriggerNode] then self:invalidateKitOperational()end
+    self.kitNextCheck=nil
 	local triggerNode = silo.interactionTriggerNode
 	if triggerNode and self.silos[triggerNode] then
 		self.silos[triggerNode]:delete()
@@ -25,7 +29,7 @@ end
 ---@param map table map to draw to.
 ---@param selectedBunkerSilo CpBunkerSilo silo that gets highlighted.
 function BunkerSiloManager:drawSilos(map, selectedBunkerSilo)
-	for _, silo in pairs(self.silos) do 
+	for _, silo in pairs(self:getSilos()) do 
 		silo:drawPlot(map, selectedBunkerSilo)
 	end
 end
@@ -39,7 +43,7 @@ function BunkerSiloManager:getBunkerSiloAtPosition(tx, tz)
 	if tx == nil or tz == nil then 
 		return false, nil
 	end
-	for _, silo in pairs(self.silos) do 
+	for _, silo in pairs(self:getSilos()) do 
 		if silo:isPointInSilo(tx, tz) then 
 			return true, silo
 		end
@@ -49,12 +53,13 @@ end
 
 ---@return CpBunkerSilo|nil
 function BunkerSiloManager:getSiloWrapperByNode(node)
-	return node and self.silos[node]
+	return node and ((self.kitMemberWrappers and self.kitMemberWrappers[node]) or self.silos[node])
 end
 
 function BunkerSiloManager:update(dt)
     self:updateKitDiagnostics()
-	for _, silo in pairs(self.silos) do 
+    self:refreshKitOperational()
+	for _, silo in pairs(self:getSilos()) do 
 		silo:update(dt)
 	end
 end
@@ -62,7 +67,7 @@ end
 function BunkerSiloManager:draw(dt)
 	if CpDebug:isChannelActive(CpDebug.DBG_SILO) then
         self:drawKitDiagnostics()
-		for _, silo in pairs(self.silos) do 
+		for _, silo in pairs(self:getSilos()) do 
 			silo:draw(dt)
 		end
 	end
@@ -70,7 +75,7 @@ end
 
 ---@return CpBunkerSilo[]
 function BunkerSiloManager:getSilos()
-	return self.silos
+	return self.kitWorkSilos or self.silos
 end
 
 
@@ -264,7 +269,7 @@ function BunkerSiloKitDiagnostics.snapshot(placeables)
                 local x,y,z=localToWorld(p.rootNode,v[1],0,v[2])
                 points[#points+1]={x=x,y=y,z=z}
             end
-            local item={model=model,owner=owner,points=points,id=p.rootNode}
+            local item={model=model,owner=owner,points=points,id=p.rootNode,placeable=p}
             local dx,dz=points[2].x-points[1].x,points[2].z-points[1].z
             local length=math.sqrt(dx*dx+dz*dz)
             item.ux,item.uz=dx/length,dz/length
@@ -414,10 +419,12 @@ function BunkerSiloManager:drawKitDiagnostics()
         end
         for j=1,4 do line(points[j],points[j%4+1],color)end
         local x,z=(points[1].x+points[3].x)/2,(points[1].z+points[3].z)/2
-        Utils.renderTextAtWorldPosition(x,group.y+1.5,z,string.format('KIT %d: %d MODULE | %.1f x %.1f m | NUR DIAGNOSE%s',
-            i,#group.tiles,group.sizeX,group.sizeZ,(not group.rectangular or group.internalWalls>0) and ' | FORM/HINDERNIS PRUEFEN' or ''),getCorrectTextSize(.014),0)
+        Utils.renderTextAtWorldPosition(x,group.y+1.5,z,string.format('KIT %d: %d MODULE | %.1f x %.1f m%s',
+            i,#group.tiles,group.sizeX,group.sizeZ,group.operationalWrapper and ' | CP-GESAMTSILO AKTIV' or (' | '..(group.orientationReason or 'FORM/HINDERNIS PRUEFEN'))),getCorrectTextSize(.014),0)
     end
     for _,edge in ipairs(self.kitEdges or {})do line(edge.a,edge.b,edge.connected and {0,1,0} or {1,0,0})end
+    self:drawKitOrientation()
+
 end
 
 -- Exact union coverage for axis-aligned module rectangles in the group's frame.
@@ -447,4 +454,147 @@ function BunkerSiloKitDiagnostics.uncoveredArea(group,bounds)
         end
     end
     return math.max(0,(bounds.x1-bounds.x0)*(bounds.z1-bounds.z0)-covered)
+end
+
+
+function BunkerSiloKitDiagnostics.orient(group,walls)
+    if not group.rectangular or group.internalWalls>0 then return nil,'FORM / INNERE WAND PRUEFEN' end
+    local r,f=group.bounds,group.frame
+    local localCorners={{r.x0,r.z0},{r.x1,r.z0},{r.x1,r.z1},{r.x0,r.z1}}
+    local coverage,corners={},{}
+    for _,q in ipairs(localCorners)do corners[#corners+1]={x=q[1]*f.ux+q[2]*f.vx,z=q[1]*f.uz+q[2]*f.vz,y=group.y}end
+    for i=1,4 do
+        local a,bb=localCorners[i],localCorners[i%4+1]
+        local horizontal=math.abs(a[2]-bb[2])<.001
+        local edge=horizontal and a[2] or a[1]
+        local lo,hi=horizontal and math.min(a[1],bb[1]) or math.min(a[2],bb[2]),horizontal and math.max(a[1],bb[1]) or math.max(a[2],bb[2])
+        local intervals={}
+        for _,wall in ipairs(walls)do
+            if math.abs(wall.y-group.y)<=.5 then
+                local q=BunkerSiloKitDiagnostics.bounds(wall,f)
+                local n0,n1,t0,t1
+                if horizontal then n0,n1,t0,t1=q.z0,q.z1,q.x0,q.x1 else n0,n1,t0,t1=q.x0,q.x1,q.z0,q.z1 end
+                if n0<=edge+.75 and n1>=edge-.75 and t1>lo and t0<hi then intervals[#intervals+1]={math.max(lo,t0),math.min(hi,t1)}end
+            end
+        end
+        table.sort(intervals,function(a,b)return a[1]<b[1]end)
+        local cursor,covered=lo,0
+        for _,v in ipairs(intervals)do if v[2]>cursor then covered=covered+v[2]-math.max(cursor,v[1]);cursor=v[2]end end
+        coverage[i]=covered/(hi-lo)
+    end
+    local candidates={}
+    for i=1,4 do
+        local opposite=(i+1)%4+1;local left=(i+2)%4+1;local right=i%4+1
+        if coverage[i]<.25 and coverage[left]>.65 and coverage[right]>.65 and
+                (coverage[opposite]>.65 or coverage[opposite]<.25) then candidates[#candidates+1]=i end
+    end
+    if #candidates==0 then return nil,'EINFAHRT / AUSRICHTUNG UNKLAR' end
+    -- In an open-through silo both entrances are valid. Pick a stable world
+    -- position, independent of local node IDs and module placement order.
+    table.sort(candidates,function(a,b)
+        local ax,az=(corners[a].x+corners[a%4+1].x)/2,(corners[a].z+corners[a%4+1].z)/2
+        local bx,bz=(corners[b].x+corners[b%4+1].x)/2,(corners[b].z+corners[b%4+1].z)/2
+        return math.abs(ax-bx)>.001 and ax<bx or math.abs(ax-bx)<=.001 and az<bz
+    end)
+    local i=candidates[1]
+    return {start=corners[i],width=corners[i%4+1],height=corners[(i+2)%4+1],
+        corners=corners,front=i,coverage=coverage,oneSided=coverage[(i+1)%4+1]>.65},'AUSRICHTUNG ERKANNT'
+end
+
+function BunkerSiloManager:invalidateKitOperational()
+    for _,wrapper in ipairs(self.kitOperational or {})do wrapper:delete()end
+    self.kitOperational,self.kitMemberWrappers,self.kitWorkSilos=nil,nil,nil
+    self.kitOperationalSignature=nil
+end
+
+function BunkerSiloManager:refreshKitOperational()
+    if not self.kitGroups or self.kitOperationalSignature==self.kitSignature then return end
+    if self.kitRefreshSignature==self.kitSignature and self.kitRefreshRetryAt and g_time<self.kitRefreshRetryAt then return end
+    -- Placeable and native bunker objects may stream in on different frames.
+    -- Wait for complete groups before creating any virtual wrappers, avoiding
+    -- repeated deletion/recreation of ready groups while another is loading.
+    local missing=false
+    for _,group in ipairs(self.kitGroups)do for _,tile in ipairs(group.tiles)do
+        local spec=tile.placeable and tile.placeable.spec_bunkerSilo
+        local native=spec and spec.bunkerSilo
+        if not native or not self.silos[native.interactionTriggerNode] then missing=true end
+    end end
+    if missing then
+        if self.kitOperational then self:invalidateKitOperational()end
+        self.kitRefreshSignature=self.kitSignature;self.kitRefreshRetryAt=g_time+1000
+        return
+    end
+    self.kitRefreshSignature=nil;self.kitRefreshRetryAt=nil
+    self:invalidateKitOperational()
+    self.kitOperational={};self.kitMemberWrappers={};self.kitWorkSilos={}
+    for node,wrapper in pairs(self.silos)do self.kitWorkSilos[node]=wrapper end
+    local ready=true
+    -- snapshot keeps native placeable handles locally; nothing new is streamed.
+    local _,walls=BunkerSiloKitDiagnostics.snapshot(g_currentMission.placeableSystem.placeables)
+    for _,group in ipairs(self.kitGroups)do
+        group.operationalWrapper=nil
+        local orientation,reason=BunkerSiloKitDiagnostics.orient(group,walls)
+        group.orientation,group.orientationReason=orientation,reason
+        if orientation then
+            local members={};local complete=true
+            for _,tile in ipairs(group.tiles)do
+                local spec=tile.placeable and tile.placeable.spec_bunkerSilo
+                local native=spec and spec.bunkerSilo
+                local wrapper=native and self.silos[native.interactionTriggerNode]
+                if not wrapper then complete=false;ready=false;break end
+                members[#members+1]=wrapper
+            end
+            if complete and #members>0 then
+                -- A native single-module job may have started before the first
+                -- full placeable scan. Stop it rather than running two owners.
+                local previousWorkers={}
+                for _,member in ipairs(members)do
+                    for _,controller in pairs(member.controllers)do previousWorkers[#previousWorkers+1]=controller end
+                end
+                for _,controller in ipairs(previousWorkers)do
+                    local strategy=controller.driveStrategy
+                    if strategy and strategy.vehicle and strategy.vehicle.isServer then
+                        strategy:info('Silo kit: replacing single-module work area; restart on shared silo')
+                        strategy.vehicle:stopCurrentAIJob(AIMessageErrorUnknown.new())
+                    end
+                end
+                -- Geometric anchor remains stable on host/client and reload.
+                table.sort(members,function(a,b)
+                    local ax,az=a:getCenter();local bx,bz=b:getCenter()
+                    return math.abs(ax-bx)>.001 and ax<bx or math.abs(ax-bx)<=.001 and az<bz
+                end)
+                local wrapper=CpKitBunkerSilo(group,members,orientation)
+                self.kitOperational[#self.kitOperational+1]=wrapper
+                group.operationalWrapper=wrapper
+                for _,member in ipairs(members)do
+                    local node=member.silo.interactionTriggerNode
+                    self.kitMemberWrappers[node]=wrapper;self.kitWorkSilos[node]=nil
+                end
+                self.kitWorkSilos[wrapper:getNode()]=wrapper
+                CpUtil.info('Silo kit operational: modules=%d width=%.2f length=%.2f oneSided=%s',#members,wrapper:getWidth(),wrapper:getLength(),tostring(orientation.oneSided))
+            end
+        end
+    end
+    if ready then self.kitOperationalSignature=self.kitSignature end
+end
+
+function BunkerSiloManager:drawKitOrientation()
+    for _,group in ipairs(self.kitGroups or {})do
+        local o=group.orientation
+        if o then
+            local names={'EINFAHRT','SEITENWAND RECHTS',o.oneSided and 'RUECKWAND' or 'ZWEITE EINFAHRT','SEITENWAND LINKS'}
+            for offset=0,3 do
+                local i=(o.front-1+offset)%4+1
+                local a,bb=o.corners[i],o.corners[i%4+1]
+                Utils.renderTextAtWorldPosition((a.x+bb.x)/2,group.y+2,(a.z+bb.z)/2,names[offset+1],getCorrectTextSize(.016),0)
+            end
+            local sx,sz=(o.start.x+o.width.x)/2,(o.start.z+o.width.z)/2
+            local dx,dz=o.height.x-o.start.x,o.height.z-o.start.z
+            local length=math.sqrt(dx*dx+dz*dz);dx,dz=dx/length,dz/length
+            local ex,ez=sx+dx*math.min(8,length*.5),sz+dz*math.min(8,length*.5)
+            DebugUtil.drawDebugLine(sx,group.y+.6,sz,ex,group.y+.6,ez,0,1,0)
+            DebugUtil.drawDebugLine(ex,group.y+.6,ez,ex-dx*2+dz,group.y+.6,ez-dz*2-dx,0,1,0)
+            DebugUtil.drawDebugLine(ex,group.y+.6,ez,ex-dx*2-dz,group.y+.6,ez-dz*2+dx,0,1,0)
+        end
+    end
 end
