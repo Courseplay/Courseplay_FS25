@@ -41,7 +41,14 @@ function LevelerController:update(dt)
 end
 
 function LevelerController:getDriveData()
-    local maxSpeed = nil
+    local test = self.heightTest
+    local maxSpeed
+    if test and self.driveStrategy:isLevelerLoweringAllowed() then
+        -- Only this opt-in experiment waits for lowering and limits pushing speed.
+        if test.phase == 'PREPARE' or test.phase == 'PAUSED' then maxSpeed = 0
+        elseif test.phase == 'TRACK' then maxSpeed = math.abs(test.error or 0) > 0.25 and 2 or 5
+        else maxSpeed = 2 end
+    end
     return nil, nil, nil, maxSpeed
 end
 
@@ -270,7 +277,7 @@ AttacherJointControl.actionEventAttacherJointControl = Utils.overwrittenFunction
 -- Experimental, runtime-only control. Reuses the native height/arm actuators;
 -- no material is created, removed or moved directly by this controller.
 function LevelerController:setHeightTest(layer)
-    self.heightTest = layer and {layer = layer} or nil
+    self.heightTest = layer and {layer = layer, phase = 'APPROACH'} or nil
     self.vehicle.cpLevelerHeightDebug = nil
     if self.attacherJointControlSpec then self.attacherJointControlSpec.heightTargetAlpha = -1 end
     if self.armTool then Cylindered.actionEventInput(self.armToolVehicle, "", 0, self.armToolIx, true) end
@@ -289,6 +296,8 @@ function LevelerController:updateHeightTest(dt)
     if not strategy:isLevelerLoweringAllowed() then
         -- Each push gets a fresh reference. Normal lifting/parking remains unchanged.
         test.target, test.startSurface, test.lastX, test.lastZ, test.distance = nil, nil, nil, nil, 0
+        test.phase, test.prepareTime, test.settledTime = 'APPROACH', 0, 0
+        test.error, test.phaseBeforePause = nil, nil
         self.vehicle.cpLevelerHeightDebug = nil
         return false
     end
@@ -296,11 +305,18 @@ function LevelerController:updateHeightTest(dt)
     local jointControl = spec and spec.jointDesc and spec.heightController
     local function stop(reason)
         self.vehicle.cpLevelerHeightDebug = nil
+        if reason and reason ~= 'blade outside silo' then
+            if test.phase ~= 'PAUSED' then test.phaseBeforePause = test.phase end
+            test.phase = 'PAUSED'
+        end
         if reason and (not test.nextWarning or g_time >= test.nextWarning) then
             self:info("Leveler height test paused: %s", reason)
             test.nextWarning = g_time + 5000
         end
-        if jointControl then spec.heightTargetAlpha = -1
+        if jointControl then
+            spec.heightTargetAlpha = -1
+            -- Do not let native auto-damping create a competing target while held.
+            spec.nextHeightDampingUpdateTime = g_time + 100
         elseif self.armTool then Cylindered.actionEventInput(self.armToolVehicle, "", 0, self.armToolIx, true) end
     end
     if strategy.frozen or strategy:isBeingHeld() then stop();return true end
@@ -314,7 +330,12 @@ function LevelerController:updateHeightTest(dt)
     if length < 0.001 then stop('invalid drive direction');return true end
     dx, dz = dx / length, dz / length
     local floor = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, x, y, z)
-    if not strategy.silo:isPointInSilo(x, z) then stop('blade outside silo');return true end
+    if not strategy.silo:isPointInSilo(x, z) then
+        test.phase, test.target, test.startSurface = 'APPROACH', nil, nil
+        test.phaseBeforePause = nil
+        test.lastX, test.lastZ, test.distance = nil, nil, 0
+        stop('blade outside silo');return true
+    end
     local step = test.lastX and math.sqrt((x-test.lastX)^2 + (z-test.lastZ)^2) or 0
     test.lastX, test.lastZ = x, z
     test.distance = (test.distance or 0) + math.min(step, 1)
@@ -336,7 +357,17 @@ function LevelerController:updateHeightTest(dt)
             table.insert(heights, surface)
         end
     end
-    if #heights == 0 then stop('no support samples inside silo');return true end
+    if #heights == 0 then
+        -- At the entrance the points behind the blade may all still be outside.
+        -- Use the blade's in-silo position to lower before moving further in.
+        local surface = DensityMapHeightUtil.getHeightAtWorldPos(x, y, z)
+        if type(surface) ~= 'number' or surface ~= surface or math.abs(surface) == math.huge then
+            stop('invalid entrance height sample');return true
+        end
+        surface = math.max(floor, surface)
+        table.insert(samples, {x=x,y=surface,z=z})
+        table.insert(heights, surface)
+    end
     table.sort(heights)
     local support = heights[math.ceil(#heights / 2)]
     local ax, az = x + dx * 2, z + dz * 2
@@ -347,17 +378,57 @@ function LevelerController:updateHeightTest(dt)
     -- At most 15 percent rise along this push, plus 25 cm initial allowance.
     local raw = math.max(floor + offset, math.min(support + test.layer + offset,
         test.startSurface + 0.25 + 0.15 * test.distance + offset))
-    test.target = test.target or y
-    local limit = 0.15 * seconds
-    test.target = test.target + CpMathUtil.clamp(raw-test.target, -limit, limit)
+    if test.phase == 'PAUSED' then
+        test.phase, test.phaseBeforePause = test.phaseBeforePause or 'APPROACH', nil
+    end
+    if not test.target then
+        -- Start from the working surface, not the raised transport height.
+        test.target, test.phase = raw, 'PREPARE'
+        test.prepareTime, test.settledTime = 0, 0
+        self:info('Leveler height test: PREPARE actual=%.2f target=%.2f; waiting for work height', y, raw)
+    elseif test.phase == 'TRACK' then
+        local limit = (raw > test.target and 0.35 or 0.5) * seconds
+        test.target = test.target + CpMathUtil.clamp(raw-test.target, -limit, limit)
+        -- Do not keep commanding against an obsolete filtered target after a
+        -- sudden height change. The actuator itself is separately rate-limited.
+        test.target = CpMathUtil.clamp(test.target, raw - 0.15, raw + 0.15)
+    end
     local error = test.target - y
+    test.error = error
+    if test.phase == 'PREPARE' then
+        test.prepareTime = test.prepareTime + seconds
+        if math.abs(error) <= 0.06 and self.vehicle:getLastSpeed() < 0.5 then
+            test.settledTime = test.settledTime + seconds
+            if test.settledTime >= 0.3 then
+                test.phase = 'TRACK'
+                self:info('Leveler height test: TRACK actual=%.2f target=%.2f; work height reached', y, test.target)
+            end
+        else test.settledTime = 0 end
+        if test.phase == 'PREPARE' and test.prepareTime >= 12 then
+            self:info('Leveler height test aborted: work height not reached after 12 s (actual=%.2f target=%.2f). Restoring normal control.', y, test.target)
+            self:setHeightTest(nil)
+            return false
+        end
+    end
+    local maxCommand = test.phase == 'PREPARE' and 0.35 or 0.2
     local command = 0
-    if math.abs(error) > 0.04 then command = CpMathUtil.clamp(error * 0.8, -0.3, 0.3) end
+    if math.abs(error) > 0.04 then command = CpMathUtil.clamp(error * 0.8, -maxCommand, maxCommand) end
+    local alphaBefore, alphaRequested = -1, -1
     if jointControl then
-        -- Native alpha decreases when raising. Bound speed and alpha, unlike
-        -- the legacy per-frame fixed increment; retain a 4 cm dead band.
-        spec.heightTargetAlpha = command == 0 and -1 or
-            CpMathUtil.clamp(spec.heightController.moveAlpha - command * seconds, 0, 1)
+        -- heightTargetAlpha uses a fixed native travel speed even for tiny
+        -- target differences. Apply bounded increments via the native control API
+        -- instead; it updates joint physics and the existing network dirty flags.
+        if type(self.implement.controlAttacherJoint) ~= 'function' then
+            stop('native height control unavailable');return true
+        end
+        alphaBefore = spec.heightController.moveAlpha
+        alphaRequested = CpMathUtil.clamp(alphaBefore - command * seconds,
+            spec.jointDesc.upperAlpha, spec.jointDesc.lowerAlpha)
+        spec.heightTargetAlpha = -1
+        spec.nextHeightDampingUpdateTime = g_time + 100
+        if math.abs(alphaRequested - alphaBefore) > 0.000001 then
+            self.implement:controlAttacherJoint(spec.heightController, alphaRequested, false)
+        end
         if spec.maxTiltAngle and spec.maxTiltAngle > 0 then
             self:controlShieldTilt(dt, spec.jointDesc, spec.maxTiltAngle, 0)
         end
@@ -368,11 +439,11 @@ function LevelerController:updateHeightTest(dt)
         stop('no supported height actuator');return true
     end
     self.vehicle.cpLevelerHeightDebug = {x=x,y=y,z=z,target=test.target,raw=raw,floor=floor,
-        samples=samples,ahead={x=ax,y=ahead,z=az},layer=test.layer,error=error,command=command}
+        samples=samples,ahead={x=ax,y=ahead,z=az},layer=test.layer,error=error,command=command,phase=test.phase}
     if not test.nextLog or g_time >= test.nextLog then
-        self:info('Leveler height test: layer=%.2f ground=%.2f support=%.2f ahead=%.2f actual=%.2f target=%.2f raw=%.2f error=%+.2f command=%+.3f travel=%.1f actuator=%s alpha=%.3f->%.3f',
-            test.layer,floor,support,ahead,y,test.target,raw,error,command,test.distance,jointControl and 'attacher' or 'cylindered',
-            jointControl and spec.heightController.moveAlpha or -1, jointControl and spec.heightTargetAlpha or -1)
+        self:info('Leveler height test: phase=%s layer=%.2f ground=%.2f support=%.2f ahead=%.2f actual=%.2f target=%.2f raw=%.2f error=%+.2f command=%+.3f travel=%.1f actuator=%s alpha=%.3f->%.3f',
+            test.phase,test.layer,floor,support,ahead,y,test.target,raw,error,command,test.distance,jointControl and 'attacher' or 'cylindered',
+            alphaBefore, alphaRequested)
         test.nextLog = g_time + 1000
     end
     return true

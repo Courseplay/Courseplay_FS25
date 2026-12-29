@@ -295,7 +295,8 @@ function CpConsoleCommands:cpLevelerHeightTest(mode, layer)
     for _, controller in ipairs(strategy.controllers) do
         if controller:is_a(LevelerController) then
             local spec = controller.attacherJointControlSpec
-            if mode == 'off' or (spec and spec.jointDesc and spec.heightController) or
+            if mode == 'off' or (spec and spec.jointDesc and spec.heightController and
+                    type(controller.implement.controlAttacherJoint) == 'function') or
                     (controller.armTool and controller.levelerTool) then
                 controller:setHeightTest(mode == 'on' and value or nil)
                 count = count + 1

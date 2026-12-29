@@ -503,6 +503,6 @@ function DevHelper:drawLevelerHeightDebug()
     local a = d.ahead
     DebugUtil.drawDebugLine(a.x-.3,a.y+.1,a.z,a.x+.3,a.y+.1,a.z,1,0,1)
     Utils.renderTextAtWorldPosition(d.x,d.y+2,d.z,
-        string.format('LEVELER TEST: layer %.2f m | error %+.2f m | command %+.2f',d.layer,d.error,d.command),
+        string.format('LEVELER TEST %s: layer %.2f m | error %+.2f m | command %+.2f',d.phase or '',d.layer,d.error,d.command),
         getCorrectTextSize(0.014),0)
 end
