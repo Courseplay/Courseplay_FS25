@@ -41,6 +41,7 @@ end
 function CpCourseManager.initSpecialization()
     CpCourseManager.xmlSchema = XMLSchema.new("Course")
 	local schema = CpCourseManager.xmlSchema
+    CpSavegameLibrary.registerSchema(schema,CpCourseManager.rootKeyFileManager)
 	CpCourseManager.registerXmlSchemaValues(schema,CpCourseManager.xmlKeyFileManager .."(?)")
 
     local schema = Vehicle.xmlSchemaSavegame

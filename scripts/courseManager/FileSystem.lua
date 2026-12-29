@@ -81,6 +81,7 @@ function File:__tostring()
 end
 
 function File:delete()
+    if CpSavegameLibrary then CpSavegameLibrary.metadata[self.fullPath]=nil end
 	getfenv(0).deleteFile(self:getFullPath())
 	CpUtil.debugFormat(CpDebug.DBG_COURSES, 'deleted file %s', self:getFullPath())
 	return true
@@ -103,7 +104,11 @@ function File:save(xmlRootName,xmlSchema,xmlBaseKey,lambda,class,...)
 		else
 			lambda(xmlFile,xmlBaseKey,...)
 		end
+        if CpSavegameLibrary and not CpSavegameLibrary.stamp(xmlFile,xmlRootName)then
+            xmlFile:delete();return false
+        end
 		local wasSaved = xmlFile:save()
+        if CpSavegameLibrary then CpSavegameLibrary.metadata[self.fullPath]=nil end
 		xmlFile:delete()
 		return wasSaved
 	end
@@ -515,7 +520,7 @@ function DirectoryView:refresh()
 	for _, entry in pairs(self.directory:getEntries(true,true)) do
 		if entry:isDirectory() then
 			table.insert(self.directoryViews, DirectoryView(entry,self, self.level + 1))
-		else
+		elseif not CpSavegameLibrary or CpSavegameLibrary.fileVisible(entry)then
 			table.insert(self.fileViews, FileView(entry,self, self.level + 1))
 		end
 	end
@@ -656,6 +661,7 @@ end
 
 --- Refresh everything from disk
 function FileSystem:refresh()
+    if CpSavegameLibrary then CpSavegameLibrary.metadata={}end
 	self.rootDirectory:refresh()
 	self.rootDirectoryView:refresh()
 end

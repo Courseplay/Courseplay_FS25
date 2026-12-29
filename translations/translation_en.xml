@@ -1145,5 +1145,11 @@ Now your selection should look similar to the image.
     <text name="CP_siloAreaEditor_disabled" text="Area disabled – points retained"/>
     <text name="CP_siloAreaEditor_reset" text="Default area"/>
     <text name="CP_infoTexts_waitingForSiloPartner" text="Waiting for a free lane / other silo worker"/>
+    <text name="CP_global_setting_savedCourseScope_title" text="Show saved courses"/>
+    <text name="CP_global_setting_savedCourseScope_tooltip" text="Show all saved courses or only courses saved for this savegame/server. Older untagged courses remain visible under All."/>
+    <text name="CP_global_setting_savedFieldScope_title" text="Show saved field boundaries"/>
+    <text name="CP_global_setting_savedFieldScope_tooltip" text="Show all saved field boundaries or only those for this savegame/server. Saving again assigns them to the current savegame."/>
+    <text name="CP_libraryScope_all" text="All"/>
+    <text name="CP_libraryScope_savegame" text="This savegame / server"/>
   </texts>
 </l10n>

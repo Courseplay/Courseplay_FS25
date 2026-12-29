@@ -48,6 +48,15 @@
 		</Setting>
 	</SettingSubTitle>
 	<SettingSubTitle prefix="true" title="userSettings">
+        <Setting classType="AIParameterSettingList" name="savedCourseScope" default="0" isUserSetting="true" onChangeCallback="onLibraryFilterChanged">
+            <Values><Value>0</Value><Value>1</Value></Values>
+            <Texts><Text prefix="false">CP_libraryScope_all</Text><Text prefix="false">CP_libraryScope_savegame</Text></Texts>
+        </Setting>
+        <Setting classType="AIParameterSettingList" name="savedFieldScope" default="0" isUserSetting="true" onChangeCallback="onLibraryFilterChanged">
+            <Values><Value>0</Value><Value>1</Value></Values>
+            <Texts><Text prefix="false">CP_libraryScope_all</Text><Text prefix="false">CP_libraryScope_savegame</Text></Texts>
+        </Setting>
+
 		<!-- When enabled, then a few settings are invisible and return their default values. -->
 		<Setting classType="AIParameterBooleanSetting" name="expertModeActive" isUserSetting="true" defaultBool="false"/>
 		<!-- <Setting classType="AIParameterBooleanSetting" name="controllerHudSelected" isUserSetting="true" defaultBool="false" onChangeCallback="onHudSelectionChanged"/> -->

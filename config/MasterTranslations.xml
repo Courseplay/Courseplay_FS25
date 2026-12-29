@@ -3442,4 +3442,30 @@ TPS extension
             <Text language="en"><![CDATA[Waiting for a free lane / other silo worker]]></Text>
         </Translation>
     </Category>
+    <Category name="Savegame library filter">
+        <Translation name="CP_global_setting_savedCourseScope_title">
+            <Text language="de"><![CDATA[Gespeicherte Kurse anzeigen]]></Text>
+            <Text language="en"><![CDATA[Show saved courses]]></Text>
+        </Translation>
+        <Translation name="CP_global_setting_savedCourseScope_tooltip">
+            <Text language="de"><![CDATA[Zeigt alle gespeicherten Kurse oder nur Kurse dieses Spielstands beziehungsweise Servers. Alte Kurse ohne Kennung bleiben unter Alle sichtbar.]]></Text>
+            <Text language="en"><![CDATA[Show all saved courses or only courses saved for this savegame/server. Older untagged courses remain visible under All.]]></Text>
+        </Translation>
+        <Translation name="CP_global_setting_savedFieldScope_title">
+            <Text language="de"><![CDATA[Gespeicherte Feldrandkurse anzeigen]]></Text>
+            <Text language="en"><![CDATA[Show saved field boundaries]]></Text>
+        </Translation>
+        <Translation name="CP_global_setting_savedFieldScope_tooltip">
+            <Text language="de"><![CDATA[Zeigt alle gespeicherten Feldrandkurse oder nur die dieses Spielstands beziehungsweise Servers. Erneutes Speichern ordnet sie dem aktuellen Spielstand zu.]]></Text>
+            <Text language="en"><![CDATA[Show all saved field boundaries or only those for this savegame/server. Saving again assigns them to the current savegame.]]></Text>
+        </Translation>
+        <Translation name="CP_libraryScope_all">
+            <Text language="de"><![CDATA[Alle]]></Text>
+            <Text language="en"><![CDATA[All]]></Text>
+        </Translation>
+        <Translation name="CP_libraryScope_savegame">
+            <Text language="de"><![CDATA[Dieser Spielstand / Server]]></Text>
+            <Text language="en"><![CDATA[This savegame / server]]></Text>
+        </Translation>
+    </Category>
 </Translations>

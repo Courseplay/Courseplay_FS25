@@ -4,7 +4,7 @@
 --- The combine keeps its existing fieldwork task; only server-side driving is delegated.
 AIDriveStrategyReturnHeader = CpObject(AIDriveStrategyCourse)
 AIDriveStrategyReturnHeader.myStates = {
-    PREPARING = {}, CONVERTING_HEADER = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {},
+    PREPARING = {}, LOWERING_INTEGRATED = {}, DEPLOYING_INTEGRATED = {}, CONVERTING_HEADER = {}, DRIVING_TO_TRAILER = {}, PLACING_HEADER = {},
     DETACHING_HEADER = {}, WAITING_FOR_MOUNT = {}, CLEARING_HEADER = {},
     DRIVING_TO_DRAWBAR = {}, COUPLING_TRAILER = {}, WAITING_FOR_COUPLING = {}, FINISHED = {}
 }
@@ -305,16 +305,38 @@ function AIDriveStrategyReturnHeader:getDriveData(dt)
     if s == self.states.PREPARING then
         if self:isStopped() and not self.vehicle:getIsAIPreparingToDrive() then
             if d.integrated then
-                if d.header:isDetachAllowed() then
-                    d.header:startDetachProcess()
-                    self:changeState(self.states.DETACHING_HEADER)
+                local implement=self.vehicle:getImplementByObject(d.header)
+                if not implement or not self.vehicle.setJointMoveDown then
+                    self:fail('integrated header lowering joint unavailable')
+                else
+                    d.frontJointIndex=implement.jointDescIndex
+                    self.vehicle:setJointMoveDown(d.frontJointIndex,true)
+                    self:changeState(self.states.LOWERING_INTEGRATED)
                 end
             else
                 self:setPlacementGoal()
                 self:startPathToGoal(self.states.DRIVING_TO_TRAILER, -math.max(6, self.turningRadius))
             end
         elseif elapsed > 30000 then self:fail('timeout preparing for transport') end
-    elseif s == self.states.DRIVING_TO_TRAILER or s == self.states.DRIVING_TO_DRAWBAR then
+    elseif s == self.states.LOWERING_INTEGRATED then
+        local joint=self.vehicle:getAttacherJoints()[d.frontJointIndex]
+        if self:isStopped() and joint and joint.moveDown and not joint.isMoving then
+            self.nextFoldRetry=nil
+            self:changeState(self.states.DEPLOYING_INTEGRATED)
+        elseif elapsed>30000 then self:fail('integrated header lowering timed out')end
+    elseif s == self.states.DEPLOYING_INTEGRATED then
+        if self:isStopped() then
+            if self:isIntegratedTransportDeployed() then
+                if d.header:isDetachAllowed() then
+                    d.header:startDetachProcess()
+                    self:changeState(self.states.DETACHING_HEADER)
+                end
+            else self:requestIntegratedTransport()end
+        end
+        if elapsed>30000 then self:fail('integrated header transport deployment before detaching timed out')end
+    elseif s == self.states.DRIVING_TO_TRAILER then
+        requestedSpeed = self:getTrailerTravelSpeed()
+    elseif s == self.states.DRIVING_TO_DRAWBAR then
         requestedSpeed = math.min(10, self.settings.fieldSpeed:getValue())
     elseif s == self.states.PLACING_HEADER then
         local _, _, distance = localToLocal(self.vehicle:getAIDirectionNode(), self.goalNode, 0, 0, 0)
@@ -458,7 +480,6 @@ function AIDriveStrategyReturnHeader.findData(vehicle, polygon)
     -- Measured original association is preferred and never replaced merely
     -- because its trailer is occupied or out of range.
     local original = vehicle.spec_cpAIFieldWorker.headerTransport
-    if original and original.header == header then return original end
     local cutter, tow = AIUtil.getHeaderTransportJoints(header)
     if cutter then
         local rear = freeRearJoint(vehicle, tow)
@@ -466,6 +487,7 @@ function AIDriveStrategyReturnHeader.findData(vehicle, polygon)
         return {integrated = true, header = header, trailer = header, cutterInputNode = cutter.node,
             trailerInputNode = tow.node, rearJointIndex = rear, ownerFarmId = header:getOwnerFarmId()}
     end
+    if original and original.header == header then return original end
     if not polygon then return nil, 'field boundary missing' end
     local best, bestDistance = nil, math.huge
     local vx, _, vz = getWorldTranslation(vehicle.rootNode)
@@ -515,7 +537,8 @@ function AIDriveStrategyReturnHeader:canUseIntegratedHeader()
     local parent = d.header:getAttacherVehicle()
     if parent ~= nil then
         if parent ~= self.vehicle then return false end
-        return self.state == self.states.PREPARING or self.state == self.states.DETACHING_HEADER or
+        return self.state == self.states.PREPARING or self.state == self.states.LOWERING_INTEGRATED or
+            self.state == self.states.DEPLOYING_INTEGRATED or self.state == self.states.DETACHING_HEADER or
             self.state == self.states.WAITING_FOR_COUPLING
     end
     if d.parked then
@@ -526,24 +549,18 @@ function AIDriveStrategyReturnHeader:canUseIntegratedHeader()
     return self.state ~= self.states.PREPARING
 end
 
---- The wheels/drawbar are only deployed once the header is no longer carried
---- at the front. Never drive with a half-converted header.
+--- Complete/confirm the native transport state after detaching. The attached
+--- deployment phase already lowered and unfolded it while stationary.
 function AIDriveStrategyReturnHeader:convertIntegratedHeader()
     local header = self.data.header
-    local direction = -(header.spec_foldable.turnOnFoldDirection or 1)
-    local target = direction > 0 and 1 or 0
-    local time = header.spec_foldable.foldAnimTime
-    if time ~= nil and math.abs(time - target) < 0.01 and g_time - self.stateStartedAt > 1000 then
+    if self:isIntegratedTransportDeployed() then
         self.trailerX, _, self.trailerZ = getWorldTranslation(header.rootNode)
         self.trailerHeading = heading(header.rootNode)
         self.data.parked = true
         self.reverser = AIReverseDriver(self.vehicle, self.ppc)
         self:changeState(self.states.CLEARING_HEADER)
         self:startCourse(Course.createStraightReverseCourse(self.vehicle, math.max(6, AIUtil.getLength(self.vehicle)), 0), 1)
-    elseif not self.nextFoldRetry or g_time >= self.nextFoldRetry then
-        header:setFoldDirection(direction)
-        self.nextFoldRetry = g_time + 500
-    end
+    else self:requestIntegratedTransport()end
 end
 
 
@@ -587,4 +604,34 @@ function AIDriveStrategyReturnHeader:captureDebug(reason, course)
         table.insert(debug.path, {x = x, y = y, z = z})
     end
     self.vehicle.spec_cpAIFieldWorker.headerReturnDebug = debug
+end
+
+function AIDriveStrategyReturnHeader:getTrailerTravelSpeed()
+    local field=self.settings.fieldSpeed:getValue()
+    if self.ppc:isReversing() then return math.min(10,field)end
+    local ix=self.ppc:getRelevantWaypointIx()
+    local distance=self.course:getDistanceToLastWaypoint(ix)
+    -- Last 20m of the path remain at most 10km/h. Begin reducing speed before
+    -- that point; the final straight placement/coupling phases keep their caps.
+    return math.min(field,10+math.max(0,distance-20)*.4)
+end
+
+function AIDriveStrategyReturnHeader:isIntegratedTransportDeployed()
+    local spec=self.data.header.spec_foldable
+    local direction=-(spec.turnOnFoldDirection or 1)
+    local target=direction>0 and 1 or 0
+    return spec.foldAnimTime~=nil and math.abs(spec.foldAnimTime-target)<.01 and
+        g_time-self.stateStartedAt>1000
+end
+
+function AIDriveStrategyReturnHeader:requestIntegratedTransport()
+    if not self.vehicle.isServer or (self.nextFoldRetry and g_time<self.nextFoldRetry)then return end
+    self.nextFoldRetry=g_time+500
+    local header=self.data.header
+    local direction=-(header.spec_foldable.turnOnFoldDirection or 1)
+    -- Respect native attachment/lowering restrictions, including modded ones.
+    -- Never force animation state or suppress the normal multiplayer event.
+    local allowed,reason=header:getIsFoldAllowed(direction,false)
+    if allowed then header:setFoldDirection(direction)
+    else self:debugSparse('Integrated header transport deployment blocked: %s',tostring(reason))end
 end

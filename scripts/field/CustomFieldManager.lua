@@ -39,13 +39,13 @@ end
 
 ---@return number
 function CustomFieldManager:getNumFields()
-    return #self.fields
+    return #self:getVisibleFields()
 end
 
 ---@param index number
 ---@return CustomField|nil
 function CustomFieldManager:getFieldByIndex(index)
-    return self.fields[index]
+    return self:getVisibleFields()[index]
 end
 
 function CustomFieldManager:load()
@@ -57,7 +57,7 @@ function CustomFieldManager:load()
         if field == nil then 
             CpUtil.info("Failed to load custom field: %s", tostring(entry))
         else 
-            table.insert(self.fields, CustomField.createFromXmlFile(entry))
+            table.insert(self.fields, field)
         end
     end
     --- Adds reference to the custom fields, for extern mod support.
@@ -78,7 +78,7 @@ function CustomFieldManager:getNewFieldNumber()
         end
     end
     local ix = 1
-    while self.currentView:hasEntryWithName(self.namePrefix..tostring(ix)) or numbers[ix] do 
+    while self.rootDir:hasEntry(self.namePrefix..tostring(ix)) or numbers[ix] do 
         ix = ix + 1
     end
     return ix
@@ -148,16 +148,18 @@ end
 ---@param field CustomField
 ---@param forceReload boolean|nil
 function CustomFieldManager:saveField(file, field, forceReload)
-    file:save(CustomField.rootXmlKey, 
+    local saved=file:save(CustomField.rootXmlKey, 
         CustomField.xmlSchema,
         CustomField.rootXmlKey, 
         CustomField.saveToXml, 
         field,
         field:getName())
-    if forceReload then
+    if saved then field.librarySavegameId=g_Courseplay.librarySavegameId end
+    if forceReload and saved then
         self:delete()
         self:load()
     end
+    return saved
 end
 
 --- Creates a new file with a given name.
@@ -166,13 +168,13 @@ function CustomFieldManager:onClickSaveDialog(clickOk, field)
     if clickOk then
         CpUtil.debugFormat(CpDebug.DBG_COURSES, 'Saving custom field %s', field:getName())
         local file, fileCreated = self.currentView:addFile(field:getName())
-        if fileCreated then 
-            self:saveField(file, field)
+        if fileCreated and self:saveField(file,field)then
             fieldValid = true
             table.insert(self.fields, field)
             self.fileSystem:refresh()
             g_messageCenter:publish(MessageType.CP_CUSTOM_FIELD_CHANGED)
         else 
+            if fileCreated then file:delete();self.fileSystem:refresh()end
             CpUtil.info("Failed to create custom Field: %s", field:getName())
         end
     end
@@ -282,4 +284,18 @@ end
 if g_customFieldManager then
     ---@type CustomFieldManager
     g_customFieldManager = CustomFieldManager(FileSystem(g_Courseplay.customFieldDir, g_currentMission.missionInfo.mapId))
+end
+-- Keep all polygons available to authoritative AI/external integrations. The
+-- setting only filters local UI enumeration and map drawing, not running jobs.
+function CustomFieldManager:getVisibleFields()
+    local result={}
+    for _,field in ipairs(self.fields or {})do
+        if CpSavegameLibrary.isVisible(field.librarySavegameId,'fields')then result[#result+1]=field end
+    end
+    return result
+end
+
+function CustomFieldManager:updateLibraryVisibility()
+    for _,field in ipairs(self.fields or {})do field:updateLibraryVisibility()end
+    if MessageType.CP_CUSTOM_FIELD_CHANGED then g_messageCenter:publish(MessageType.CP_CUSTOM_FIELD_CHANGED)end
 end

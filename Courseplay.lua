@@ -29,6 +29,8 @@ end
 function Courseplay:registerXmlSchema()
 	self.xmlSchema = XMLSchema.new("Courseplay")
 	self.xmlSchema:register(XMLValueType.STRING, self.baseXmlKey.."#lastVersion")
+    self.xmlSchema:register(XMLValueType.STRING,self.baseXmlKey..'#librarySavegameId','Persistent CP library savegame identity')
+    self.xmlSchema:register(XMLValueType.STRING,self.baseXmlKey..'#libraryMapId','Map belonging to the library identity')
 	self.globalSettings:registerXmlSchema(self.xmlSchema, self.xmlKey)
 	CpBaseHud.registerXmlSchema(self.xmlSchema, self.xmlKey)
 	CpHudInfoTexts.registerXmlSchema(self.xmlSchema, self.xmlKey)
@@ -102,6 +104,7 @@ function Courseplay:loadMap(filename)
 	CpAIJob.registerJob(g_currentMission.aiJobTypeManager)
 	self.globalSettings = CpGlobalSettings()
 	self:registerXmlSchema()
+    self:initializeLibrarySavegameId()
 	--- Savegame infos here
 	CpUtil.info("Map loaded: %s, Savegame name: %s(%d)", 
 		g_currentMission.missionInfo.mapId, 
@@ -110,6 +113,7 @@ function Courseplay:loadMap(filename)
 	self:load()
 	self:setupGui()
 	self:loadUserSettings()
+    self.globalSettings:onLibraryFilterChanged()
 	if g_server ~= nil and g_currentMission.missionInfo.savegameDirectory ~= nil then
 		local saveGamePath = g_currentMission.missionInfo.savegameDirectory .."/"
 		local filePath = saveGamePath .. "Courseplay.xml"
@@ -166,11 +170,17 @@ end
 
 --- Saves all global data, for example global settings.
 function Courseplay.saveToXMLFile(missionInfo)
-	if missionInfo.isValid then 
+	if missionInfo.isValid then
+        if g_server and not g_Courseplay.librarySavegameId then
+            g_Courseplay:initializeLibrarySavegameId(missionInfo)
+            if g_Courseplay.librarySavegameId and CpSavegameLibrary.broadcastContext then CpSavegameLibrary.broadcastContext()end
+        end 
 		local saveGamePath = missionInfo.savegameDirectory .."/"
 		local xmlFile = XMLFile.create("cpXml", saveGamePath.. "Courseplay.xml", 
 				"Courseplay", g_Courseplay.xmlSchema)
 		if xmlFile then	
+            xmlFile:setValue(g_Courseplay.baseXmlKey..'#librarySavegameId',g_Courseplay.librarySavegameId)
+            xmlFile:setValue(g_Courseplay.baseXmlKey..'#libraryMapId',g_currentMission.missionInfo.mapId)
 			g_Courseplay.globalSettings:saveToXMLFile(xmlFile, g_Courseplay.xmlKey)
 			xmlFile:save()
 			xmlFile:delete()
@@ -316,3 +326,34 @@ Vehicle.load = Utils.prependedFunction(
 
 g_Courseplay = Courseplay()
 addModEventListener(g_Courseplay)
+-- Identity belongs to the world, not a client's local save slot. Persist it as
+-- soon as it is created, so saving a course before the next game save is safe.
+function Courseplay:initializeLibrarySavegameId(missionInfo)
+    self.librarySavegameId,self.librarySavegameName,self.librarySavegameSlot=nil,nil,nil
+    CpSavegameLibrary.metadata={}
+    if not g_server then return end -- joining clients receive the server context
+    local info=missionInfo or g_currentMission.missionInfo
+    if not info.savegameDirectory then return end
+    local path=info.savegameDirectory..'/Courseplay.xml'
+    local xml=XMLFile.loadIfExists('cpLibraryIdentity',path,self.xmlSchema)
+    if xml then
+        local map=xml:getValue(self.baseXmlKey..'#libraryMapId')
+        if map==info.mapId then self.librarySavegameId=xml:getValue(self.baseXmlKey..'#librarySavegameId')end
+    end
+    if not self.librarySavegameId or self.librarySavegameId=='' then
+        -- Non-security identifier; no RNG reseeding or dependence on client IDs.
+        self.librarySavegameId=string.format('%s-%08x%08x',getDate('%Y%m%d%H%M%S'),math.random(0,2147483647),math.random(0,2147483647))
+        if not xml then
+            createFolder(info.savegameDirectory)
+            xml=XMLFile.create('cpLibraryIdentity',path,'Courseplay',self.xmlSchema)
+        end
+        if xml then
+            xml:setValue(self.baseXmlKey..'#librarySavegameId',self.librarySavegameId)
+            xml:setValue(self.baseXmlKey..'#libraryMapId',info.mapId)
+            if not xml:save() then CpUtil.info('CP library: could not persist savegame identity')end
+        else CpUtil.info('CP library: cannot create savegame identity file')end
+    end
+    if xml then xml:delete()end
+    self.librarySavegameName=info.savegameName or ''
+    self.librarySavegameSlot=info.savegameIndex or 0
+end

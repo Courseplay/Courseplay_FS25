@@ -28,6 +28,7 @@ CustomField = CpObject()
 CustomField.rootXmlKey = "customField"
 CustomField.vertexKey = "vertex"
 CustomField.xmlSchema = XMLSchema.new(CustomField.rootXmlKey)
+CpSavegameLibrary.registerSchema(CustomField.xmlSchema,CustomField.rootXmlKey)
 CustomField.xmlSchema:register(XMLValueType.VECTOR_2, 
     string.format("%s.%s(?)", CustomField.rootXmlKey, CustomField.vertexKey), 
     "Vertices of the field polygon")
@@ -80,6 +81,7 @@ function CustomField:isPointOnField(x, z)
 end
 
 function CustomField:draw(map)
+    if not self:updateLibraryVisibility()then return end
     if not self.fieldHotspot then
         -- add hotspot when draw first called. Can't create in the constructor as on game load
         -- when the custom fields are loaded there's no player yet
@@ -141,6 +143,7 @@ function CustomField:saveToXml(xmlFile, baseKey, name)
 end
 
 function CustomField:loadFromXml(xmlFile, baseKey)
+    self.librarySavegameId=xmlFile:getValue(baseKey..'#savegameId')
     local vertices = {}
     xmlFile:iterate(baseKey .. "." .. self.vertexKey, function (_, key)
         local x, z = xmlFile:getValue(key)
@@ -229,4 +232,12 @@ function CustomField.readStreamVertices(streamId, connection)
         table.insert(vertices, p)
     end
     return vertices
+end
+function CustomField:updateLibraryVisibility()
+    local visible=CpSavegameLibrary.isVisible(self.librarySavegameId,'fields')
+    if not visible and self.fieldHotspot then
+        g_currentMission:removeMapHotspot(self.fieldHotspot)
+        self.fieldHotspot:delete();self.fieldHotspot=nil
+    end
+    return visible
 end

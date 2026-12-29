@@ -29,6 +29,15 @@ function CpJoinEvent:readStream(streamId, connection)
 		CpDebug:setChannelActive(i, streamReadBool(streamId))
 	end
 	
+    local id=streamReadString(streamId)
+    local name=streamReadString(streamId)
+    local slot=streamReadInt32(streamId)
+    if connection:getIsServer() then
+        g_Courseplay.librarySavegameId=id~='' and id or nil
+        g_Courseplay.librarySavegameName=name
+        g_Courseplay.librarySavegameSlot=slot
+        g_Courseplay.globalSettings:onLibraryFilterChanged()
+    end
 	self:run(connection);
 end
 
@@ -43,6 +52,9 @@ function CpJoinEvent:writeStream(streamId, connection)
 	for i = 1, #CpDebug.channels do 
 		streamWriteBool(streamId, CpDebug:isChannelActive(i))
 	end
+    streamWriteString(streamId,g_Courseplay.librarySavegameId or '')
+    streamWriteString(streamId,g_Courseplay.librarySavegameName or '')
+    streamWriteInt32(streamId,g_Courseplay.librarySavegameSlot or 0)
 
 end
 
@@ -64,3 +76,9 @@ local function sendEvent(baseMission,connection, x, y, z, viewDistanceCoeff)
 end
 
 FSBaseMission.onConnectionFinishedLoading = Utils.appendedFunction(FSBaseMission.onConnectionFinishedLoading,sendEvent)
+-- A brand-new world may only obtain its directory on the first game save.
+-- Reuse the established server-only join sync if its context becomes available
+-- after players already connected; personal filters remain skipped as usual.
+function CpSavegameLibrary.broadcastContext()
+    if g_server then g_server:broadcastEvent(CpJoinEvent.new())end
+end
