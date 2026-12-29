@@ -718,8 +718,7 @@ function CpSiloWorkCoordinator.register(strategy)
             s.workPhase=CpSiloWorkCoordinator.isClear(s) and 'outside' or 'working'
             s.pendingSiloTarget=nil
             local line=s.siloController.lastLine
-            local count=math.ceil(s.silo:getWidth()/group.width)
-            if line then s.workLane=s.siloController.isInverted and count+1-line or line end
+            if line then s.workLane=line end
             if s.state==s.states.DRIVING_TURN or s.state==s.states.DRIVING_TO_SILO or
                     s.state==s.states.WAITING_FOR_PATHFINDER then
                 group.maneuver=s;s.workPhase='entry'
@@ -763,7 +762,7 @@ function CpSiloWorkCoordinator.update(strategy)
     g.pendingWidth=math.abs(wanted-g.width)>.001 and wanted or nil
     local allClear=not g.maneuver
     for _,s in ipairs(g.members) do
-        if not CpSiloWorkCoordinator.isClear(s) or s.workPhase=='entry' then allClear=false end
+        if not CpSiloWorkCoordinator.isClear(s) or (s.workPhase~='outside' and s.workPhase~='park') then allClear=false end
     end
     if g.pendingWidth and allClear then
         g.width=g.pendingWidth;g.pendingWidth=nil
@@ -789,8 +788,13 @@ function CpSiloWorkCoordinator.request(strategy, action)
     local g=strategy.siloWorkGroup
     if not g or not g.shared then return true end
     if action=='exit' or action=='recovery' then
-        if g.maneuver and g.maneuver~=strategy then return false end
-        g.maneuver=strategy;strategy.workPhase=action=='recovery' and 'entry' or 'exit';return true
+        -- Straight movement remains inside the reserved corridor, so it must
+        -- neither stop a working partner nor wait for a distant entrance turn.
+        -- The lane is retained until full exit; proximity sensors still brake
+        -- for actual obstacles when the return reaches the maneuver area.
+        if g.maneuver==strategy then g.maneuver=nil end
+        strategy.workPhase=action=='recovery' and 'working' or 'exit'
+        return true
     end
     -- The original worker may have been started inside just before its partner
     -- joined. Let it finish one pass on the old raster, then meet outside.
@@ -823,7 +827,8 @@ end
 function CpSiloWorkCoordinator.laneAllowed(strategy, line, count)
     local g=strategy.siloWorkGroup
     if not g or not g.shared then return true end
-    local canonical=strategy.siloController.isInverted and count+1-line or line
+    -- Inversion swaps the longitudinal endpoints, not the lateral lane index.
+    local canonical=line
     for _,s in ipairs(g.members) do
         if s~=strategy and s.workLane then
             if s.siloController.isInverted~=strategy.siloController.isInverted or math.abs(canonical-s.workLane)<=1 then return false end
@@ -835,11 +840,19 @@ end
 function CpSiloWorkCoordinator.reserve(strategy, line, count)
     local g=strategy.siloWorkGroup
     if not g or not g.shared then return end
-    strategy.workLane=strategy.siloController.isInverted and count+1-line or line
+    strategy.workLane=line
     strategy:debug('Silo team: reserve lane=%d canonical=%d width=%.2f',line,strategy.workLane,g.width)
 end
 
 function CpSiloWorkCoordinator.pauseForPartner(strategy)
     local g=strategy.siloWorkGroup
-    return g and g.shared and g.maneuver and g.maneuver~=strategy
+    if not g or not g.shared or not g.maneuver or g.maneuver==strategy then return false end
+    -- A partner's approach/turn only serializes other approaches/turns.
+    -- Existing straight pushes, braking at a drop, returns and relief moves
+    -- continue on their already reserved lane without global interruptions.
+    local states=strategy.states
+    return strategy.state~=states.DRIVING_INTO_SILO and
+        strategy.state~=states.BRAKING_FOR_MATERIAL_DROP and
+        strategy.state~=states.DRIVING_OUT_OF_SILO and
+        strategy.state~=states.DRIVING_TEMPORARY_OUT_OF_SILO
 end
