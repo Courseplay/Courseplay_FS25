@@ -26,6 +26,7 @@ AIDriveStrategyBunkerSilo.myStates = {
     WAITING_AT_PARK_POSITION = {fuelSaveAllowed = true},
     WAITING_FOR_PREPARING = {fuelSaveAllowed = true},
     DRIVING_INTO_SILO = {},
+    BRAKING_FOR_MATERIAL_DROP = {},
 	DRIVING_OUT_OF_SILO = {},
     DRIVING_TURN = {},
     DRIVING_TEMPORARY_OUT_OF_SILO = {}
@@ -70,6 +71,7 @@ function AIDriveStrategyBunkerSilo:delete()
 end
 
 function AIDriveStrategyBunkerSilo:startWithoutCourse(jobParameters)
+    self.vehicle.cpSiloDropDebug = nil
     self:info('Starting bunker silo mode.')
     -- to always have a valid course (for the traffic conflict detector mainly)
     self.course = Course.createStraightForwardCourse(self.vehicle, 25)
@@ -148,7 +150,7 @@ function AIDriveStrategyBunkerSilo:setAllStaticParameters()
 
 
     self.isStuckTimer:setFinishCallback(function ()
-            if self.frozen or self:isWaitingForLevelerHeight() then 
+            if self.frozen or self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending then 
                 return
             end
             self:debug("is stuck, trying to drive out of the silo.")
@@ -226,6 +228,7 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
 
     local moveForwards = not self.ppc:isReversing()
     self:updateLowFrequencyImplementControllers()
+    self:updateMaterialDropDetection()
     self:drive(dt)
     AIDriveStrategyFieldWorkCourse.setAITarget(self)
 
@@ -233,7 +236,7 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
 
     self:checkProximitySensors(moveForwards)
 
-    if self:isWaitingForLevelerHeight() then
+    if self:isWaitingForLevelerHeight() or self:isBrakingForMaterialDrop() or self.materialDropPending then
         -- A scheduled lowering/data hold is not a failed pushing attempt.
         -- Discard elapsed stuck time so it cannot fire immediately after release.
         self.isStuckTimer:stop()
@@ -265,6 +268,107 @@ function AIDriveStrategyBunkerSilo:getDriveData(dt, vX, vY, vZ)
     end
 
     return gx, gz, moveForwards, self.maxSpeed, 100
+end
+
+
+function AIDriveStrategyBunkerSilo:isBrakingForMaterialDrop()
+    return self.state == self.states.BRAKING_FOR_MATERIAL_DROP
+end
+
+-- Use three tracks across the vehicle's path and 1m profile steps. The shield
+-- leads the wheels during pushing, giving room to brake before a crest/drop.
+-- Native height reads are throttled to 10Hz and remain server-side.
+function AIDriveStrategyBunkerSilo:updateMaterialDropDetection()
+    if not self.vehicle.isServer or not self.leveler or self.state ~= self.states.DRIVING_INTO_SILO or
+            self.frozen or self:isBeingHeld() or self:isWaitingForLevelerHeight() then
+        self.materialDropCandidateAt, self.materialDropNextCheck, self.materialDropPending = nil, nil, nil
+        if not self:isBrakingForMaterialDrop() then
+            local old = self.vehicle.cpSiloDropDebug
+            if old and not old.confirmed then self.vehicle.cpSiloDropDebug = nil end
+        end
+        return
+    end
+    if self.materialDropNextCheck and g_time < self.materialDropNextCheck then
+        if self.materialDropPending then self:setMaxSpeed(5) end
+        return
+    end
+    self.materialDropNextCheck = g_time + 100
+    if not DensityMapHeightUtil or type(DensityMapHeightUtil.getHeightAtWorldPos) ~= 'function' then return end
+    local leveler = ImplementUtil.getLevelerNode(self.leveler)
+    if not leveler or not leveler.node then return end
+    local x, y, z = getWorldTranslation(leveler.node)
+    local dx, _, dz = localDirectionToWorld(self.vehicle:getAIDirectionNode(), 0, 0,
+        self:isDriveDirectionReverse() and -1 or 1)
+    local length = math.sqrt(dx*dx+dz*dz)
+    if length < 0.001 then return end
+    dx, dz = dx/length, dz/length
+    local speed = self.vehicle:getLastSpeed()
+    local horizon = math.ceil(math.max(2, math.min(8, speed/3.6*0.8)))
+    local halfTrack = math.min((self.vehicle.size and self.vehicle.size.width or 2.5)*0.35,
+        self:getWorkWidth()*0.35)
+    local profiles = {}
+    for track=-1,1 do
+        local profile = {}
+        for distance=-1,horizon do
+            local px, pz = x+dx*distance+dz*track*halfTrack, z+dz*distance-dx*track*halfTrack
+            local p = {x=px,z=pz,valid=false}
+            if self.silo:isPointInSilo(px,pz) then
+                local ground = getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,px,y,pz)
+                local surface = DensityMapHeightUtil.getHeightAtWorldPos(px,y,pz)
+                if type(surface)=='number' and surface==surface and math.abs(surface)<math.huge then
+                    p.y, p.ground, p.valid = math.max(ground,surface), ground, true
+                    p.material = p.y-ground
+                end
+            end
+            profile[#profile+1]=p
+        end
+        profiles[#profiles+1]=profile
+    end
+    local supportTracks=0
+    for _,profile in ipairs(profiles) do
+        local behind, here = profile[1], profile[2]
+        if (behind.valid and behind.material>=0.3) or (here.valid and here.material>=0.3) then
+            supportTracks=supportTracks+1
+        end
+    end
+    local risk
+    for first=1,horizon+1 do
+        for span=1,math.min(2,horizon+2-first) do
+            local count, minDrop, marker = 0, math.huge, nil
+            for _,profile in ipairs(profiles) do
+                local high, low = profile[first], profile[first+span]
+                if high.valid and low.valid then
+                    local drop = high.y-low.y
+                    -- Moderate continuous ramps, terrain-only slopes and isolated
+                    -- one-track depressions must not terminate a pushing pass.
+                    if high.material>=0.4 and drop>=0.7 and drop/span>=0.5 and high.material-low.material>=0.5 then
+                        count, minDrop, marker = count+1, math.min(minDrop,drop), marker or high
+                    end
+                end
+            end
+            if count>=2 then risk={first=first,last=first+span,span=span,drop=minDrop,tracks=count,marker=marker};break end
+        end
+        if risk then break end
+    end
+    local data = {profiles=profiles,risk=risk,confirmed=false,speed=speed,supportTracks=supportTracks}
+    self.vehicle.cpSiloDropDebug = data
+    self.materialDropPending = risk ~= nil
+    if risk then self:setMaxSpeed(5) end
+    -- Do not abort before even touching a small distant heap: first get onto the
+    -- material, at reduced speed, before deciding to end a push at its drop.
+    if risk and supportTracks>=2 then
+        self:setMaxSpeed(5) -- begin slowing on the first observation
+        if not self.materialDropCandidateAt then
+            self.materialDropCandidateAt=g_time
+            self:debug('Material drop: candidate %.2f m over %.1f m, %d tracks, speed %.1f km/h',risk.drop,risk.span,risk.tracks,speed)
+        elseif g_time-self.materialDropCandidateAt>=100 then
+            data.confirmed=true
+            self.state=self.states.BRAKING_FOR_MATERIAL_DROP
+            self:setMaxSpeed(0)
+            self.isStuckTimer:stop()
+            self:info('Material drop: %.2f m over %.1f m on %d tracks; braking and ending push before edge',risk.drop,risk.span,risk.tracks)
+        end
+    else self.materialDropCandidateAt=nil end
 end
 
 function AIDriveStrategyBunkerSilo:isWaitingForLevelerHeight()
@@ -345,6 +449,12 @@ function AIDriveStrategyBunkerSilo:drive(dt)
             end
         end
 
+    elseif self.state == self.states.BRAKING_FOR_MATERIAL_DROP then
+        self:setMaxSpeed(0)
+        if not self.frozen and not self:isBeingHeld() and AIUtil.isStopped(self.vehicle) then
+            self:debug('Material drop: stopped before edge, raising shield and returning')
+            self:startDrivingOutOfSilo()
+        end
     elseif self.state == self.states.DRIVING_OUT_OF_SILO then
         if self:isDrivingToParkPositionAllowed() then
             if self.siloController:hasNearbyUnloader() then 
@@ -452,6 +562,8 @@ end
 
 --- Starts driving into the silo.
 function AIDriveStrategyBunkerSilo:startDrivingIntoSilo(oldCourse)
+    self.materialDropCandidateAt, self.materialDropNextCheck, self.materialDropPending = nil, nil, nil
+    self.vehicle.cpSiloDropDebug = nil
     self.pendingSiloTarget = nil
     local firstWpIx, course
     if not oldCourse then 

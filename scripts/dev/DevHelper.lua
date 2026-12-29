@@ -268,6 +268,7 @@ function DevHelper:draw()
     self:drawPathfinderCollisionBoxes()
     self:drawHeaderReturnDebug()
     self:drawLevelerHeightDebug()
+    self:drawSiloDropDebug()
     g_fieldScanner:draw()
     if self.vehicle then
         self.vehicle:cpDrawFieldPolygon()
@@ -513,4 +514,30 @@ function DevHelper:drawLevelerHeightDebug()
         string.format('LEVELER %s: layer %.2f m | error %+.2f m | RELIEF %s +%.2f m',
             d.phase or '',d.layer,d.error,d.reliefMode or 'OFF',d.relief or 0),
         getCorrectTextSize(0.014),0)
+end
+
+
+function DevHelper:drawSiloDropDebug()
+    local vehicle=self.vehicle
+    if not self.isEnabled or not vehicle or CpUtil.getCurrentVehicle()~=vehicle or
+            not CpDebug:isChannelActive(CpDebug.DBG_SILO,vehicle) then return end
+    local data=vehicle.cpSiloDropDebug
+    if not data then return end
+    for _,profile in ipairs(data.profiles) do
+        for i=2,#profile do
+            local a,b=profile[i-1],profile[i]
+            if a.valid and b.valid then
+                local danger=data.risk and i>data.risk.first and i<=data.risk.last
+                local r,g,blue=danger and 1 or 0,danger and (data.confirmed and 0 or 0.5) or 1,0
+                DebugUtil.drawDebugLine(a.x,a.y+.2,a.z,b.x,b.y+.2,b.z,r,g,blue)
+            end
+        end
+    end
+    if data.risk then
+        local p=data.risk.marker
+        DebugUtil.drawDebugLine(p.x,p.y+.1,p.z,p.x,p.y+2,p.z,1,data.confirmed and 0 or .5,0)
+        Utils.renderTextAtWorldPosition(p.x,p.y+2.2,p.z,
+            string.format('ABSATZ %.2f m / %.1f m: %s',data.risk.drop,data.risk.span,data.confirmed and 'BREMSEN / RUECKFAHRT' or 'PRUEFEN'),
+            getCorrectTextSize(.014),0)
+    end
 end
