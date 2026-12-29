@@ -467,6 +467,7 @@ function AIDriveStrategyBunkerSilo:drive(dt)
         self:setMaxSpeed(0)
         self:setInfoText(InfoTextManager.WAITING_FOR_UNLOADER)
         if not self.siloController:hasNearbyUnloader() then
+            self:debug('Silo parking: area clear, reassessing lanes before return')
             local course, _ = self:getDriveIntoSiloCourse()
             self:startPathfindingToSiloCourse( course, 1, self:isDriveDirectionReverse())
             self:clearInfoText(InfoTextManager.WAITING_FOR_UNLOADER)
@@ -796,6 +797,9 @@ function AIDriveStrategyBunkerSilo:startPathfindingToParkPosition()
         self:debug("Driving to park position is not allowed!")
         return 
     end
+    -- Parking may allow new material to be delivered. Do not retain a lane
+    -- selected before the wait; WAITING_AT_PARK_POSITION selects a fresh target.
+    self.pendingSiloTarget = nil
     self.state = self.states.DRIVING_TO_PARK_POSITION
     self.vehicle:prepareForAIDriving()
     local context = PathfinderContext(self.vehicle):allowReverse(true):offFieldPenalty(0)

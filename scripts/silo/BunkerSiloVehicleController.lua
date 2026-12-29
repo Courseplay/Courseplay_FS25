@@ -411,14 +411,26 @@ function CpBunkerSiloLevelerController:getRasterCellLength(unitWidth)
 end
 
 function CpBunkerSiloLevelerController:getCoverageLine(numLines, width)
+    if not self.sweepLine then
+        -- Begin at the nearer edge, then sweep the entire width before turning
+        -- back. Starting in the middle delays the opposite edge unnecessarily.
+        local unitWidth = self.silo:getWidth()/numLines
+        local lx, lz = self:getPositionsForLine(1, width, numLines, unitWidth)
+        local rx, rz = self:getPositionsForLine(numLines, width, numLines, unitWidth)
+        local x, _, z = getWorldTranslation(self.directionNode)
+        local startLeft = (x-lx)^2+(z-lz)^2 <= (x-rx)^2+(z-rz)^2
+        self.sweepLine = startLeft and 1 or numLines
+        self.sweepDirection = startLeft and self.LAST_DIRECTIONS.RIGHT or self.LAST_DIRECTIONS.LEFT
+        self:debug('Silo coverage: starting at edge lane=%d of %d', self.sweepLine, numLines)
+        return self.sweepLine
+    end
     local previousLine, previousDirection = self.lastLine, self.lastDirection
-    self.lastLine, self.lastDirection = self.sweepLine, self.sweepDirection or self.LAST_DIRECTIONS.LEFT
+    self.lastLine, self.lastDirection = self.sweepLine, self.sweepDirection
     local line = self:getNextSequentialLine(numLines, width)
     self.sweepLine, self.sweepDirection = line, self.lastDirection
     self.lastLine, self.lastDirection = previousLine, previousDirection
     return line
 end
-
 function CpBunkerSiloLevelerController:getNextLine(numLines, width)
     if not self.driveStrategy.leveler then return self:getNextSequentialLine(numLines, width) end
     local stats = self:scanMaterialMap()
