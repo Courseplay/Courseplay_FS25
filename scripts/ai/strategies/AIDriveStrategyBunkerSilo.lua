@@ -559,44 +559,59 @@ function AIDriveStrategyBunkerSilo:getWorkWidth()
 end
 
 function AIDriveStrategyBunkerSilo:startTransitionToNextLane()
-    if not self:requestSiloManeuver('transition') then return end
-    self.state = self.states.DRIVING_TURN
-    local plan = self.pendingSiloTarget
-    self.pendingSiloTarget = nil
-    if plan and math.abs(plan.width - self:getWorkWidth()) > 0.0001 then plan = nil end
-    local course, ix = self:getDriveIntoSiloCourse(plan)
-    if not course then self:waitForSiloTeam('transition');return end
-    if plan and plan.sameLane then
-        self.ppc:setNormalLookaheadDistance()
-        self:startDrivingIntoSilo(course)
-        self:debug('Silo return: same lane %d, continuing directly without a turn', plan.line)
-        return
+    local paired=self.siloWorkGroup and self.siloWorkGroup.shared
+    local prepared=self.teamNextTurn
+    if prepared and math.abs(prepared.width-self:getWorkWidth())>.0001 then
+        prepared=nil;self.teamNextTurn=nil
     end
-    self:rememberCourse(course, ix)
+    if not prepared then
+        if not self:requestSiloManeuver(paired and 'planTransition' or 'transition') then return end
+        local plan=self.pendingSiloTarget
+        self.pendingSiloTarget=nil
+        if plan and math.abs(plan.width-self:getWorkWidth())>.0001 then plan=nil end
+        local course,ix=self:getDriveIntoSiloCourse(plan)
+        if not course then self:waitForSiloTeam('transition');return end
+        if plan and plan.sameLane then
+            self.ppc:setNormalLookaheadDistance()
+            self:startDrivingIntoSilo(course)
+            self:debug('Silo return: same lane %d, continuing directly without a turn',plan.line)
+            return
+        end
+        local x,y,z=course:getWaypointPosition(1)
+        local yRot=course:getWaypointYRotation(1)
+        setTranslation(self.turnNode,x,y,z)
+        setRotation(self.turnNode,0,self:isDriveDirectionReverse() and yRot+math.pi or yRot,0)
+        local path=PathfinderUtil.findAnalyticPath(ReedsSheppSolver(),self.vehicle:getAIDirectionNode(),0,0,self.turnNode,0,0,self.turningRadius)
+        if not path or #path==0 then
+            self:debug('No valid turn was found!')
+            self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+            return
+        end
+        prepared={turn=Course.createFromAnalyticPath(self.vehicle,path,true),into=course,ix=ix,width=self:getWorkWidth(),line=self.siloController.lastLine}
+        if paired then self.teamNextTurn=prepared end
+    end
+    if paired then
+        local allowed,reason=CpSiloWorkCoordinator.canStartTurn(self,prepared)
+        if not allowed then
+            if self.teamCrossingReason~=reason then
+                self:debug('Silo team: keep planned lane=%s, waiting: %s',tostring(prepared.line),reason)
+                self.teamCrossingReason=reason
+            end
+            self:waitForSiloTeam('transition')
+            return
+        end
+        self.teamCrossingReason=nil
+        self.teamActiveTurn=prepared;self.teamCourseApproved=true;self.workPhase='entry'
+        self.teamNextTurn=nil
+        self:clearInfoText(InfoTextManager.WAITING_FOR_SILO_PARTNER)
+        self:debug('Silo team: crossing clear, following saved turn to lane=%s',tostring(prepared.line))
+    end
+    self:rememberCourse(prepared.into,prepared.ix)
     self.ppc:setShortLookaheadDistance()
-
-    local x, y, z = course:getWaypointPosition(1)
-    local yRot = course:getWaypointYRotation(1)
-    setTranslation(self.turnNode, x, y, z)
-    setRotation(self.turnNode, 0, yRot, 0)
-    if self:isDriveDirectionReverse() then
-        --- Enables reverse path finding.
-        setRotation(self.turnNode, 0, yRot + math.pi, 0)
-    end
-
-    local path = PathfinderUtil.findAnalyticPath(ReedsSheppSolver(), self.vehicle:getAIDirectionNode(), 
-        0, 0, self.turnNode, 0, 0, self.turningRadius)
-    if not path or #path == 0 then
-        self:debug("No valid turn was found!")
-        self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
-    else 
-        local turnCourse =  Course.createFromAnalyticPath(self.vehicle, path, true)
-        self:startCourse(turnCourse, 1)
-        self.state = self.states.DRIVING_TURN
-        self:debug("Started driving turn to next lane.")
-    end
+    self:startCourse(prepared.turn,1)
+    self.state=self.states.DRIVING_TURN
+    self:debug('Started driving turn to next lane.')
 end
-
 --- Starts driving into the silo.
 function AIDriveStrategyBunkerSilo:startDrivingIntoSilo(oldCourse)
     self.materialDropCandidateAt, self.materialDropNextCheck, self.materialDropPending = nil, nil, nil
@@ -840,6 +855,7 @@ function AIDriveStrategyBunkerSilo:startPathfindingToParkPosition()
     -- Parking may allow new material to be delivered. Do not retain a lane
     -- selected before the wait; WAITING_AT_PARK_POSITION selects a fresh target.
     self.pendingSiloTarget = nil
+    self.teamNextTurn=nil;self.teamActiveTurn=nil;self.teamCourseApproved=nil
     if not self:requestSiloManeuver('park') then return end
     self.workPhase='parkTravel'
     self.state = self.states.DRIVING_TO_PARK_POSITION
@@ -858,7 +874,7 @@ function AIDriveStrategyBunkerSilo:isWaitingForSiloTraffic()
 end
 
 function AIDriveStrategyBunkerSilo:waitForSiloTeam(action)
-    self.teamWaitAction=action
+    self.teamWaitAction=action=='planTransition' and 'transition' or action
     self.state=self.states.WAITING_FOR_SILO_PARTNER
     self:setMaxSpeed(0)
     self.isStuckTimer:stop()

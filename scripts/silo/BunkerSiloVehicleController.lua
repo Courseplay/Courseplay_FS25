@@ -767,11 +767,11 @@ function CpSiloWorkCoordinator.update(strategy)
     if g.pendingWidth and allClear then
         g.width=g.pendingWidth;g.pendingWidth=nil
         for _,s in ipairs(g.members) do
-            s.workLane=nil;s.pendingSiloTarget=nil
+            s.workLane=nil;s.pendingSiloTarget=nil;s.teamNextTurn=nil;s.teamActiveTurn=nil;s.teamCourseApproved=nil
             s:debug('Silo team: common raster width changed to %.2f',g.width)
         end
     end
-    if g.maneuver==strategy and strategy.workPhase=='entry' and
+    if strategy.workPhase=='entry' and
             strategy.state==strategy.states.DRIVING_INTO_SILO then
         -- The lane is reserved throughout the straight entry. Release the shared
         -- maneuver zone once both longitudinal markers are inside the silo.
@@ -780,7 +780,10 @@ function CpSiloWorkCoordinator.update(strategy)
             local x,_,wz=localToWorld(strategy.vehicle:getAIDirectionNode(),0,0,offset)
             if not strategy.silo:isPointInSilo(x,wz) then inside=false end
         end
-        if inside then g.maneuver=nil;strategy.workPhase='working' end
+        if inside then
+            if g.maneuver==strategy then g.maneuver=nil end
+            strategy.workPhase='working';strategy.teamActiveTurn=nil;strategy.teamCourseApproved=nil
+        end
     end
 end
 
@@ -793,6 +796,7 @@ function CpSiloWorkCoordinator.request(strategy, action)
         -- The lane is retained until full exit; proximity sensors still brake
         -- for actual obstacles when the return reaches the maneuver area.
         if g.maneuver==strategy then g.maneuver=nil end
+        strategy.teamActiveTurn=nil;strategy.teamCourseApproved=nil
         strategy.workPhase=action=='recovery' and 'working' or 'exit'
         return true
     end
@@ -803,7 +807,7 @@ function CpSiloWorkCoordinator.request(strategy, action)
         g.maneuver=strategy;strategy.workPhase='entry';return true
     end
     if not CpSiloWorkCoordinator.isClear(strategy) then return false end
-    if g.maneuver and g.maneuver~=strategy then return false end
+    if action~='planTransition' and g.maneuver and g.maneuver~=strategy then return false end
     -- On reaching the outside boundary the preceding return reservation ends.
     if g.maneuver==strategy then g.maneuver=nil end
     strategy.workLane=nil;strategy.workPhase='outside'
@@ -820,6 +824,7 @@ function CpSiloWorkCoordinator.request(strategy, action)
                     g.members[1]==s and s.state~=s.states.WAITING_AT_PARK_POSITION then return false end
         end
     end
+    if action=='planTransition' then return true end
     g.maneuver=strategy;strategy.workPhase='entry'
     return true
 end
@@ -851,8 +856,84 @@ function CpSiloWorkCoordinator.pauseForPartner(strategy)
     -- Existing straight pushes, braking at a drop, returns and relief moves
     -- continue on their already reserved lane without global interruptions.
     local states=strategy.states
+    if strategy.state==states.WAITING_FOR_SILO_PARTNER or
+            (strategy.state==states.DRIVING_TURN and strategy.teamCourseApproved) then return false end
     return strategy.state~=states.DRIVING_INTO_SILO and
         strategy.state~=states.BRAKING_FOR_MATERIAL_DROP and
         strategy.state~=states.DRIVING_OUT_OF_SILO and
         strategy.state~=states.DRIVING_TEMPORARY_OUT_OF_SILO
+end
+
+
+-- Distance between two finite line segments in the horizontal plane. Corridor
+-- radii include the actual work/vehicle width and 0.3m clearance per vehicle.
+function CpSiloWorkCoordinator.segmentDistanceSquared(a,b,c,d)
+    local function pointDistance(p,u,v)
+        local dx,dz=v.x-u.x,v.z-u.z
+        local den=dx*dx+dz*dz
+        local t=den>0 and math.max(0,math.min(1,((p.x-u.x)*dx+(p.z-u.z)*dz)/den)) or 0
+        return (p.x-u.x-t*dx)^2+(p.z-u.z-t*dz)^2
+    end
+    local function cross(u,v,w)return (v.x-u.x)*(w.z-u.z)-(v.z-u.z)*(w.x-u.x)end
+    local abC,abD,cdA,cdB=cross(a,b,c),cross(a,b,d),cross(c,d,a),cross(c,d,b)
+    if abC*abD<0 and cdA*cdB<0 then return 0 end
+    return math.min(pointDistance(a,c,d),pointDistance(b,c,d),pointDistance(c,a,b),pointDistance(d,a,b))
+end
+
+function CpSiloWorkCoordinator.corridor(strategy,course,first,stationary)
+    local node=strategy.vehicle:getAIDirectionNode()
+    local x,_,z=getWorldTranslation(node)
+    local points={{x=x,z=z}}
+    if not stationary and course then
+        for i=math.max(1,first or 1),course:getNumberOfWaypoints() do
+            local px,_,pz=course:getWaypointPosition(i)
+            points[#points+1]={x=px,z=pz}
+        end
+    end
+    local segments={}
+    for i=2,#points do segments[#segments+1]={points[i-1],points[i]} end
+    -- Include the current front/rear envelope, not just the root's path; a
+    -- crossing is not clear until the rear of the other vehicle has passed it.
+    local ax,_,az=localToWorld(node,0,0,strategy.frontMarkerDistance or 0)
+    local bx,_,bz=localToWorld(node,0,0,strategy.backMarkerDistance or 0)
+    segments[#segments+1]={{x=ax,z=az},{x=bx,z=bz}}
+    return segments
+end
+
+function CpSiloWorkCoordinator.canStartTurn(strategy,plan)
+    local g=strategy.siloWorkGroup
+    if not g or not g.shared then return true end
+    local own=CpSiloWorkCoordinator.corridor(strategy,plan.turn,1)
+    -- Also protect the straight entry following the turn. Joining its root to
+    -- the current position would invent a diagonal, so use waypoint pairs only.
+    for i=2,plan.into:getNumberOfWaypoints() do
+        local ax,_,az=plan.into:getWaypointPosition(i-1)
+        local bx,_,bz=plan.into:getWaypointPosition(i)
+        own[#own+1]={{x=ax,z=az},{x=bx,z=bz}}
+    end
+    for _,other in ipairs(g.members) do
+        if other~=strategy then
+            local st=other.states
+            local stationary=other.state==st.WAITING_FOR_SILO_PARTNER or other.state==st.WAITING_AT_PARK_POSITION or other.state==st.INITIAL
+            if g.maneuver==other and other.state==st.INITIAL then return false,'partner preparing approach' end
+            local ix=other.ppc and other.ppc:getRelevantWaypointIx() or 1
+            local path=CpSiloWorkCoordinator.corridor(other,other.course,ix,stationary)
+            if other.teamActiveTurn and other.state==st.DRIVING_TURN then
+                local into=other.teamActiveTurn.into
+                for i=2,into:getNumberOfWaypoints() do
+                    local ax,_,az=into:getWaypointPosition(i-1);local bx,_,bz=into:getWaypointPosition(i)
+                    path[#path+1]={{x=ax,z=az},{x=bx,z=bz}}
+                end
+            end
+            local ownWidth=math.max(strategy.settings.bunkerSiloWorkWidth:getValue(),strategy.vehicle.size and strategy.vehicle.size.width or 0)
+            local otherWidth=math.max(other.settings.bunkerSiloWorkWidth:getValue(),other.vehicle.size and other.vehicle.size.width or 0)
+            local clearance=(ownWidth+otherWidth)/2+0.6
+            for _,a in ipairs(own) do for _,c in ipairs(path) do
+                if CpSiloWorkCoordinator.segmentDistanceSquared(a[1],a[2],c[1],c[2])<=clearance*clearance then
+                    return false,'crossing partner path / envelope'
+                end
+            end end
+        end
+    end
+    return true
 end
