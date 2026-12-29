@@ -349,15 +349,18 @@ function BunkerSiloKitDiagnostics.group(tiles,walls)
             local n=queue[head];head=head+1;group.tiles[#group.tiles+1]=tiles[n]
             for _,j in ipairs(links[n]) do if not visited[j]then visited[j]=true;queue[#queue+1]=j end end
         end
-        local r={x0=math.huge,z0=math.huge,x1=-math.huge,z1=-math.huge};local area=0
+        local r={x0=math.huge,z0=math.huge,x1=-math.huge,z1=-math.huge}
         for _,item in ipairs(group.tiles) do
             local q=BunkerSiloKitDiagnostics.bounds(item,tile)
             r.x0,r.x1=math.min(r.x0,q.x0),math.max(r.x1,q.x1)
             r.z0,r.z1=math.min(r.z0,q.z0),math.max(r.z1,q.z1)
-            area=area+(q.x1-q.x0)*(q.z1-q.z0)
         end
         group.bounds=r;group.sizeX,group.sizeZ=r.x1-r.x0,r.z1-r.z0
-        group.rectangular=math.abs(group.sizeX*group.sizeZ-area)<=.5
+        -- Sum-of-module areas overcounts harmless overlaps at snapped end
+        -- plates. Check coverage of the bounding rectangle instead, retaining
+        -- real holes/L-shapes as unsupported diagnostic forms.
+        group.uncoveredArea=BunkerSiloKitDiagnostics.uncoveredArea(group,r)
+        group.rectangular=group.uncoveredArea<=.5
         group.internalWalls=0
         for _,wall in ipairs(walls)do
             local q=BunkerSiloKitDiagnostics.bounds(wall,tile)
@@ -382,17 +385,24 @@ function BunkerSiloManager:updateKitDiagnostics()
         self.kitLoggedSignature=signature
         CpUtil.info('Silo kit diagnostic: %d floor modules, %d walls, %d groups; operational silos unchanged',#tiles,#walls,#self.kitGroups)
         for i,group in ipairs(self.kitGroups) do
-            CpUtil.info('Silo kit diagnostic: group=%d owner=%s modules=%d size=%.2fx%.2f rectangular=%s internalWalls=%d',
-                i,tostring(group.owner),#group.tiles,group.sizeX,group.sizeZ,tostring(group.rectangular),group.internalWalls)
+            CpUtil.info('Silo kit diagnostic: group=%d owner=%s modules=%d size=%.2fx%.2f rectangular=%s uncovered=%.3fm2 internalWalls=%d',
+                i,tostring(group.owner),#group.tiles,group.sizeX,group.sizeZ,tostring(group.rectangular),group.uncoveredArea,group.internalWalls)
         end
     end
 end
 
 function BunkerSiloManager:drawKitDiagnostics()
-    if not g_devHelper or not g_devHelper.isEnabled or not self.kitGroups then return end
+    if not self.kitGroups then return end -- caller already gates on Silo debug
     local palette={{0,1,1},{1,.5,0},{.4,1,.2},{1,.2,.7},{.6,.4,1}}
     local function line(a,b,color)
-        DebugUtil.drawDebugLine(a.x,a.y+.15,a.z,b.x,b.y+.15,b.z,color[1],color[2],color[3])
+        -- Kit floor visuals can sit above their placeable root. Keep the
+        -- diagnostic just above the floor/terrain rather than buried inside it.
+        local ay,by=a.y,b.y
+        if g_currentMission and g_currentMission.terrainRootNode then
+            ay=math.max(ay,getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,a.x,a.y,a.z))
+            by=math.max(by,getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,b.x,b.y,b.z))
+        end
+        DebugUtil.drawDebugLine(a.x,ay+.4,a.z,b.x,by+.4,b.z,color[1],color[2],color[3])
     end
     for i,group in ipairs(self.kitGroups)do
         local color=palette[(i-1)%#palette+1]
@@ -408,4 +418,33 @@ function BunkerSiloManager:drawKitDiagnostics()
             i,#group.tiles,group.sizeX,group.sizeZ,(not group.rectangular or group.internalWalls>0) and ' | FORM/HINDERNIS PRUEFEN' or ''),getCorrectTextSize(.014),0)
     end
     for _,edge in ipairs(self.kitEdges or {})do line(edge.a,edge.b,edge.connected and {0,1,0} or {1,0,0})end
+end
+
+-- Exact union coverage for axis-aligned module rectangles in the group's frame.
+-- Sweep x slabs and merge z intervals; cost only on construction changes.
+function BunkerSiloKitDiagnostics.uncoveredArea(group,bounds)
+    local rects,xs={},{}
+    for _,tile in ipairs(group.tiles) do
+        local r=BunkerSiloKitDiagnostics.bounds(tile,group.frame)
+        rects[#rects+1]=r;xs[#xs+1]=r.x0;xs[#xs+1]=r.x1
+    end
+    table.sort(xs)
+    local covered=0
+    for i=2,#xs do
+        local x0,x1=xs[i-1],xs[i]
+        if x1-x0>0.00001 then
+            local mid=(x0+x1)/2;local intervals={}
+            for _,r in ipairs(rects)do if r.x0<=mid and r.x1>=mid then intervals[#intervals+1]={r.z0,r.z1}end end
+            table.sort(intervals,function(a,b)return a[1]<b[1]end)
+            local length,lo,hi=0,nil,nil
+            for _,v in ipairs(intervals)do
+                if not lo then lo,hi=v[1],v[2]
+                elseif v[1]<=hi then hi=math.max(hi,v[2])
+                else length=length+hi-lo;lo,hi=v[1],v[2]end
+            end
+            if lo then length=length+hi-lo end
+            covered=covered+(x1-x0)*length
+        end
+    end
+    return math.max(0,(bounds.x1-bounds.x0)*(bounds.z1-bounds.z0)-covered)
 end
