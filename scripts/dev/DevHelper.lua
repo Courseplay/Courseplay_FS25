@@ -500,9 +500,17 @@ function DevHelper:drawLevelerHeightDebug()
     DebugUtil.drawDebugLine(d.x-1,d.y+.1,d.z,d.x+1,d.y+.1,d.z,0,1,1)
     DebugUtil.drawDebugLine(d.x-1,d.target+.15,d.z,d.x+1,d.target+.15,d.z,1,1,0)
     DebugUtil.drawDebugLine(d.x,d.y+.1,d.z,d.x,d.target+.15,d.z,1,1,0)
+    if d.baseHeight then
+        DebugUtil.drawDebugLine(d.x-1,d.baseHeight+.12,d.z+.3,d.x+1,d.baseHeight+.12,d.z+.3,1,.5,0)
+    end
+    if d.near then
+        local p = d.near
+        DebugUtil.drawDebugLine(p.x-.2,p.y+.1,p.z,p.x+.2,p.y+.1,p.z,1,0,1)
+    end
     local a = d.ahead
     DebugUtil.drawDebugLine(a.x-.3,a.y+.1,a.z,a.x+.3,a.y+.1,a.z,1,0,1)
     Utils.renderTextAtWorldPosition(d.x,d.y+2,d.z,
-        string.format('LEVELER TEST %s: layer %.2f m | error %+.2f m | command %+.2f',d.phase or '',d.layer,d.error,d.command),
+        string.format('LEVELER TEST %s: layer %.2f m | error %+.2f m | RELIEF %s +%.2f m',
+            d.phase or '',d.layer,d.error,d.reliefMode or 'OFF',d.relief or 0),
         getCorrectTextSize(0.014),0)
 end

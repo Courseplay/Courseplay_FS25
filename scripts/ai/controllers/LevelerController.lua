@@ -300,6 +300,7 @@ function LevelerController:updateHeightTest(dt)
         test.target, test.startSurface, test.lastX, test.lastZ, test.distance = nil, nil, nil, nil, 0
         test.phase, test.prepareTime, test.settledTime = 'APPROACH', 0, 0
         test.error, test.phaseBeforePause = nil, nil
+        test.relief, test.reliefActive, test.reliefCandidateTime = 0, false, 0
         self.vehicle.cpLevelerHeightDebug = nil
         return false
     end
@@ -336,6 +337,7 @@ function LevelerController:updateHeightTest(dt)
         test.phase, test.target, test.startSurface = 'APPROACH', nil, nil
         test.phaseBeforePause = nil
         test.lastX, test.lastZ, test.distance = nil, nil, 0
+        test.relief, test.reliefActive, test.reliefCandidateTime = 0, false, 0
         stop('blade outside silo');return true
     end
     local step = test.lastX and math.sqrt((x-test.lastX)^2 + (z-test.lastZ)^2) or 0
@@ -343,8 +345,8 @@ function LevelerController:updateHeightTest(dt)
     test.distance = (test.distance or 0) + math.min(step, 1)
     local seconds = math.min(math.max(dt or 0, 0), 100) / 1000
     -- Three support samples behind the blade reject a narrow ridge on either side.
-    -- The forward pile is diagnostic only: following its top would lift the blade
-    -- out of the material instead of spreading it into a layer.
+    -- They remain the base reference. Front measurements may only add a bounded,
+    -- rate-limited relief height; the blade must not simply follow a pile's top.
     local samples, heights = {}, {}
     for i = -1, 1 do
         local sx, sz = x - dx * 1.5 + dz * i * 0.6, z - dz * 1.5 - dx * i * 0.6
@@ -373,8 +375,17 @@ function LevelerController:updateHeightTest(dt)
     table.sort(heights)
     local support = heights[math.ceil(#heights / 2)]
     local ax, az = x + dx * 2, z + dz * 2
-    local ahead = strategy.silo:isPointInSilo(ax, az) and DensityMapHeightUtil.getHeightAtWorldPos(ax, y, az) or floor
-    if type(ahead) ~= 'number' or ahead ~= ahead or math.abs(ahead) == math.huge then ahead = floor end
+    local aheadValid = strategy.silo:isPointInSilo(ax, az)
+    local ahead = aheadValid and DensityMapHeightUtil.getHeightAtWorldPos(ax, y, az) or floor
+    if type(ahead) ~= 'number' or ahead ~= ahead or math.abs(ahead) == math.huge then
+        ahead, aheadValid = floor, false
+    end
+    local nearX, nearZ = x + dx * 0.75, z + dz * 0.75
+    local nearValid = strategy.silo:isPointInSilo(nearX, nearZ)
+    local near = nearValid and DensityMapHeightUtil.getHeightAtWorldPos(nearX, y, nearZ) or floor
+    if type(near) ~= 'number' or near ~= near or math.abs(near) == math.huge then
+        near, nearValid = floor, false
+    end
     local offset = self.settings.levelerHeightOffset:getValue()
     test.startSurface = test.startSurface or support
     -- At most 15 percent rise along this push, plus 25 cm initial allowance.
@@ -383,6 +394,12 @@ function LevelerController:updateHeightTest(dt)
     if test.phase == 'PAUSED' then
         test.phase, test.phaseBeforePause = test.phaseBeforePause or 'APPROACH', nil
     end
+    local baseHeight = raw
+    local frontHeight = math.max(aheadValid and ahead or baseHeight, nearValid and near or baseHeight)
+    local frontGap = math.max(0, frontHeight - baseHeight)
+    local relief, reliefMode = self:updateHeightTestRelief(test, seconds, math.min(step, 1),
+        frontGap, aheadValid or nearValid)
+    raw = baseHeight + relief
     if not test.target then
         -- Start from the working surface, not the raised transport height.
         test.target, test.phase = raw, 'PREPARE'
@@ -441,12 +458,47 @@ function LevelerController:updateHeightTest(dt)
         stop('no supported height actuator');return true
     end
     self.vehicle.cpLevelerHeightDebug = {x=x,y=y,z=z,target=test.target,raw=raw,floor=floor,
-        samples=samples,ahead={x=ax,y=ahead,z=az},layer=test.layer,error=error,command=command,phase=test.phase}
+        samples=samples,ahead={x=ax,y=ahead,z=az},near={x=nearX,y=near,z=nearZ},
+        layer=test.layer,error=error,command=command,phase=test.phase,
+        relief=relief,reliefMode=reliefMode,baseHeight=baseHeight,frontGap=frontGap}
     if not test.nextLog or g_time >= test.nextLog then
-        self:info('Leveler height test: phase=%s layer=%.2f ground=%.2f support=%.2f ahead=%.2f actual=%.2f target=%.2f raw=%.2f error=%+.2f command=%+.3f travel=%.1f actuator=%s alpha=%.3f->%.3f',
+        self:info('Leveler height test: phase=%s layer=%.2f ground=%.2f support=%.2f ahead=%.2f actual=%.2f target=%.2f raw=%.2f error=%+.2f command=%+.3f travel=%.1f actuator=%s alpha=%.3f->%.3f relief=%.2f reliefMode=%s frontGap=%.2f base=%.2f near=%.2f frontValid=%s',
             test.phase,test.layer,floor,support,ahead,y,test.target,raw,error,command,test.distance,jointControl and 'attacher' or 'cylindered',
-            alphaBefore, alphaRequested)
+            alphaBefore, alphaRequested, relief, reliefMode, frontGap, baseHeight, near, tostring(aheadValid or nearValid))
         test.nextLog = g_time + 1000
     end
     return true
+end
+
+
+-- Local relief for an abrupt material edge, only during the opt-in pushing test.
+-- Hysteresis and confirmation reject flicker. A fixed extra-height cap prevents
+-- chasing the pile's crest; the original ground/support reference stays intact.
+function LevelerController:updateHeightTestRelief(test, seconds, distance, frontGap, frontValid)
+    if test.phase ~= 'TRACK' then
+        test.relief, test.reliefActive, test.reliefCandidateTime = 0, false, 0
+        return 0, 'OFF'
+    end
+    if not frontValid or frontGap < 0.20 then
+        test.reliefActive, test.reliefCandidateTime = false, 0
+    elseif not test.reliefActive then
+        if frontGap > 0.45 then
+            test.reliefCandidateTime = (test.reliefCandidateTime or 0) + seconds
+            if test.reliefCandidateTime >= 0.25 then test.reliefActive = true end
+        else test.reliefCandidateTime = 0 end
+    end
+    local current = test.relief or 0
+    local wanted = test.reliefActive and CpMathUtil.clamp(frontGap - 0.25, 0, 0.60) or 0
+    local mode
+    if wanted > current then
+        -- At driving speed limit the rise to 25 percent of distance travelled.
+        -- When blocked, allow a slow stationary lift so the tractor can get moving.
+        local rise = 0.18 * seconds
+        if self.vehicle:getLastSpeed() >= 0.5 then rise = math.min(rise, 0.25 * distance) end
+        current, mode = math.min(wanted, current + rise), 'RAISE'
+    elseif wanted < current then
+        current, mode = math.max(wanted, current - 0.08 * seconds), 'RETURN'
+    else mode = current > 0 and 'HOLD' or 'OFF' end
+    test.relief = CpMathUtil.clamp(current, 0, 0.60)
+    return test.relief, mode
 end
