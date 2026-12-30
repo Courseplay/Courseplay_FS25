@@ -67,14 +67,32 @@ function CpInfoTexts:onReadUpdateStream(streamId, timestamp, connection)
 	end
 end
 
+-- Send a complete snapshot on join and whenever the existing dirty flag changes.
+-- An empty list clears old messages; reading every ID also keeps the stream aligned
+-- if an ID cannot be resolved locally. Clients never send authoritative info texts.
 function CpInfoTexts:onReadStream(streamId, connection)
-	local mask = streamReadUIntN(streamId, InfoTextManager.NUM_BITS + 1)
-	CpInfoTexts.setFromBitMask(self, mask)
+    local count = streamReadUIntN(streamId, InfoTextManager.NETWORK_BITS)
+    local activeInfoTexts = {}
+    for _ = 1, count do
+        local id = streamReadUIntN(streamId, InfoTextManager.NETWORK_BITS)
+        local infoText = g_infoTextManager:getInfoTextById(id)
+        if infoText ~= nil then
+            activeInfoTexts[id] = infoText
+        end
+    end
+    self.spec_cpInfoTexts.activeInfoTexts = activeInfoTexts
 end
 
 function CpInfoTexts:onWriteStream(streamId, connection)
-	local mask = CpInfoTexts.getBitMask(self)
-	streamWriteUIntN(streamId, mask, InfoTextManager.NUM_BITS + 1)
+    local ids = {}
+    for id in pairs(self.spec_cpInfoTexts.activeInfoTexts) do
+        table.insert(ids, id)
+    end
+    table.sort(ids)
+    streamWriteUIntN(streamId, #ids, InfoTextManager.NETWORK_BITS)
+    for _, id in ipairs(ids) do
+        streamWriteUIntN(streamId, id, InfoTextManager.NETWORK_BITS)
+    end
 end
 
 function CpInfoTexts:onEnterVehicle(isControlling)
@@ -154,51 +172,26 @@ function CpInfoTexts:getIsCpInfoTextActive(infoText)
 	end
 end
 
---- Every info text has a unique binary id, so it can be synchronized as a bit sequence.
-function CpInfoTexts:getBitMask()
-	local mask = 0
-	local spec = self.spec_cpInfoTexts
-	for id, _ in pairs(spec.activeInfoTexts) do 
-		mask = mask + id
-	end
-	CpUtil.debugVehicle(CpDebug.DBG_HUD, self, "server bit mask: %d", mask)
-	return mask
-end
-
---- Every info text has a unique binary id, so it can be synchronized as a bit sequence.
-function CpInfoTexts:setFromBitMask(bitMask)
-	CpUtil.debugVehicle(CpDebug.DBG_HUD, self, "client bit mask: %d", bitMask)
-	local spec = self.spec_cpInfoTexts
-	local bits = MathUtil.getBinary(bitMask)
-	local id
-	spec.activeInfoTexts = {}
-	for ix, bit in ipairs(bits) do 
-		id = bitShiftLeft(1, ix-1)
-		if bit == 1 then
-			spec.activeInfoTexts[id] = g_infoTextManager:getInfoTextById(id)
-		end
-	end
-end
-
---- Debug test function
----@param ix number|nil optional bit mask to set.
+--- Debug test: print active messages, or select one sequential ID on the server.
+--- Pass 0 to clear all messages. Changes use the regular synchronization path.
+---@param ix number|nil info text ID (not the former bit mask).
 function CpInfoTexts.debug(ix)
-	local vehicle = CpUtil.getCurrentVehicle()
-	if vehicle and vehicle.spec_cpInfoTexts then 
-		local spec = vehicle.spec_cpInfoTexts
-		CpUtil.infoVehicle(vehicle, "Current bit mask: %s", CpInfoTexts.getBitMask(vehicle))
-		for i, activeInfoText in pairs(spec.activeInfoTexts) do 
-			CpUtil.infoVehicle(vehicle, "%s", tostring(activeInfoText))
-		end
-		if ix and tonumber(ix) ~= nil then 
-			CpUtil.infoVehicle(vehicle, "-----------------------------------------------------------------------------------------")
-			CpUtil.infoVehicle(vehicle, "Set to bit mask: %s", ix)
-			CpInfoTexts.setFromBitMask(vehicle, ix)
-			for i, activeInfoText in pairs(spec.activeInfoTexts) do 
-				CpUtil.infoVehicle(vehicle, "%s", tostring(activeInfoText))
-			end
-		end
-	else 
-		CpUtil.info("No valid vehicle is entered!")
-	end
+    local vehicle = CpUtil.getCurrentVehicle()
+    if vehicle and vehicle.spec_cpInfoTexts then
+        local id = tonumber(ix)
+        if id ~= nil and vehicle.isServer then
+            local infoText = g_infoTextManager:getInfoTextById(id)
+            if id == 0 or infoText ~= nil then
+                vehicle:resetCpAllActiveInfoTexts()
+                if infoText ~= nil then
+                    vehicle:setCpInfoTextActive(infoText)
+                end
+            end
+        end
+        for _, infoText in pairs(vehicle.spec_cpInfoTexts.activeInfoTexts) do
+            CpUtil.infoVehicle(vehicle, "%s", tostring(infoText))
+        end
+    else
+        CpUtil.info("No valid vehicle is entered!")
+    end
 end

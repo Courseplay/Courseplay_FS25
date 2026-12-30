@@ -65,7 +65,10 @@ InfoTextManager = CpObject()
 
 InfoTextManager.xmlKey = "InfoTexts.InfoText"
 InfoTextManager.baseXmlKey = "InfoTexts"
-InfoTextManager.NUM_BITS = 31 -- Max num of info texts allowed for MP Sync.
+-- InfoTexts.xml order defines sequential network IDs, not bit positions. More messages
+-- can be added there without expanding a bit mask or changing the MP serialization.
+-- Server and clients must use the same XML/order and CP version. IDs are not saved.
+InfoTextManager.NETWORK_BITS = 32 -- Width of each ID and the active-message count.
 
 function InfoTextManager:init()
 	self:registerXmlSchema()
@@ -106,11 +109,7 @@ function InfoTextManager:loadFromXml()
 			name = xmlFile:getValue(key .. "#name")
 			text = xmlFile:getValue(key .. "#text")
 			text = g_i18n:getText(prefix..text)
-			id = bitShiftLeft(1, ix-1)
-			if ix > self.NUM_BITS then 
-				CpUtil.info("Max number of info texts for MP Sync is reached with %s!", name)
-				return
-			end    
+			id = ix
 			hasFinished = xmlFile:getValue(key .. "#hasFinished", false)
 			event = xmlFile:getValue(key .. "#event")
 			aiMessageClass = xmlFile:getValue(key .. "#class")
