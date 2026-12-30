@@ -249,11 +249,13 @@ function AIDriveStrategyCombineCourse:prepareAIWorkStart()
     if self.vehicle.isServer and not self.aiWorkStartCancelled and self.pipeController and
             (self.combineController:isSugarcaneHarvesterWithBunker() or
              (self:isChopper() and self.pipeController:isAutoAimPipe())) then
-        self.pipeController:openPipe()
+        self.pipeController:openPipe(self.combineController:isSugarcaneHarvesterWithBunker() and
+            'startup sugarcane' or 'startup chopper')
     end
 end
 
 function AIDriveStrategyCombineCourse:getDriveData(dt, vX, vY, vZ)
+    self:debugCombineStartState()
     if self.headerReturn then
         if self.temporaryHold:get() or self:isBeingHeld() then
             self.headerReturn:hold(1000)
@@ -497,7 +499,7 @@ function AIDriveStrategyCombineCourse:driveUnloadOnField()
             if g_vehicleConfigurations:getRecursively(self.vehicle, 'openPipeEarly') then
                 if not self.pipeController:isPipeOpen() then
                     self:debug('Opening pipe early to not crash it into the trailer')
-                    self.pipeController:openPipe()
+                    self.pipeController:openPipe('self unload early')
                 end
                 self.forcePipeOpen:set(true, 1000)
             end
@@ -1560,7 +1562,7 @@ function AIDriveStrategyCombineCourse:handlePipe(dt)
         -- waiting; actual discharge still depends on a valid receiving trailer.
         -- Stop/end events retain their existing control once the strategy stops.
         if self.vehicle.isServer and not self.aiWorkStartCancelled then
-            self.pipeController:openPipe()
+            self.pipeController:openPipe('sugarcane working elevator')
         end
     elseif self:isChopper() then
         self.pipeController:handleChopperPipe()
@@ -1575,11 +1577,16 @@ function AIDriveStrategyCombineCourse:handleCombinePipe(dt)
     end
     -- don't open the pipe while turning or driving to self unload
     -- open it when there's a trailer in range or when AutoDrive wants us to open it
-    if self:isPipeOpenEnabled() and (self:isAGoodTrailerInRange() or self:isAutoDriveWaitingForPipe()) then
+    -- Preserve the original short-circuit order, but identify which request
+    -- actually opens a normal combine's pipe in the diagnostic log.
+    local enabled = self:isPipeOpenEnabled()
+    local trailer = enabled and self:isAGoodTrailerInRange()
+    local adRequest = enabled and not trailer and self:isAutoDriveWaitingForPipe()
+    if enabled and (trailer or adRequest) then
         if not self.forcePipeClose:get() then
             -- just closed it after unloading, don't open it again right away, wait a bit, as we should now be moving
             -- away from the trailer
-            self.pipeController:openPipe()
+            self.pipeController:openPipe(trailer and 'normal combine trailer in range' or 'normal combine AutoDrive request')
         end
     else
         if not self.forcePipeOpen:get() then
@@ -2394,4 +2401,43 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     self:debug('Header return: retired fieldwork PPC; header-return PPC owns the approach')
     self:debug('Fieldwork finished and tank empty: preparing header transport after fieldwork')
     return true
+end
+
+--- Temporary, read-only diagnosis of the first twenty seconds after a strategy
+--- starts. Debug-only and throttled; do not use these getters to force AI actions.
+function AIDriveStrategyCombineCourse:debugCombineStartState()
+    if not self.vehicle.isServer or not CpDebug:isChannelActive(CpDebug.DBG_FIELDWORK,self.vehicle) then return end
+    self.combineStartDiagUntil=self.combineStartDiagUntil or g_time+20000
+    if g_time>self.combineStartDiagUntil or g_time<(self.combineStartDiagNext or 0) then return end
+    self.combineStartDiagNext=g_time+500
+    local function get(object,name,...)
+        if not object or type(object[name])~='function' then return 'n/a' end
+        local ok,value,reason=pcall(object[name],object,...)
+        if not ok then return 'getter error: '..tostring(value) end
+        return tostring(value)..(reason~=nil and (' ['..tostring(reason)..']') or '')
+    end
+    local values={string.format('phase=%s type=%s sugarcane=%s chopper=%s pipe=%s/%s waitingUnload=%s',
+        self.aiWorkStart and self.aiWorkStart.phase or 'ready',tostring(self.combine.typeName),
+        tostring(self.combineController:isSugarcaneHarvesterWithBunker()),tostring(self:isChopper()),
+        tostring(self.pipeController.pipeSpec.currentState),tostring(self.pipeController.pipeSpec.targetState),
+        tostring(self:isWaitingForUnload()))}
+    local discharge=self.pipeController:getDischargeNode()
+    if discharge then
+        table.insert(values,'tank='..get(self.combine,'getFillUnitFillLevel',discharge.fillUnitIndex)..
+            ' fillType='..get(self.combine,'getFillUnitFillType',discharge.fillUnitIndex))
+    end
+    for _,object in ipairs(self.vehicle:getChildVehicles()) do
+        if object.spec_combine or object.spec_cutter then
+            local fold=object.spec_foldable
+            table.insert(values,string.format('%s on=%s canOn=%s lowered=%s preparing=%s fold=%s',
+                CpUtil.getName(object),get(object,'getIsTurnedOn'),get(object,'getCanBeTurnedOn'),
+                get(object,'getIsLowered'),get(object,'getIsAIPreparingToDrive'),
+                fold and string.format('%.1f',fold.foldAnimTime or -1) or 'n/a'))
+        end
+    end
+    local text=table.concat(values,'; ')
+    if text~=self.combineStartDiagLast then
+        self.combineStartDiagLast=text
+        self:debug('Combine start diag: %s',text)
+    end
 end
