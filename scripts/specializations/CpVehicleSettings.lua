@@ -138,7 +138,7 @@ function CpVehicleSettings:onStateChange(state, data)
     elseif state == VehicleStateChange.ATTACH then
         CpVehicleSettings.setAutomaticWorkWidthAndOffset(self)
         CpVehicleSettings.setAutomaticBunkerSiloWorkWidth(self)
-        CpVehicleSettings.setAutomaticBaleCollectorOffset(self)
+        CpVehicleSettings.setAutomaticBaleCollectorOffset(self, nil, true)
         CpVehicleSettings.setFromVehicleConfiguration(self, data.attachedVehicle, 
             spec.raiseImplementLate, 'raiseLate')
         CpVehicleSettings.setFromVehicleConfiguration(self, data.attachedVehicle, 
@@ -304,6 +304,10 @@ function CpVehicleSettings:raiseCallback(callbackStr, setting, ...)
 end
 
 function CpVehicleSettings:raiseDirtyFlag(setting)
+    local spec = self.spec_cpVehicleSettings
+    if setting == spec.baleCollectorOffset and not spec.settingAutomaticBaleCollectorOffset then
+        spec.baleCollectorValueEdited = true
+    end
     VehicleSettingsEvent.sendEvent(self, setting)
 end 
 
@@ -458,14 +462,28 @@ function CpVehicleSettings:isBaleCollectorOffsetVisible()
     return self:getCanStartCpBaleFinder()
 end
 
-function CpVehicleSettings:setAutomaticBaleCollectorOffset()
-    if self.isServer then
-        local spec = self.spec_cpVehicleSettings
-        local halfVehicleWidth = AIUtil.getWidth(self) / 2
-        local configValue = g_vehicleConfigurations:getRecursively(self, "baleCollectorOffset")
-        local offset = configValue ~= nil and configValue or halfVehicleWidth + 0.2
-        spec.baleCollectorOffset:setFloatValue(offset)
+function CpVehicleSettings:setAutomaticBaleCollectorOffset(noEventSend, keepPlayerValue)
+    if not self.isServer then return end
+    local spec = self.spec_cpVehicleSettings
+    local setting = spec.baleCollectorOffset
+    if keepPlayerValue then
+        -- Loaded/copied/network values are authoritative. In-session edits also
+        -- survive attachment and work-position changes; reset-to-default is explicit.
+        if setting.loadedValue ~= nil or spec.baleCollectorValueEdited then return end
+        if spec.baleCollectorAutoValue ~= nil and
+                math.abs(setting:getValue()-spec.baleCollectorAutoValue)>0.051 then return end
     end
+    local offset, source = BaleApproachPlanner.getDefaultOffset(self)
+    if not keepPlayerValue then
+        setting.loadedValue = nil
+        spec.baleCollectorValueEdited = nil
+    end
+    offset = math.max(-10,math.min(10,math.floor(offset*10+0.5)/10))
+    spec.settingAutomaticBaleCollectorOffset = true
+    setting:setFloatValue(offset, nil, noEventSend)
+    spec.settingAutomaticBaleCollectorOffset = nil
+    spec.baleCollectorAutoValue = setting:getValue()
+    spec.baleCollectorOffsetSource = source
 end
 
 --- If the vehicle has a pipe, instantiate a pipe controller to measure the pipe offsets. This is better

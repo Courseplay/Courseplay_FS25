@@ -243,41 +243,49 @@ function AIDriveStrategyFindBales:findClosestBale(bales, balesToIgnore)
     if not bales then
         return
     end
-    local closestBale, minDistance, ix = nil, math.huge, 1
-    local invalidBales = 0
+    local candidates = {}
     for i, bale in ipairs(bales) do
-        if bale:isStillValid() then
-            local _, _, _, d = bale:getPositionInfoFromNode(self.vehicle:getAIDirectionNode())
-            self:debug('%d. bale (%d, %s) in %.1f m', i, bale:getId(), bale:getBaleObject(), d)
-            if d < self.turningRadius * 4 then
-                -- if it is really close, check the length of the Dubins path
-                -- as we may need to drive a loop first to get to it
-                d = self:getDubinsPathLengthToBale(bale)
-                self:debug('    Dubins length is %.1f m', d)
-            end
-            if d < minDistance then
-                if not table.hasElement(balesToIgnore or {}, bale) then
-                    -- bale is not on the list of bales to ignore
-                    closestBale = bale
-                    minDistance = d
-                    ix = i
-                else
-                    self:debug('    IGNORED')
-                end
-            end
-        else
-            --- When a bale gets wrapped it changes its identity and the node becomes invalid. This can happen
-            --- when we pick up (and wrap) a bale other than the target bale, for example because there's another bale
-            --- in the grabber's way. That is now wrapped but our bale list does not know about it so let's rescan the field
-            self:debug('%d. bale (%d, %s) INVALID', i, bale:getId(), bale:getBaleObject())
-            invalidBales = invalidBales + 1
-            self:debug('Found invalid bale(s), rescanning field', invalidBales)
+        if not bale:isStillValid() then
+            self:debug('Invalid bale, rescanning field before choosing an approach')
             self.bales = self:findBales()
-            -- return empty, next time this is called everything should be ok
             return
         end
+        if not table.hasElement(balesToIgnore or {},bale) then
+            local _,_,_,distance=bale:getPositionInfoFromNode(self.vehicle:getAIDirectionNode())
+            local candidate={bale=bale,distance=distance,ix=i}
+            -- Bounded insertion avoids sorting the whole field's bale list.
+            local at=#candidates+1
+            for j,other in ipairs(candidates) do
+                if distance<other.distance then at=j;break end
+            end
+            table.insert(candidates,at,candidate)
+            if #candidates>BaleApproachPlanner.MAX_CANDIDATES then table.remove(candidates) end
+        end
     end
-    return closestBale, minDistance, ix
+    local planner = self:createBaleApproachPlanner()
+    local best, score, plan
+    for _,candidate in ipairs(candidates) do
+        local candidatePlan=planner and planner:plan(candidate.bale)
+        local distance=candidate.distance
+        if planner then
+            distance=candidatePlan and candidatePlan.score or math.huge
+        elseif distance<4*self.turningRadius then
+            distance=self:getDubinsPathLengthToBale(candidate.bale)
+        end
+        if distance<(score or math.huge) then best,score,plan=candidate,distance,candidatePlan end
+    end
+    self.selectedBaleApproach=plan
+    if best then
+        self:debug('Bale approach: selected %d of %d candidates, estimated distance %.1f m, plan=%s',
+            best.bale:getId(),#candidates,score,tostring(plan~=nil))
+        return best.bale,score,best.ix
+    end
+    self:debug('Bale approach: no safe receiving line within +/-0.5 m for %d candidates',#candidates)
+    -- Let the existing bounded retry flow try other bales. Do not terminate the
+    -- whole job inside candidate ranking just because the nearest shortlist failed.
+    if candidates[1] then
+        return candidates[1].bale,candidates[1].distance,candidates[1].ix
+    end
 end
 
 function AIDriveStrategyFindBales:getDubinsPathLengthToBale(bale)
@@ -374,6 +382,14 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
     if self.state == self.states.DRIVING_TO_NEXT_BALE then
         if success then
             self.balesTried = {}
+            if self.baleApproach then
+                local plan=self.baleApproach
+                -- Preserve the searched pose; do not generate a new line from
+                -- the tractor's instantaneous heading at the end of the search.
+                self.baleApproachStartIx=course:getNumberOfWaypoints()
+                course:append(Course.createFromTwoWorldPositions(self.vehicle,plan.sx,plan.sz,
+                    plan.ex,plan.ez,0,0,0,0.75,false))
+            end
             self:startCourse(course, 1)
             self:onStartDrivingToBale()
         else
@@ -425,6 +441,12 @@ function AIDriveStrategyFindBales:retryPathfindingWithAnotherBale()
     end
 end
 
+--- No shared fieldwork/pathfinder offsets are changed by the bale planner.
+function AIDriveStrategyFindBales:createBaleApproachPlanner()
+    if not BaleApproachPlanner.getPickup(self.vehicle) then return nil end
+    return BaleApproachPlanner(self.vehicle,self.turningRadius,self.vehicle:cpGetFieldPolygon(),self:getConfiguredOffset())
+end
+
 function AIDriveStrategyFindBales:getPathfinderBaleTargetAsGoalNode(bale)
     local safeDistanceFromBale = bale:getSafeDistance()
     local halfVehicleWidth = AIUtil.getWidth(self.vehicle) / 2
@@ -441,6 +463,8 @@ end
 ---@param bale BaleToCollect
 function AIDriveStrategyFindBales:startPathfindingToBale(bale)
     self.state = self.states.DRIVING_TO_NEXT_BALE
+    self.baleApproachStartIx=nil
+    self.ppc:setNormalLookaheadDistance()
     g_baleToCollectManager:lockBale(bale:getBaleObject(), self)
     local objectsToIgnore = self:getBalesToIgnore()
     -- ignore the target bale, we actually want to hit it, there really is no reason to trigger collisions with it
@@ -450,11 +474,42 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
     table.insert(self.balesTried, bale)
     self.pathfinderController:registerListeners(self, self.onPathfindingFinished, nil,
             self.onPathfindingObstacleAtStart)
-    self.pathfinderController:findPathToGoal(context, self:getPathfinderBaleTargetAsGoalNode(bale))
+    local planner=self:createBaleApproachPlanner()
+    self.baleApproach=self.selectedBaleApproach
+    self.selectedBaleApproach=nil
+    if planner then
+        if not self.baleApproach or self.baleApproach.bale~=bale or
+                math.abs(self.baleApproach.offset-self.baleApproach.correction-self:getConfiguredOffset())>0.051 then
+            self.baleApproach=planner:plan(bale)
+        end
+        -- Native constraints are measured once, then reused for both the short
+        -- receiving line and the one full pathfinder request for this target.
+        context:mustBeAccurate(true)
+        local constraints=PathfinderConstraints(context)
+        self.pathfinderController:start(context,0,function()
+            local plan=self.baleApproach
+            if not plan or not planner:validatePlan(plan,constraints) then
+                self:debug('Bale approach: receiving line blocked, trying another bale')
+                return nil,PathfinderResult(true,nil,false)
+            end
+            self:debug('Bale approach: bale=%d offset=%.1f correction=%.1f straight=%.1f edge=%s heading=%.1f',
+                bale:getId(),plan.offset,plan.correction,plan.lead,tostring(plan.edge),math.deg(plan.goal.t))
+            local start=PathfinderUtil.getVehiclePositionAsState3D(self.vehicle)
+            PathfinderUtil.initializeTrailerHeading(start,constraints.vehicleData)
+            return PathfinderUtil.startPathfinding(self.vehicle,start,plan.goal,constraints,false,true,
+                context._maxIterations,context._hybridRange)
+        end)
+    else
+        self.baleApproach=nil
+        self.pathfinderController:findPathToGoal(context,self:getPathfinderBaleTargetAsGoalNode(bale))
+    end
 end
 
 --- Searches for a path to the start marker in the inverted direction.
 function AIDriveStrategyFindBales:startPathfindingToStartMarker()
+    self.baleApproach=nil
+    self.baleApproachStartIx=nil
+    self.ppc:setNormalLookaheadDistance()
     self.state = self.states.DRIVING_TO_START_MARKER
     local context = PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore())
     context:allowReverse(false):maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
@@ -493,6 +548,9 @@ function AIDriveStrategyFindBales:onWaypointPassed(ix, course)
             self:debug('last waypoint while driving to next bale reached')
             self:startApproachingBale()
         elseif self.state == self.states.WORKING_ON_BALE then
+            if self.baleWrapperController and self.baleWrapperController:isWorking() then
+                return -- A short receiving line may end while the wrapper is still busy.
+            end
             self:debug('last waypoint on bale pickup reached, start collecting bales again')
             self:collectNextBale()
         elseif self.state == self.states.APPROACHING_BALE then
@@ -513,6 +571,12 @@ function AIDriveStrategyFindBales:onWaypointPassed(ix, course)
 end
 
 function AIDriveStrategyFindBales:startApproachingBale()
+    if self.baleApproach then
+        self:debug('Bale approach: receiving line finished without pickup, rescanning')
+        self.bales=self:findBales()
+        self:collectNextBale()
+        return
+    end
     self:debug('Approaching bale...')
     self:startCourse(Course.createStraightForwardCourse(self.vehicle, 20), 1)
     self.state = self.states.APPROACHING_BALE
@@ -533,6 +597,7 @@ function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
         end
     elseif self.state == self.states.INITIAL then
         if self:getCanContinueWork() then
+            CpVehicleSettings.setAutomaticBaleCollectorOffset(self.vehicle, nil, true)
             self.state = self.states.SEARCHING_FOR_NEXT_BALE
         else
             --- Waiting until the unfolding has finished.
@@ -550,6 +615,14 @@ function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
         self:setMaxSpeed(0)
     elseif self.state == self.states.DRIVING_TO_NEXT_BALE then
         self:setMaxSpeed(self.settings.fieldSpeed:getValue())
+        if self.baleApproachStartIx and self.ppc:getCurrentWaypointIx()>=self.baleApproachStartIx then
+            self.state=self.states.APPROACHING_BALE
+            self.ppc:setShortLookaheadDistance()
+            self:setMaxSpeed(self.settings.fieldWorkSpeed:getValue()/2)
+        end
+        if self.baleApproach and self.baleWrapperController and self.baleWrapperController:isWorking() then
+            self:approachBale()
+        end
         if not self.bumpedIntoAnotherBale and self.baleLoaderController and self.baleLoaderController:isGrabbingBale() then
             -- we are not at the bale yet but grabbing something, likely bumped into another bale
             self.bumpedIntoAnotherBale = true
@@ -679,6 +752,12 @@ function AIDriveStrategyFindBales:update(dt)
     self:updateImplementControllers(dt)
 
     if CpDebug:isChannelActive(self.debugChannel, self.vehicle) then
+        if self.baleApproach then
+            local p=self.baleApproach
+            local sy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.sx,0,p.sz)+0.2
+            local ey=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.ex,0,p.ez)+0.2
+            DebugUtil.drawDebugLine(p.sx,sy,p.sz,p.ex,ey,p.ez,1,0,1)
+        end
         if self.course then
             self.course:draw()
         elseif self.ppc:getCourse() then

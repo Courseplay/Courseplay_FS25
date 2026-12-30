@@ -52,7 +52,10 @@ function BaleWrapperController:isWorking()
 end
 
 function BaleWrapperController:getLastDroppedBale()
-    return self.baleWrapper.spec_baleWrapper.lastDroppedBale
+    -- The strategy needs the object for its pathfinder collision ignore list.
+    -- FS25 stores its network id, not a lastDroppedBale object reference.
+    local baleId = self.baleWrapper.spec_baleWrapper.lastDroppedBaleId
+    return baleId and NetworkUtil.getObject(baleId) or nil
 end
 
 function BaleWrapperController:handleBaleWrapper()
@@ -63,7 +66,8 @@ function BaleWrapperController:handleBaleWrapper()
         maxSpeed = 0
     end
     -- Yes, Giants has a typo in the state (and yes, in FS22 as well...)
-    if self.baleWrapper.spec_baleWrapper.baleWrapperState == BaleWrapper.STATE_WRAPPER_FINSIHED then
+    if self.baleWrapper.isServer and
+            self.baleWrapper.spec_baleWrapper.baleWrapperState == BaleWrapper.STATE_WRAPPER_FINSIHED then
         local loweringDropTime, turnDropTime
         -- TODO_22: state of strategy not known here!
         -- inserts unload threshold after lowering the implement, useful after e.g. transition from connecting track to fieldwork
@@ -81,7 +85,12 @@ function BaleWrapperController:handleBaleWrapper()
             turnDropTime = 0 --avoids problems in case of condition variables not existing / empty e.g. before the first turn
         end
         if g_currentMission.time > math.max(loweringDropTime,turnDropTime) then --chooses the bigger delay
-            self.baleWrapper:doStateChange(BaleWrapper.CHANGE_WRAPPER_START_DROP_BALE)
+            local isPowered = self.baleWrapper:getIsPowered()
+            if isPowered and self.baleWrapper:getIsBaleDropAllowed() then
+                -- GIANTS broadcasts the drop-start event from this server command.
+                -- Starting the drop state directly leaves MP clients without its animation.
+                self.baleWrapper:doStateChange(BaleWrapper.CHANGE_BUTTON_EMPTY)
+            end
         end
     end
     return maxSpeed
