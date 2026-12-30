@@ -26,7 +26,9 @@ function CpManualCombineProxy:delete()
     self:setNoUnloaderAvailable(false)
     CpManualCombineProxy.activeCalls[self.vehicle] = nil
     self.dynamicCourse = nil
-    local unloader = self.unloader:get()
+    local unloader = self:getAssignedUnloader()
+    self.assignedUnloader = nil
+    self.unloader:reset()
     if unloader and unloader.combineToUnload == self.vehicle then
         unloader:startWaitingForSomethingToDo()
     end
@@ -85,7 +87,7 @@ function CpManualCombineProxy:callUnloaderWhenNeeded()
     end
     self.timeToCallUnloader:set(false, 1500)
 
-    if self.unloader:get() then
+    if self:getAssignedUnloader() then
         self:setNoUnloaderAvailable(false)
         return
     end
@@ -95,7 +97,7 @@ function CpManualCombineProxy:callUnloaderWhenNeeded()
     if bestUnloader then
         local strategy = bestUnloader:getCpDriveStrategy()
         if strategy and strategy.call then
-            accepted = strategy:call(self.vehicle, nil) == true
+            accepted = strategy:call(self.vehicle, nil) == true and self:getAssignedUnloader() == strategy
         end
     end
     -- Keep the call active: another unloader may become free on a later update.
@@ -143,13 +145,32 @@ end
 -- Interface methods that mimic AIDriveStrategyCombineCourse for the unloader
 ------------------------------------------------------------------------------------------------------------------------
 
+--- A manual call owns its helper even while startup/pathfinding delays drive updates.
+--- The temporary registration heartbeat alone must not release that assignment.
+function CpManualCombineProxy:getAssignedUnloader()
+    local driver = self.assignedUnloader or self.unloader:get()
+    if driver and driver.vehicle and not driver.vehicle.isDeleted and not driver.vehicle.isDeleting and
+            driver.vehicle:getCpDriveStrategy() == driver and driver.combineToUnload == self.vehicle then
+        return driver
+    end
+    self.assignedUnloader = nil
+    self.unloader:reset()
+end
+
 function CpManualCombineProxy:registerUnloader(driver)
+    if CpManualCombineProxy.activeCalls[self.vehicle] ~= self then return false end
+    local assigned = self:getAssignedUnloader()
+    if assigned and assigned ~= driver then return false end
+    if driver.combineToUnload ~= self.vehicle then return false end
+    self.assignedUnloader = driver
     self.unloader:set(driver, 1000)
     self:setNoUnloaderAvailable(false)
+    return true
 end
 
 function CpManualCombineProxy:deregisterUnloader(driver, noEventSend)
-    if self.unloader:get() == driver then
+    if self.assignedUnloader == driver or self.unloader:get() == driver then
+        self.assignedUnloader = nil
         self.unloader:reset()
         self._manualUnloadPipeOpened = nil
         self._wasDischarging = nil

@@ -1354,6 +1354,16 @@ function AIDriveStrategyUnloadCombine:requestDriveUnloadNow()
 end
 
 function AIDriveStrategyUnloadCombine:releaseCombine()
+    local request = self.manualCombinePathfinderRequest
+    self.manualCombinePathfinderRequest = nil
+    -- Detach only our own manual approach; never cancel another mode's search.
+    local controller = self.pathfinderController
+    if request and controller and controller.callbackSuccessFunction == request.success then
+        controller.pathfinder = nil
+        controller.currentPathfinderCall = nil
+        controller.currentContext = nil
+        controller:reset()
+    end
     self.combineJustUnloaded = nil
     if self.combineToUnload and self:isCombineActive() then
         local strategy = self:getCombineStrategy()
@@ -1669,6 +1679,32 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- Pathfinding to moving combine (to a rendezvous waypoint)
 ------------------------------------------------------------------------------------------------------------------------
+--- A cancelled manual call may be followed immediately by a different assignment.
+--- Guard all search callbacks (including retries/recovery), not just a found path.
+function AIDriveStrategyUnloadCombine:registerCombinePathfinderListeners(success, failed, obstacle)
+    local controller = self.pathfinderController
+    if not self.servingManualCombine then
+        controller:registerListeners(self, success, failed, obstacle)
+        return
+    end
+    local combine, proxy = self.combineToUnload, self:getCombineStrategy()
+    local request = {}
+    self.manualCombinePathfinderRequest = request
+    local function guard(callback)
+        if not callback then return nil end
+        return function(strategy, ...)
+            if strategy.manualCombinePathfinderRequest ~= request or strategy.combineToUnload ~= combine or
+                    combine.isDeleted or combine.isDeleting or strategy:getCombineStrategy() ~= proxy or
+                    not strategy:isCombineActive() or strategy.vehicle:getCpDriveStrategy() ~= strategy then
+                return false
+            end
+            return callback(strategy, ...)
+        end
+    end
+    request.success = guard(success)
+    controller:registerListeners(self, request.success, guard(failed), guard(obstacle))
+end
+
 function AIDriveStrategyUnloadCombine:startPathfindingToMovingCombine(waypoint, xOffset, zOffset)
     local context = PathfinderContext(self.vehicle)
     context:maxFruitPercent(self:getMaxFruitPercent())
@@ -1676,7 +1712,7 @@ function AIDriveStrategyUnloadCombine:startPathfindingToMovingCombine(waypoint, 
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.combineToUnload))
     context:areaToAvoid(nil):vehiclesToIgnore({ self.combineToUnload })
     context:maxIterations(PathfinderUtil.getMaxIterationsForFieldPolygon(self.vehicle:cpGetFieldPolygon()))
-    self.pathfinderController:registerListeners(self, self.onPathfindingDoneToMovingCombine,
+    self:registerCombinePathfinderListeners(self.onPathfindingDoneToMovingCombine,
             self.onPathfindingFailedToMovingTarget, self.onPathfindingObstacleAtStart)
     -- TODO: consider creating a variation of findPathToWaypoint() which accepts a Waypoint instead of Course/ix
     self.pathfinderController:findPathToGoal(
@@ -1715,7 +1751,7 @@ function AIDriveStrategyUnloadCombine:startPathfindingToWaitingCombine(xOffset, 
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.combineToUnload))
     context:areaToAvoid(self:getCombineStrategy():getAreaToAvoid())
     context:vehiclesToIgnore({}):maxIterations(PathfinderUtil.getMaxIterationsForFieldPolygon(self.vehicle:cpGetFieldPolygon()))
-    self.pathfinderController:registerListeners(self, self.onPathfindingDoneToWaitingCombine,
+    self:registerCombinePathfinderListeners(self.onPathfindingDoneToWaitingCombine,
             failureCallback or self.onPathfindingFailedToStationaryTarget, self.onPathfindingObstacleAtStart)
     self.pathfinderController:findPathToNode(context, self:getPipeOffsetReferenceNode(), xOffset or 0, zOffset or 0, 3)
 end
@@ -1900,6 +1936,14 @@ function AIDriveStrategyUnloadCombine:call(combine, waypoint)
         local point,reason = self:getSugarcaneUnloadTarget():getTarget()
         if not point then
             self:debug('Sugarcane unloader: no safe receiving position (%s)',reason or 'unknown')
+            self:releaseCombine()
+            return false
+        end
+    end
+    if self.servingManualCombine then
+        -- Reserve before starting a search, which may also finish synchronously.
+        local proxy = self:getCombineStrategy()
+        if not proxy or not proxy:registerUnloader(self) then
             self:releaseCombine()
             return false
         end
@@ -2187,7 +2231,7 @@ function AIDriveStrategyUnloadCombine:checkCombineRelocatedAndRepath()
     context:areaToAvoid(self:getCombineStrategy():getAreaToAvoid())
     context:vehiclesToIgnore({ self.combineToUnload })
     context:maxIterations(HybridAStar.defaultMaxIterations)
-    self.pathfinderController:registerListeners(self, self.onPathfindingDoneToWaitingCombine,
+    self:registerCombinePathfinderListeners(self.onPathfindingDoneToWaitingCombine,
             self.onPathfindingFailedToMovingTarget, self.onPathfindingObstacleAtStart)
     self.pathfinderController:findPathToNode(context, self:getPipeOffsetReferenceNode(),
             xOffset or 0, zOffset or 0, 3)
