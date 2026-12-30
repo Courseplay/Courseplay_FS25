@@ -1706,7 +1706,7 @@ function AIDriveStrategyUnloadCombine:registerCombinePathfinderListeners(success
 end
 
 function AIDriveStrategyUnloadCombine:startPathfindingToMovingCombine(waypoint, xOffset, zOffset)
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent())
     context:offFieldPenalty(self:getOffFieldPenalty(self.combineToUnload))
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.combineToUnload))
@@ -1745,7 +1745,7 @@ end
 -- Pathfinding to waiting (not moving) combine
 ------------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyUnloadCombine:startPathfindingToWaitingCombine(xOffset, zOffset, failureCallback)
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent(self:getPipeOffsetReferenceNode(), xOffset, zOffset))
     context:offFieldPenalty(self:getOffFieldPenalty(self.combineToUnload))
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.combineToUnload))
@@ -2224,7 +2224,7 @@ function AIDriveStrategyUnloadCombine:checkCombineRelocatedAndRepath()
     zOffset = -self:getCombinesMeasuredBackDistance() - 3
     self:debug('combine moved, re-pathfinding to new position')
     self.combinePositionAtApproachStart = { x = cX, z = cZ }
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent(self:getPipeOffsetReferenceNode(), xOffset, zOffset))
     context:offFieldPenalty(self:getOffFieldPenalty(self.combineToUnload))
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.combineToUnload))
@@ -2819,7 +2819,7 @@ function AIDriveStrategyUnloadCombine:startPathfindingToInvertedGoalPositionMark
     self:setNewState(self.states.WAITING_FOR_PATHFINDER)
     local fieldNum = CpFieldUtil.getFieldNumUnderVehicle(self.vehicle)
 
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent()):offFieldPenalty(PathfinderContext.defaultOffFieldPenalty)
     context:useFieldNum(fieldNum):allowReverse(self:getAllowReversePathfinding())
     context:maxIterations(PathfinderUtil.getMaxIterationsForFieldPolygon(self.vehicle:cpGetFieldPolygon()))
@@ -2884,7 +2884,7 @@ function AIDriveStrategyUnloadCombine:startSelfUnload(ignoreFruit)
 
         self:setNewState(self.states.WAITING_FOR_PATHFINDER)
         local fieldNum = CpFieldUtil.getFieldNumUnderVehicle(self.vehicle)
-        local context = PathfinderContext(self.vehicle)
+        local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
         -- require full accuracy from pathfinder as we must exactly line up with the trailer
         context:maxFruitPercent(self:getMaxFruitPercent()):offFieldPenalty(PathfinderContext.defaultOffFieldPenalty):mustBeAccurate(true)
         context:useFieldNum(fieldNum):allowReverse(self:getAllowReversePathfinding())
@@ -3152,7 +3152,7 @@ function AIDriveStrategyUnloadCombine:startUnloadingOnField(controller, allowRev
     --- Callback when the unloading has finished.
     self.fieldUnloadData.controller:setFinishDischargeToGroundCallback(self.onFieldUnloadingFinished)
     self:setNewState(self.states.WAITING_FOR_PATHFINDER)
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent()):offFieldPenalty(PathfinderContext.defaultOffFieldPenalty)
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.vehicle))
     context:allowReverse(self:getAllowReversePathfinding())
@@ -3360,7 +3360,7 @@ function AIDriveStrategyUnloadCombine:onFieldUnloadingFinished()
 
     self:setNewState(self.states.WAITING_FOR_PATHFINDER)
     self:debug("Disabling off-field penalty for driving to the park position.")
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self:getMaxFruitPercent()):offFieldPenalty(0)
     context:useFieldNum(CpFieldUtil.getFieldNumUnderVehicle(self.vehicle))
     context:allowReverse(self:getAllowReversePathfinding())

@@ -113,6 +113,7 @@ function HybridAStarWithAStarInTheMiddle:resume(...)
         if self.phase == self.ALL_HYBRID then
             if result.path then
                 -- start and goal near, just one phase, all hybrid, we are done
+                if self.constraints.terrainCheck then return self.constraints:terrainResult(result.path) end
                 return PathfinderResult(true, result.path)
             else
                 self:debug('all hybrid: no path found')
@@ -141,7 +142,7 @@ function HybridAStarWithAStarInTheMiddle:resume(...)
                 return PathfinderResult(true, nil, result.goalNodeInvalid, self.currentPathfinder:getHighestDistance(),
                         self.constraints)
             end
-            State3D.smooth(self.middlePath)
+            if self.constraints.terrainCheck then self.constraints:smoothPathForTerrain(self.middlePath) else State3D.smooth(self.middlePath) end
             State3D.setAllHeadings(self.middlePath)
             State3D.calculateTrailerHeadings(self.middlePath, self.hitchLength, true)
             return self:findPathFromStartToMiddle()
@@ -177,8 +178,9 @@ function HybridAStarWithAStarInTheMiddle:resume(...)
                 for i = 1, #result.path do
                     table.insert(self.path, result.path[i])
                 end
-                State3D.smooth(self.path)
+                if self.constraints.terrainCheck then self.constraints:smoothPathForTerrain(self.path) else State3D.smooth(self.path) end
                 self.constraints:showStatistics()
+                if self.constraints.terrainCheck then return self.constraints:terrainResult(self.path) end
                 return PathfinderResult(true, self.path)
             else
                 self:debug('middle to end: no path found')

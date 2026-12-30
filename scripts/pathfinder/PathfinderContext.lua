@@ -30,6 +30,8 @@ local context = PathfinderContext():maxFruitPercent(100):useFieldNum(10):vehicle
 ]]
 
 ---@class PathfinderContext
+---@field checkFieldTerrain function
+---@field _checkFieldTerrain boolean
 ---@field maxFruitPercent function
 ---@field offFieldPenalty function
 ---@field useFieldNum function
@@ -63,6 +65,9 @@ PathfinderContext = CpObject()
 PathfinderContext.defaultOffFieldPenalty = 7.5
 PathfinderContext.preferredPathAffinity = 5
 PathfinderContext.attributesToDefaultValue = {
+    -- Opt-in for field approaches only. Never infer this from being off a field:
+    -- road searches need their own surface model for bridges and overpasses.
+    ["checkFieldTerrain"] = false,
     -- If an 4 x 4 m area around a pathfinder node has more than this fruit, a penalty of 0.5 * actual fruit
     -- percentage will be applied to that node.
     -- TODO: check if the fruitValue returned by FSDensityMapUtil.getFruitArea() really is a percentage

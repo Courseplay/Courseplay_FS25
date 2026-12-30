@@ -1810,7 +1810,7 @@ function AIDriveStrategyCombineCourse:startSelfUnload(unloadStateAfterPathfindin
         self.unloadStateAfterPathfindingDoneForSelfUnload = unloadStateAfterPathfindingDoneForSelfUnload
 
         local fieldNum = CpFieldUtil.getFieldNumUnderVehicle(self.vehicle)
-        local context = PathfinderContext(self.vehicle):mustBeAccurate(true)
+        local context = PathfinderContext(self.vehicle):checkFieldTerrain(true):mustBeAccurate(true)
         context:allowReverse(self:getAllowReversePathfinding()):useFieldNum(fieldNum)
         -- use no field penalty around the trailer to encourage the pathfinder to bridge that gap between the field
         -- and the trailer
@@ -1869,7 +1869,7 @@ function AIDriveStrategyCombineCourse:returnToFieldworkAfterSelfUnload()
         self.pathfindingStartedAt = g_currentMission.time
         local fieldWorkCourse, ix = self:getRememberedCourseAndIx()
         self:debug('Return to fieldwork after self unload at waypoint %d', ix)
-        local context = PathfinderContext(self.vehicle):allowReverse(self:getAllowReversePathfinding())
+        local context = PathfinderContext(self.vehicle):checkFieldTerrain(true):allowReverse(self:getAllowReversePathfinding())
         local result
         self.pathfinder, result = PathfinderUtil.startPathfindingFromVehicleToWaypoint(
                 fieldWorkCourse, ix, self.settings.toolOffsetX:getValue(), 0, context)

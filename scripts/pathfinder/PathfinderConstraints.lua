@@ -75,6 +75,7 @@ function PathfinderConstraints:init(context)
     self.initialOffFieldPenalty = self.offFieldPenalty
     self.strictMode = false
     self.penaltyFactor = self.vehicle:getCpSettings().penaltyFactor:getValue()
+    self.terrainCheck = context._checkFieldTerrain and FieldTerrainCheck(self.vehicleData) or nil
     self:resetCounts()
     local areaToAvoidText = self.areaToAvoid and
             string.format('are to avoid %.1f x %.1f m', self.areaToAvoid.length, self.areaToAvoid.width) or 'none'
@@ -195,7 +196,8 @@ end
 ---@param node State3D
 ---@param ignoreTrailer boolean don't check the trailer
 ---@param offFieldValid boolean consider nodes well off the field valid even in strict mode
-function PathfinderConstraints:isValidNode(node, ignoreTrailer, offFieldValid)
+function PathfinderConstraints:isValidNode(node, ignoreTrailer, offFieldValid, predecessor)
+    if not self:isTerrainNodeValid(node, predecessor, ignoreTrailer) then return false end
     if not offFieldValid and self.strictMode then
         if not CpFieldUtil.isOnField(node.x, -node.y) then
             return false
@@ -241,6 +243,10 @@ function PathfinderConstraints:resetStrictMode()
 end
 
 function PathfinderConstraints:showStatistics()
+    if self.terrainCheck then
+        self.logger:debug(self.vehicle, 'Field terrain: rejected checks %d, native height queries %d',
+            self.terrainCheck.rejected, self.terrainCheck.queries)
+    end
     self.logger:debug(self.vehicle, 'Nodes: %d, Penalties: fruit: %d, off-field: %d, not owned field: %d, collisions: %d, trailer collisions: %d, area to avoid: %d, preferred path: %d',
             self.totalNodeCount, self.fruitPenaltyNodeCount, self.offFieldPenaltyNodeCount, self.notOwnedFieldPenaltyNodeCount,
             self.collisionNodeCount, self.trailerCollisionNodeCount, self.areaToAvoidPenaltyCount, self.preferredPathPenaltyCount)
@@ -258,4 +264,55 @@ end
 
 function PathfinderConstraints:getOffFieldPenaltyNodePercent()
     return self.totalNodeCount > 0 and (self.offFieldPenaltyNodeCount / self.totalNodeCount) or 0
+end
+
+--- The same terrain guard is used by precise, coarse, analytic and shortcut checks.
+function PathfinderConstraints:isTerrainNodeValid(node, predecessor, ignoreTrailer)
+    local check=self.terrainCheck
+    if not check then return true end
+    predecessor=predecessor or node.pred
+    ignoreTrailer=ignoreTrailer==true
+    local cached=node.cpTerrainResult
+    if cached and cached.check==check and cached.pred==predecessor and cached.ignoreTrailer==ignoreTrailer and
+            cached.x==node.x and cached.y==node.y and cached.t==node.t and cached.trailer==node.tTrailer then
+        return cached.valid
+    end
+    local valid,reason,value,x,z=check:node(node,predecessor,ignoreTrailer)
+    node.cpTerrainResult={check=check,pred=predecessor,ignoreTrailer=ignoreTrailer,x=node.x,y=node.y,
+        t=node.t,trailer=node.tTrailer,valid=valid}
+    if not valid then
+        check.rejected=check.rejected+1
+        if check.rejected<=8 then
+            self.logger:debug(self.vehicle,'Field terrain: reject %s %.2f at x=%.1f z=%.1f',reason,value,x,z)
+        end
+    end
+    return valid
+end
+
+function PathfinderConstraints:isTerrainSegmentValid(a,b)
+    return self:isTerrainNodeValid(b,a,true)
+end
+
+--- Smoothing must not reintroduce a terrain obstacle avoided by the search.
+--- Keep the original route if smoothing would cut across a bank or depression.
+function PathfinderConstraints:smoothPathForTerrain(path)
+    if not self.terrainCheck then State3D.smooth(path);return end
+    local positions={}
+    for i,node in ipairs(path) do positions[i]={x=node.x,y=node.y} end
+    State3D.smooth(path)
+    if not self.terrainCheck:path(path) then
+        for i,node in ipairs(path) do node.x,node.y=positions[i].x,positions[i].y end
+        self.logger:debug(self.vehicle,'Field terrain: keeping unsmoothed route')
+    end
+end
+
+function PathfinderConstraints:terrainResult(path)
+    if self.terrainCheck then
+        local valid,reason,value,x,z=self.terrainCheck:path(path)
+        if not valid then
+            self.logger:debug(self.vehicle,'Field terrain: final route rejected %s %.2f at x=%.1f z=%.1f',reason,value,x,z)
+            return PathfinderResult(true,nil,false,0,self)
+        end
+    end
+    return PathfinderResult(true,path)
 end

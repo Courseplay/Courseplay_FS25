@@ -112,8 +112,8 @@ function JumpPointSearch:initMotionPrimitives()
     end
 end
 
-function JumpPointSearch:isValidNode(node)
-    return self.constraints:isValidNode(node, true, true)
+function JumpPointSearch:isValidNode(node, predecessor)
+    return self.constraints:isValidNode(node, true, true, predecessor)
 end
 
 function JumpPointSearch:isPenaltyChanging(node, predecessor)
@@ -141,7 +141,7 @@ function JumpPointSearch:getNextPrimitives(node, primitive)
         if n.check then
             -- check if the neighbor is valid
             local neighborToCheck = State3D(node.x + n.check.x, node.y + n.check.y, n.check:heading())
-            if not self:isValidNode(neighborToCheck) or self:isPenaltyChanging(neighborToCheck, node) then
+            if not self:isValidNode(neighborToCheck, node) or self:isPenaltyChanging(neighborToCheck, node) then
                 -- we have a forced neighbor
                 table.insert(nextPrimitives, n.nextPrimitive)
                 forced = true
@@ -161,7 +161,7 @@ function JumpPointSearch:jump(node, primitive, recursionCounter)
     end
     local v = node + primitive
     local successor = State3D(v.x, v.y, primitive:heading())
-    if not self:isValidNode(successor) then
+    if not self:isValidNode(successor, node) then
         return nil
     end
     if self:isPenaltyChanging(successor, node) then

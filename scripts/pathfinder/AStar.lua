@@ -109,6 +109,9 @@ end
 ---@param n1 State3D
 ---@param n2 State3D
 function AStar:isObstacleBetween(n1, n2)
+    if self.constraints.terrainCheck and not self.constraints:isTerrainSegmentValid(n1,n2) then
+        return true
+    end
     return self:runForImmediatePoints(n1, n2,
             function(x, y)
                 local node = State3D(x, y, 0)

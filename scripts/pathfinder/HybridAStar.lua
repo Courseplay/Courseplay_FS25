@@ -668,7 +668,8 @@ function HybridAStar:run(start, goal, turnRadius, allowReverse, constraints, hit
             for _, primitive in ipairs(self.motionPrimitives:getPrimitives(pred)) do
                 ---@type State3D
                 local succ = self.motionPrimitives:createSuccessor(pred, primitive, self.hitchLength)
-                if succ:equals(self.goal, self.deltaPosGoal, self.deltaThetaGoal) then
+                if succ:equals(self.goal, self.deltaPosGoal, self.deltaThetaGoal) and
+                        (not self.constraints.terrainCheck or self.constraints:isTerrainNodeValid(succ)) then
                     succ.pred = succ.pred
                     self:debug('Successor at the goal (%d).', self.iterations)
                     self:debug('%s', succ)
@@ -680,7 +681,8 @@ function HybridAStar:run(start, goal, turnRadius, allowReverse, constraints, hit
                     -- ignore invalidity of a node in the first few iterations: this is due to the fact that sometimes
                     -- we end up being in overlap with another vehicle when we start the pathfinding and all we need is
                     -- an iteration or two to bring us out of that position
-                    if (self.ignoreValidityAtStart and self.iterations < 3) or self.constraints:isValidNode(succ) then
+                    if (not self.constraints.terrainCheck or self.constraints:isTerrainNodeValid(succ)) and
+                            ((self.ignoreValidityAtStart and self.iterations < 3) or self.constraints:isValidNode(succ)) then
                         succ:updateG(primitive, self.penaltyCache:get(succ, self.constraints))
                         local analyticSolutionCost = 0
                         if self.analyticSolverEnabled then
@@ -752,6 +754,9 @@ function HybridAStar:isPathValid(path)
         return false
     end
     for i, n in ipairs(path) do
+        if self.constraints.terrainCheck and not self.constraints:isTerrainNodeValid(n,path[i-1]) then
+            return false
+        end
         if not self.constraints:isValidAnalyticSolutionNode(n, true) then
             return false
         end

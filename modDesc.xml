@@ -191,6 +191,7 @@ Changelog 8.1.0.3
 		<sourceFile filename="scripts/pathfinder/HybridAStarWithAStarInTheMiddle.lua"/>
 		<sourceFile filename="scripts/pathfinder/JumpPointSearch.lua"/>
 		<sourceFile filename="scripts/pathfinder/PathfinderCollisionDetector.lua"/>
+		<sourceFile filename="scripts/pathfinder/FieldTerrainCheck.lua"/>
 		<sourceFile filename="scripts/pathfinder/PathfinderConstraints.lua"/>
 		<sourceFile filename="scripts/pathfinder/PathfinderContext.lua"/>
 		<sourceFile filename="scripts/pathfinder/PathfinderUtil.lua"/>

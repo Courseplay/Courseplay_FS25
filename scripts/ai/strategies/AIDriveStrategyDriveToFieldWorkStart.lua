@@ -155,7 +155,7 @@ function AIDriveStrategyDriveToFieldWorkStart:startCourseWithPathfinding(course,
     self:rememberCourse(course, ix)
     self:setFrontAndBackMarkers()
 
-    local context = PathfinderContext(self.vehicle)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true)
     context:maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
     -- if there is fruit at the target, create an area around it where the pathfinder ignores the fruit
     -- so there's no penalty driving there. This is to speed up pathfinding when start harvesting for instance

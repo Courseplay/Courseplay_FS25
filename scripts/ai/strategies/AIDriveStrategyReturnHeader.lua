@@ -211,7 +211,7 @@ function AIDriveStrategyReturnHeader:startPathToGoal(nextState, offset)
     self.pathNextState, self.pathGoalOffset = nextState, offset
     self.debugSnapshot = nil
     self:changeState(self.states.WAITING_FOR_PATHFINDER)
-    local context = PathfinderContext(self.vehicle):allowReverse(false):mustBeAccurate(true)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true):allowReverse(false):mustBeAccurate(true)
     context:offFieldPenalty(0):ignoreFruit(not self.settings.avoidFruit:getValue())
     if nextState == self.states.DRIVING_TO_TRAILER then
         -- Leave room to go around the wagon before committing to the final straight approach.

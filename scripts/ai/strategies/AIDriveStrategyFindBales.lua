@@ -469,7 +469,7 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
     local objectsToIgnore = self:getBalesToIgnore()
     -- ignore the target bale, we actually want to hit it, there really is no reason to trigger collisions with it
     table.insert(objectsToIgnore, bale:getBaleObject())
-    local context = PathfinderContext(self.vehicle):objectsToIgnore(objectsToIgnore)
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true):objectsToIgnore(objectsToIgnore)
     context:allowReverse(false):maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
     table.insert(self.balesTried, bale)
     self.pathfinderController:registerListeners(self, self.onPathfindingFinished, nil,
@@ -511,7 +511,7 @@ function AIDriveStrategyFindBales:startPathfindingToStartMarker()
     self.baleApproachStartIx=nil
     self.ppc:setNormalLookaheadDistance()
     self.state = self.states.DRIVING_TO_START_MARKER
-    local context = PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore())
+    local context = PathfinderContext(self.vehicle):checkFieldTerrain(true):objectsToIgnore(self:getBalesToIgnore())
     context:allowReverse(false):maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
     self.pathfinderController:findPathToNode(context, self.invertedStartPositionMarkerNode,
             self.invertedGoalPositionOffset, -1.5 * AIUtil.getLength(self.vehicle), 2)
