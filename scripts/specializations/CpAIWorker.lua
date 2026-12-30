@@ -108,7 +108,8 @@ function CpAIWorker:onLoadFinished()
 end
 
 function CpAIWorker:onLeaveVehicle(wasEntered)
-    if wasEntered then
+    -- Vehicle deletion can also make the player leave; its jobs no longer need syncing.
+    if wasEntered and not self.isDeleting and not self.isDeleted then
         CpJobSyncOnLeaveEvent.sendEvent(self)
     end
 end
