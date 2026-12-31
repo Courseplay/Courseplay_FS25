@@ -45,6 +45,7 @@ function DevHelper:removedSelectedVehicle()
 end
 
 function DevHelper:update()
+    self:updateTerrainPreview()
     if not self.isEnabled then
         return
     end
@@ -236,6 +237,7 @@ function DevHelper:fillDisplayData()
 end
 
 function DevHelper:draw()
+    self:drawTerrainPreview()
     if not self.isEnabled then
         return
     end
@@ -539,5 +541,163 @@ function DevHelper:drawSiloDropDebug()
         Utils.renderTextAtWorldPosition(p.x,p.y+2.2,p.z,
             string.format('ABSATZ %.2f m / %.1f m: %s',data.risk.drop,data.risk.span,data.confirmed and 'BREMSEN / RUECKFAHRT' or 'PRUEFEN'),
             getCorrectTextSize(.014),0)
+    end
+end
+
+-- Diagnostic preview, deliberately independent of AI state, field boundaries and
+-- collision boxes. It calls the real terrain profile check but never supplies a
+-- result to a driver/pathfinder. Yellow means direction-dependent, not impassable.
+-- Fixed bounded grid, amortized over frames, no network state or savegame changes.
+function DevHelper:toggleTerrainPreview(radius, width)
+    local mission = g_currentMission
+    if not mission or not mission.missionDynamicInfo or mission.missionDynamicInfo.isMultiplayer then
+        return 'cpTerrainDebug: nur im Singleplayer verfuegbar.'
+    end
+    if radius == nil and self.terrainPreviewEnabled then
+        self.terrainPreviewEnabled, self.terrainPreview = false, nil
+        return 'cpTerrainDebug: aus.'
+    end
+    local r, w = tonumber(radius), tonumber(width)
+    if (radius ~= nil and (not r or r ~= r or r == math.huge or r == -math.huge)) or
+            (width ~= nil and (not w or w ~= w or w == math.huge or w == -math.huge)) then
+        return 'cpTerrainDebug [Radius 8-30 m] [Pruefbreite 2-8 m]'
+    end
+    self.terrainPreviewRadius = math.max(8, math.min(30, r or 20))
+    self.terrainPreviewWidth = w and math.max(2, math.min(8, w)) or nil
+    self.terrainPreviewEnabled, self.terrainPreview = true, nil
+    return 'cpTerrainDebug: an. Gruen=4 Richtungen frei, Gelb=teilweise gesperrt, Rot=4 gesperrt; erneut ohne Zahlen=aus.'
+end
+
+function DevHelper:getTerrainPreviewObserver()
+    local vehicle = CpUtil.getCurrentVehicle()
+    if vehicle and vehicle.rootNode and entityExists(vehicle.rootNode) then
+        local x, _, z = getWorldTranslation(vehicle.rootNode)
+        -- Native width + 0.5 m total preview margin. This is a declared test width,
+        -- not a rescan of the entire articulated rig or an exact PF pose footprint.
+        return x, z, self.terrainPreviewWidth or ((vehicle.size and vehicle.size.width or 2.5) + 0.5)
+    end
+    local system = g_currentMission.playerSystem
+    local player = system and system:getLocalPlayer()
+    local node = player and player:getCurrentCameraNode()
+    if node and entityExists(node) then
+        local x, _, z = getWorldTranslation(node)
+        return x, z, self.terrainPreviewWidth or 3
+    end
+end
+
+function DevHelper:sampleTerrainPreview(check, x, z, width)
+    local cell = {x=x, z=z, h=check:height(x,z), failed=0, grade=0, cross=0, change=0}
+    local half = math.max(1, math.min(4, width / 2))
+    for i=0,3 do
+        local heading = i * math.pi / 4
+        -- Four global axes also cover their opposite directions: profile uses
+        -- absolute gradients. Exactly the same acceptance rule as coarse search.
+        local ok, reason, value = check:profile(x,z,heading,half)
+        if not ok then
+            cell.failed = cell.failed + 1
+            if not cell.reason then cell.reason, cell.value = reason, value end
+        end
+        -- Read all metrics for the visual explanation, even if profile returned
+        -- early. Heights are served by this preview's own bounded cache.
+        local fx, fz = math.cos(heading), -math.sin(heading)
+        local lx, lz = fz, -fx
+        local a, b = check:height(x-fx,z-fz), check:height(x+fx,z+fz)
+        cell.grade = math.max(cell.grade, math.abs(cell.h-a), math.abs(b-cell.h))
+        cell.change = math.max(cell.change, math.abs(b-2*cell.h+a))
+        cell.cross = math.max(cell.cross, math.abs(check:height(x+lx*half,z+lz*half)-cell.h)/half,
+            math.abs(check:height(x-lx*half,z-lz*half)-cell.h)/half)
+    end
+    -- Store sampled corner heights once, rather than doing terrain queries every
+    -- draw frame. Subdivided cell edges show the terrain mesh being tested.
+    cell.points = {}
+    for _, offset in ipairs({{-1,-1},{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0}}) do
+        local px,pz=x+offset[1]*0.85,z+offset[2]*0.85
+        table.insert(cell.points,{x=px,z=pz,y=check:height(px,pz)+0.15})
+    end
+    return cell
+end
+
+function DevHelper:updateTerrainPreview()
+    if not self.terrainPreviewEnabled then return end
+    local mission = g_currentMission
+    if not mission or not mission.missionDynamicInfo or mission.missionDynamicInfo.isMultiplayer then
+        self.terrainPreviewEnabled, self.terrainPreview = false, nil
+        return
+    end
+    local x,z,width = self:getTerrainPreviewObserver()
+    if not x then return end
+    width = math.max(2,math.min(8,width))
+    local scan = self.terrainPreview
+    if not scan or (x-scan.x)^2+(z-scan.z)^2>36 or math.abs(width-scan.width)>0.05 then
+        local steps = math.floor(self.terrainPreviewRadius/2)
+        scan = {x=math.floor(x/2)*2,z=math.floor(z/2)*2,width=width,steps=steps,
+            cells={},next=0,total=(2*steps+1)^2,check=FieldTerrainCheck({}),counts={0,0,0}}
+        self.terrainPreview = scan
+    end
+    -- At maximum radius this is 961 cells, at most 24 new cells per frame.
+    for _=1,24 do
+        if scan.next>=scan.total then break end
+        local row=2*scan.steps+1
+        local sx=scan.x+(scan.next%row-scan.steps)*2
+        local sz=scan.z+(math.floor(scan.next/row)-scan.steps)*2
+        local cell=self:sampleTerrainPreview(scan.check,sx,sz,scan.width)
+        table.insert(scan.cells,cell)
+        local category=cell.failed==0 and 1 or (cell.failed==4 and 3 or 2)
+        scan.counts[category]=scan.counts[category]+1
+        scan.next=scan.next+1
+    end
+    if scan.next==scan.total and not scan.reported then
+        scan.reported=true
+        CpUtil.info('Terrain preview: center x=%.1f z=%.1f, test width=%.2f m; green=%d yellow=%d red=%d, height queries=%d',
+            scan.x,scan.z,scan.width,scan.counts[1],scan.counts[2],scan.counts[3],scan.check.queries)
+    end
+    local closest,distance
+    for _,cell in ipairs(scan.cells) do
+        local d=(x-cell.x)^2+(z-cell.z)^2
+        if not distance or d<distance then closest,distance=cell,d end
+    end
+    scan.closest=closest
+end
+
+function DevHelper:drawTerrainPreview()
+    if not self.terrainPreviewEnabled then return end
+    local mission = g_currentMission
+    if not mission or not mission.missionDynamicInfo or mission.missionDynamicInfo.isMultiplayer then return end
+    local scan = self.terrainPreview
+    if not scan then return end
+    for _,cell in ipairs(scan.cells) do
+        local r,g,b = 0.1,0.8,0.15
+        if cell.failed==4 then r,g,b=1,0.1,0.1
+        elseif cell.failed>0 then r,g,b=1,0.8,0.05 end
+        for i,a in ipairs(cell.points) do
+            local p=cell.points[i%#cell.points+1]
+            DebugUtil.drawDebugLine(a.x,a.y,a.z,p.x,p.y,p.z,r,g,b)
+        end
+        if cell.failed>0 then
+            local a,c=cell.points[1],cell.points[5]
+            DebugUtil.drawDebugLine(a.x,a.y,a.z,c.x,c.y,c.z,r,g,b)
+        end
+    end
+    -- Thin white post at the nearest sample lets the player compare the queried
+    -- terrain surface with the visible mound/depression, including when on foot.
+    local cell=scan.closest
+    if cell then
+        DebugUtil.drawDebugLine(cell.x,cell.h+0.15,cell.z,cell.x,cell.h+1.5,cell.z,1,1,1)
+        Utils.renderTextAtWorldPosition(cell.x,cell.h+1.7,cell.z,
+            string.format('Terrain %.2f m | gesperrt %d/4',cell.h,cell.failed),getCorrectTextSize(0.013),0)
+    end
+    setTextAlignment(RenderText.ALIGN_LEFT)
+    setTextBold(false)
+    setTextColor(1,1,1,1)
+    local function text(y,s)renderText(0.02,y,getCorrectTextSize(0.013),s)end
+    text(0.94,'CP Terrain-Vorschau (SP): Gruen=4 Richtungen frei | Gelb=teilweise gesperrt | Rot=4 gesperrt')
+    text(0.92,string.format('2-m-Raster, Pruefbreite %.2f m, %d/%d Punkte. Nur Terrain; keine Kollisions-/Fahrspur!',scan.width,scan.next,scan.total))
+    text(0.90,string.format('Grenzen: Steigung %.0f%% | Quer %.0f%% | Kuppe/Senke %.0f Prozentpunkte auf 1 m',
+        FieldTerrainCheck.MAX_GRADE*100,FieldTerrainCheck.MAX_CROSS_GRADE*100,FieldTerrainCheck.MAX_GRADE_CHANGE*100))
+    if cell then
+        text(0.88,string.format('Naechster Punkt x=%.1f z=%.1f: max. Steigung %.1f%% | Quer %.1f%% | Wechsel %.1f pp | Hoehe %.2f m',
+            cell.x,cell.z,cell.grade*100,cell.cross*100,cell.change*100,cell.h))
+        local names={grade='Steigung',['cross grade']='Querneigung',['crest/dip']='Kuppe/Senke'}
+        text(0.86,'Erster Ablehnungsgrund hier: '..(names[cell.reason] or 'keiner in den vier Pruefrichtungen'))
     end
 end

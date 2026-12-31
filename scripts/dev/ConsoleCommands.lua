@@ -14,6 +14,7 @@ CpConsoleCommands.commands = {
 	{ 'printAiPageVariable', 'Print a in game menu ai page variable.', 'printAiPageVariable' },
 	{ 'cpLoadFile', 'Load a lua file', 'loadFile' },
 	{ 'cpToggleDevHelper', 'Toggle development helper visual debug info', 'cpToggleDevHelper' },
+    { 'cpTerrainDebug', 'SP terrain preview: toggle, or cpTerrainDebug <radius 8-30 m> <test width 2-8 m>', 'cpTerrainDebug' },
 	{ 'cpSaveAllFields', 'Save all fields of the map to an XML file for offline debugging', 'cpSaveAllFields' },
 	{ 'cpSaveAllVehiclePositions', 'Save the position of all vehicles', 'cpSaveAllVehiclePositions' },
 	{ 'cpRestoreAllVehiclePositions', 'Restore the position of all vehicles', 'cpRestoreAllVehiclePositions' },
@@ -278,5 +279,11 @@ end
 
 
 
+
+
+--- Standalone SP preview; do not enable the other dev-helper collision overlays.
+function CpConsoleCommands:cpTerrainDebug(radius, width)
+    return g_devHelper:toggleTerrainPreview(radius, width)
+end
 
 g_consoleCommands = CpConsoleCommands()
