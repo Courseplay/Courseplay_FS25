@@ -490,7 +490,10 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
             local plan=self.baleApproach
             if not plan or not planner:validatePlan(plan,constraints) then
                 self:debug('Bale approach: receiving line blocked, trying another bale')
-                return nil,PathfinderResult(true,nil,false)
+                -- This rejects the receiving line at the target, not the vehicle's
+                -- starting position. Do not trigger the obstacle-at-start reverse
+                -- handler: try the next bale through the bounded retry flow.
+                return nil,PathfinderResult(true,nil,true)
             end
             self:debug('Bale approach: bale=%d offset=%.1f correction=%.1f straight=%.1f edge=%s heading=%.1f',
                 bale:getId(),plan.offset,plan.correction,plan.lead,tostring(plan.edge),math.deg(plan.goal.t))

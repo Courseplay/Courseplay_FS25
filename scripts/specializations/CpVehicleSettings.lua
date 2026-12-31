@@ -31,6 +31,9 @@ function CpVehicleSettings.initSpecialization()
     -- Debug 
     schema:register(XMLValueType.BOOL,"vehicles.vehicle(?)" .. CpVehicleSettings.KEY .. "#debugActive", "Vehicle debug active ?", true)
 
+    schema:register(XMLValueType.BOOL, "vehicles.vehicle(?)" .. CpVehicleSettings.KEY ..
+        "#baleCollectorOffsetUserSet", "Bale pickup offset was explicitly set by the player")
+
     CpVehicleSettings.loadSettingsSetup()
 
     CpVehicleSettings.registerConsoleCommands()
@@ -97,7 +100,23 @@ end
 function CpVehicleSettings:onLoad(savegame)
     local spec = self.spec_cpVehicleSettings
     spec.userSettings = {}
+    -- Loading a saved value is not a player edit. In particular an old saved
+    -- default of 0 must not prevent measuring a side-mounted pickup.
+    spec.settingAutomaticBaleCollectorOffset = true
     CpVehicleSettings.loadSettings(self, savegame)
+    spec.settingAutomaticBaleCollectorOffset = nil
+    local userSet
+    if savegame and not savegame.resetVehicles then
+        userSet = savegame.xmlFile:getValue(savegame.key .. CpVehicleSettings.KEY ..
+            "#baleCollectorOffsetUserSet")
+    end
+    if userSet == nil then
+        -- Legacy saves have no provenance. Replace their untouched zero default,
+        -- but conservatively retain nonzero values which may be player settings.
+        local loaded = spec.baleCollectorOffset.loadedValue
+        userSet = loaded ~= nil and math.abs(loaded) > 0.051
+    end
+    spec.baleCollectorValueEdited = userSet == true
 end
 
 --- Resets the tool offset to a saved value after all implements are loaded and attached.
@@ -111,7 +130,12 @@ function CpVehicleSettings:onUpdate()
         --- TODO: Maybe consider a more generic approach in the future.
         spec.toolOffsetX:resetToLoadedValue()
         spec.bunkerSiloWorkWidth:resetToLoadedValue()
-        spec.baleCollectorOffset:resetToLoadedValue()
+        -- Loading/restoring must not emit a manual-edit event, especially on a
+        -- joining client. The server subsequently publishes the automatic value.
+        if spec.baleCollectorOffset.loadedValue ~= nil then
+            spec.baleCollectorOffset:setFloatValue(spec.baleCollectorOffset.loadedValue, 0.001, true)
+        end
+        CpVehicleSettings.setAutomaticBaleCollectorOffset(self, nil, true)
         spec.raiseImplementLate:resetToLoadedValue()
         spec.lowerImplementEarly:resetToLoadedValue()
         spec.bunkerSiloWorkWidth:resetToLoadedValue()
@@ -215,6 +239,7 @@ function CpVehicleSettings:onReadStream(streamId, connection)
     for i, setting in ipairs(spec.settings) do 
         setting:readStream(streamId, connection)
     end
+    spec.baleCollectorValueEdited = streamReadBool(streamId)
 end
 
 function CpVehicleSettings:onWriteStream(streamId, connection)
@@ -222,6 +247,7 @@ function CpVehicleSettings:onWriteStream(streamId, connection)
     for i, setting in ipairs(spec.settings) do 
         setting:writeStream(streamId, connection)
     end
+    streamWriteBool(streamId, spec.baleCollectorValueEdited == true)
 end
 
 function CpVehicleSettings:cpSaveUserSettingValue(userId, name, value)
@@ -281,6 +307,7 @@ function CpVehicleSettings:saveToXMLFile(xmlFile, baseKey, usedModNames)
     --- Saves the settings.
     CpSettingsUtil.saveToXmlFile(spec.settings, xmlFile, 
         baseKey .. CpVehicleSettings.SETTINGS_KEY, self, nil)
+    xmlFile:setValue(baseKey .. "#baleCollectorOffsetUserSet", spec.baleCollectorValueEdited == true)
     --- Saves the user settings for multiplayer.
     local ix = 0
     for userId, settings in pairs(spec.userSettings) do 
@@ -463,21 +490,17 @@ function CpVehicleSettings:isBaleCollectorOffsetVisible()
 end
 
 function CpVehicleSettings:setAutomaticBaleCollectorOffset(noEventSend, keepPlayerValue)
-    if not self.isServer then return end
+    -- Attachment/ready-state initialization is server-owned. Explicit reset to
+    -- default may also originate from a client and uses the normal settings event.
+    if keepPlayerValue and not self.isServer then return end
     local spec = self.spec_cpVehicleSettings
     local setting = spec.baleCollectorOffset
-    if keepPlayerValue then
-        -- Loaded/copied/network values are authoritative. In-session edits also
-        -- survive attachment and work-position changes; reset-to-default is explicit.
-        if setting.loadedValue ~= nil or spec.baleCollectorValueEdited then return end
-        if spec.baleCollectorAutoValue ~= nil and
-                math.abs(setting:getValue()-spec.baleCollectorAutoValue)>0.051 then return end
-    end
+    if keepPlayerValue and spec.baleCollectorValueEdited then return end
+    -- Priority: explicit player value, then vehicle config, then measured pickup.
+    -- loadedValue alone cannot distinguish an automatic default from a user edit.
     local offset, source = BaleApproachPlanner.getDefaultOffset(self)
-    if not keepPlayerValue then
-        setting.loadedValue = nil
-        spec.baleCollectorValueEdited = nil
-    end
+    setting.loadedValue = nil
+    spec.baleCollectorValueEdited = false
     offset = math.max(-10,math.min(10,math.floor(offset*10+0.5)/10))
     spec.settingAutomaticBaleCollectorOffset = true
     setting:setFloatValue(offset, nil, noEventSend)

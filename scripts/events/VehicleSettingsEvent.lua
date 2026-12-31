@@ -24,6 +24,10 @@ function VehicleSettingsEvent:readStream(streamId, connection)
 	local name = streamReadString(streamId)
 	local setting = self.vehicle:getCpSettings()[name]
 	setting:readStream(streamId, connection)
+    if setting == self.vehicle:getCpSettings().baleCollectorOffset then
+        -- Preserve automatic/manual provenance, including an explicit manual 0.
+        self.vehicle.spec_cpVehicleSettings.baleCollectorValueEdited = streamReadBool(streamId)
+    end
 	self:run(connection, setting);
 end
 
@@ -33,6 +37,9 @@ function VehicleSettingsEvent:writeStream(streamId, connection)
 	NetworkUtil.writeNodeObject(streamId, self.vehicle)
 	streamWriteString(streamId, self.setting:getName())
 	self.setting:writeStream(streamId, connection)
+    if self.setting == self.vehicle:getCpSettings().baleCollectorOffset then
+        streamWriteBool(streamId, self.vehicle.spec_cpVehicleSettings.baleCollectorValueEdited == true)
+    end
 end
 
 --- Runs the event on the receiving end of the event.
