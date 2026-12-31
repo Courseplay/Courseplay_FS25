@@ -133,15 +133,11 @@ function PipeController:needToOpenPipe()
     return self.pipeSpec.numStates > 1
 end
 
-function PipeController:openPipe(reason)
+function PipeController:openPipe()
     if self:needToOpenPipe() and self.implement:getIsPipeStateChangeAllowed(PipeController.PIPE_STATE_OPEN) and
             self.pipeSpec.currentState ~= PipeController.PIPE_STATE_MOVING and
             self.pipeSpec.currentState ~= PipeController.PIPE_STATE_OPEN then
-        self:debug('Opening pipe, reason=%s', reason or 'unspecified caller')
-        if reason == 'normal combine trailer in range' and CpDebug:isChannelActive(CpDebug.DBG_IMPLEMENTS,self.vehicle) then
-            local _,trailer=self:isFillableTrailerInRange()
-            self:debug('Pipe open receiver: %s, fillType=%s',trailer and CpUtil.getName(trailer) or 'none',tostring(self:getFillType()))
-        end
+        self:debug('Opening pipe')
         self.implement:setPipeState(PipeController.PIPE_STATE_OPEN)
     end
 end
