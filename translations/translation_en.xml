@@ -1157,5 +1157,12 @@ Now your selection should look similar to the image.
     <text name="CP_global_setting_savedFieldScope_tooltip" text="Show all saved field boundaries or only those for this savegame/server. Saving again assigns them to the current savegame."/>
     <text name="CP_libraryScope_all" text="All"/>
     <text name="CP_libraryScope_savegame" text="This savegame / server"/>
+    <!---->
+    <!--Bale field unloading-->
+    <!---->
+    <text name="CP_baleFinderJobParameters_useFieldUnload_tooltip" text="Unload at the marked position when full and at the end of work, using the native loader unloading sequence."/>
+    <text name="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip" text="Rear of loader and forward direction when unloading. An existing bale row is extended. Leave space for approach and forward clearance."/>
+    <text name="CP_baleFinderJobParameters_unloadUnsupported" text="Field unloading requires one supported native bale loader directly attached to the vehicle."/>
+    <text name="CP_baleFinderJobParameters_unloadPositionMissing" text="Please set the bale unloading position and direction."/>
   </texts>
 </l10n>
