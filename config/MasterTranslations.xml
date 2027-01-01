@@ -3468,4 +3468,23 @@ TPS extension
             <Text language="en"><![CDATA[This savegame / server]]></Text>
         </Translation>
     </Category>
+
+	<Category name="Bale field unloading">
+		<Translation name="CP_baleFinderJobParameters_useFieldUnload_tooltip">
+			<Text language="de"><![CDATA[Bei vollem Sammler und am Arbeitsende zur Ablage fahren, rückwärts ausrichten und mit der normalen Gerätefunktion abladen.]]></Text>
+			<Text language="en"><![CDATA[Unload at the marked position when full and at the end of work, using the native loader unloading sequence.]]></Text>
+		</Translation>
+		<Translation name="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip">
+			<Text language="de"><![CDATA[Position des Sammlerhecks und Vorwärtsrichtung beim Abladen. Eine bestehende Ballenreihe wird verlängert. Freie Anfahrt und Platz zum Vorfahren vorsehen.]]></Text>
+			<Text language="en"><![CDATA[Rear of loader and forward direction when unloading. An existing bale row is extended. Leave space for approach and forward clearance.]]></Text>
+		</Translation>
+		<Translation name="CP_baleFinderJobParameters_unloadUnsupported">
+			<Text language="de"><![CDATA[Feldablage benötigt einen einzelnen unterstützten Ballensammler direkt am Fahrzeug.]]></Text>
+			<Text language="en"><![CDATA[Field unloading requires one supported native bale loader directly attached to the vehicle.]]></Text>
+		</Translation>
+		<Translation name="CP_baleFinderJobParameters_unloadPositionMissing">
+			<Text language="de"><![CDATA[Bitte Ablageposition und Richtung für die Ballen festlegen.]]></Text>
+			<Text language="en"><![CDATA[Please set the bale unloading position and direction.]]></Text>
+		</Translation>
+	</Category>
 </Translations>

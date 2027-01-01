@@ -260,6 +260,47 @@ function CpBaleFinderJobParameters:hasBaleLoader()
     return true
 end
 
+--- First version: one native loader, directly behind the towing vehicle.
+--- Bale packers, autoload mods and multiple/dolly combinations keep their existing behaviour.
+function CpBaleFinderJobParameters.getFieldUnloadLoader(vehicle)
+    if not vehicle then return nil end
+    local loader
+    for _, child in pairs(vehicle:getChildVehicles()) do
+        if child.spec_baleWrapper or child.spec_aPalletAutoLoader or child.spec_universalAutoload then return nil end
+        local spec = child.spec_baleLoader
+        if spec then
+            if loader or spec.fullAutomaticUnloading or
+                    (spec.balePacker and spec.balePacker.node ~= nil) or
+                    not child.getLoadedBales or not child.getIsAutomaticBaleUnloadingAllowed then return nil end
+            loader = child
+        end
+    end
+    if loader and loader:getAttacherVehicle() == vehicle and AIUtil.canReverse(vehicle) then return loader end
+end
+
+function CpBaleFinderJobParameters:isFieldUnloadDisabled()
+    -- A saved enabled value must remain switchable OFF after changing tools.
+    return self:isCpActive() or (not self.useFieldUnload:getValue() and
+        self.getFieldUnloadLoader(self.job:getVehicle()) == nil)
+end
+
+function CpBaleFinderJobParameters:isFieldUnloadPositionSelectorDisabled()
+    return self:isCpActive() or self.getFieldUnloadLoader(self.job:getVehicle()) == nil or
+        not self.useFieldUnload:getValue()
+end
+
+function CpBaleFinderJobParameters:getFieldUnloadError(fieldPolygon)
+    if not self.useFieldUnload:getValue() then return nil end
+    if not self.getFieldUnloadLoader(self.job:getVehicle()) then return 'CP_baleFinderJobParameters_unloadUnsupported' end
+    local x,z = self.fieldUnloadPosition:getPosition()
+    local angle = self.fieldUnloadPosition:getAngle()
+    if x == nil or z == nil or angle == nil then return 'CP_baleFinderJobParameters_unloadPositionMissing' end
+    if fieldPolygon and not CpMathUtil.isPointInPolygon(fieldPolygon,x,z) and
+            not CpMathUtil.isWithinDistanceToPolygon(fieldPolygon,x,z,40) then
+        return 'CP_error_fieldUnloadPosition_too_far_away_from_field'
+    end
+end
+
 --- AI parameters for the bale finder job.
 ---@class CpCombineUnloaderJobParameters : CpJobParameters
 ---@field useGiantsUnload AIParameterBooleanSetting

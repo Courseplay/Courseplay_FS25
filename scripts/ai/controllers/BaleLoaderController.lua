@@ -125,3 +125,45 @@ end
 function BaleLoaderController:isReadyToLoadNextBale()
     return false
 end
+--- Use the native server-side button handler, not startAutomaticBaleUnloading:
+--- that input helper uses g_client and is not safe on a dedicated server.
+--- doStateChange broadcasts the native animation/mount events itself.
+function BaleLoaderController:prepareForFieldUnload()
+    local spec = self.baleLoaderSpec
+    if self:isGrabbingBale() or spec.grabberIsMoving or spec.emptyState ~= BaleLoader.EMPTY_NONE then return false end
+    if not BaleLoader.getAllowsStartUnloading(self.baleLoader) then return false end
+    if spec.isInWorkPosition then
+        self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_WORK_TRANSPORT)
+        return false
+    end
+    return not spec.grabberIsMoving
+end
+
+function BaleLoaderController:startFieldUnloading()
+    if not self.baleLoader.isServer or not self.baleLoader:getIsAutomaticBaleUnloadingAllowed() then return false end
+    self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
+    return true
+end
+
+function BaleLoaderController:updateFieldUnloading()
+    local spec = self.baleLoaderSpec
+    if spec.emptyState == BaleLoader.EMPTY_WAIT_TO_DROP then
+        self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
+    elseif spec.emptyState == BaleLoader.EMPTY_WAIT_TO_SINK then
+        -- Forward creep is needed while the released bales are still under
+        -- the platform. Let GIANTS decide when lowering is allowed.
+        if not spec.unloadingMover.isActive and
+                not self.baleLoader:getIsAnimationPlaying(spec.animations.releaseFrontPlatform) then
+            self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
+        end
+        return 1
+    elseif spec.emptyState == BaleLoader.EMPTY_WAIT_TO_REDO then
+        self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
+    end
+    return 0
+end
+
+function BaleLoaderController:isFieldUnloadingFinished()
+    return not self:hasBales() and self.baleLoaderSpec.emptyState == BaleLoader.EMPTY_NONE and
+        not self.baleLoaderSpec.grabberIsMoving
+end

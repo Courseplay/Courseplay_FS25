@@ -26,4 +26,12 @@
 			</Texts>
 		</Setting>
 	</SettingSubTitle>
+    <SettingSubTitle title="CP_combineUnloaderJobParameters_subTitle_fieldUnload" prefix="false">
+        <Setting classType="AIParameterBooleanSetting" name="useFieldUnload" defaultBool="false"
+            title="CP_combineUnloaderJobParameters_useFieldUnload_title"
+            tooltip="CP_baleFinderJobParameters_useFieldUnload_tooltip" isDisabled="isFieldUnloadDisabled"/>
+        <Setting classType="CpAIParameterPositionAngle" name="fieldUnloadPosition" positionParameterType="UNLOAD"
+            title="CP_combineUnloaderJobParameters_fieldUnloadPosition_title"
+            tooltip="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip" isDisabled="isFieldUnloadPositionSelectorDisabled"/>
+    </SettingSubTitle>
 </Settings>

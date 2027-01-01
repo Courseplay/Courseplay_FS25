@@ -27,7 +27,8 @@ function CpAIJobBaleFinder:getIsAvailableForVehicle(vehicle, cpJobsAllowed)
 end
 
 function CpAIJobBaleFinder:getCanStartJob()
-	return self:getVehicle():cpGetFieldPolygon() ~= nil
+	local polygon = self:getVehicle():cpGetFieldPolygon()
+    return polygon ~= nil and self.cpJobParameters:getFieldUnloadError(polygon) == nil
 end
 
 function CpAIJobBaleFinder:applyCurrentState(vehicle, mission, farmId, isDirectStart, isStartPositionInvalid)
@@ -59,6 +60,8 @@ function CpAIJobBaleFinder:validate(farmId)
 	if vehicle then 
 		vehicle:applyCpBaleFinderJobParameters(self)
 	end
+    local unloadError = self.cpJobParameters:getFieldUnloadError()
+    if unloadError then return false, g_i18n:getText(unloadError) end
 	--------------------------------------------------------------
 	--- Validate field setup
 	--------------------------------------------------------------
@@ -71,6 +74,8 @@ function CpAIJobBaleFinder:onFieldBoundaryDetectionFinished(vehicle, fieldPolygo
 	if fieldPolygon then
 		self.selectedFieldPlot:setWaypoints(fieldPolygon)
 		self.selectedFieldPlot:setVisible(true)
+        local unloadError = self.cpJobParameters:getFieldUnloadError(fieldPolygon)
+        if unloadError then return self:callFieldBoundaryDetectionFinishedCallback(false, unloadError) end
 		self:callFieldBoundaryDetectionFinishedCallback(true)
 	else
 		self.selectedFieldPlot:setVisible(false)
