@@ -52,8 +52,16 @@ function BaleApproachPlanner:init(vehicle, radius, polygon, offset)
             self.minX, self.maxX, self.front = math.min(self.minX,rx), math.max(self.maxX,rx), math.max(self.front,rz)
         end
     end
-    -- Enough settling distance for short tools, bounded for narrow field corners.
-    self.lead = math.min(7, math.max(3, 2 + math.abs(self.pickup and self.pickup.z or -3)*0.4))
+    -- An attached rear pickup needs time to straighten after the tractor has
+    -- joined its offset receiving line. The old ~4 m line often brought the
+    -- tractor into position while the wrapper was still crossing the bale line.
+    -- Use the measured straight pickup reach as a bounded settling heuristic;
+    -- front/self-propelled pickups retain their existing shorter approach.
+    if self.pickup and self.pickup.object ~= vehicle and self.pickup.z < 0 then
+        self.lead = math.min(10, math.max(6, 2 + math.abs(self.pickup.z)*1.5))
+    else
+        self.lead = math.min(7, math.max(3, 2 + math.abs(self.pickup and self.pickup.z or -3)*0.4))
+    end
 end
 
 function BaleApproachPlanner:nearestEdge(x,z)
