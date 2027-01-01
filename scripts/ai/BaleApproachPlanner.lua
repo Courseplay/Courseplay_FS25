@@ -3,6 +3,10 @@
 BaleApproachPlanner = CpObject()
 
 BaleApproachPlanner.MAX_CANDIDATES = 8
+-- Clearance beyond the native tractor size box and bale footprint. Ten cm
+-- proved too tight for small tracking/steering deviations during pickup.
+-- The existing grabber tolerance still caps any temporary lateral correction.
+BaleApproachPlanner.TRACTOR_CLEARANCE = 0.3
 
 function BaleApproachPlanner.getPickup(vehicle)
     for _, object in ipairs(vehicle:getChildVehicles()) do
@@ -95,7 +99,8 @@ function BaleApproachPlanner:isTractorClear(bale, offset)
     if self.pickup and self.pickup.z>self.front+0.2 then return true end
     local baleRadius=math.max(0.1,bale:getSafeDistance()-0.2)
     local baleX=-offset
-    return baleX+baleRadius+0.1<=self.minX+0.001 or baleX-baleRadius-0.1>=self.maxX-0.001
+    local clearance = BaleApproachPlanner.TRACTOR_CLEARANCE
+    return baleX+baleRadius+clearance<=self.minX+0.001 or baleX-baleRadius-clearance>=self.maxX-0.001
 end
 
 function BaleApproachPlanner:getCorrection(bale, configured)
