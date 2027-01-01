@@ -1,6 +1,34 @@
--- Temporary diagnostic build: never repairs, removes or changes AI jobs.
+-- Optional read-only diagnostics: never repairs, removes or changes AI jobs.
+-- Hooks must be installed before specialization methods are copied to vehicle
+-- types. Keep their disabled path as a direct call; do not hot-swap live methods.
 CpAIJobDiagnostics = {}
 local D = CpAIJobDiagnostics
+D.enabled = false
+D.session = 0
+
+function D.setEnabled(mode)
+    if mode ~= nil then mode = string.lower(tostring(mode)) end
+    if mode == 'status' then
+        return 'CP AI job diagnostics: '..(D.enabled and 'ON' or 'OFF')..
+            (D.installed and '' or ' (hooks not installed)')
+    end
+    local enabled
+    if mode == nil then enabled = not D.enabled
+    elseif mode == 'on' or mode == '1' or mode == 'true' then enabled = true
+    elseif mode == 'off' or mode == '0' or mode == 'false' then enabled = false
+    else return 'Usage: cpAIJobDiagnostics [on|off|status]' end
+    if enabled and not D.installed then
+        return 'CP AI job diagnostics unavailable: hooks not installed'
+    end
+    if enabled ~= D.enabled then
+        D.enabled = enabled
+        -- Re-enabling must produce a fresh snapshot even if a vehicle has not
+        -- changed since the previous session. No vehicle scan while disabled.
+        if enabled then D.session = D.session + 1 end
+    end
+    return 'CP AI job diagnostics: '..(D.enabled and 'ON' or 'OFF')..
+        ' (local instance; cpDebugAIJobs prints a one-time audit)'
+end
 local unpackValues = unpack or table.unpack
 local function pack(...) return {n = select('#', ...), ...} end
 local function read(object, method)
@@ -12,6 +40,7 @@ local function read(object, method)
     return nil
 end
 function D.log(text)
+    if not D.enabled then return end
     -- Logging must not introduce a second exception into an already failing stop.
     pcall(function()
         print(string.format('[CP AI lifecycle] side=%s time=%s %s',
@@ -56,6 +85,7 @@ local function wrap(class, method, label)
     end
     local original = class[method]
     class[method] = function(self, ...)
+        if not D.enabled then return original(self, ...) end
         local args = pack(...)
         D.log(label..' ENTER '..safeDescribe(self)..' arg1='..messageText(args[1])..
             ' arg2='..messageText(args[2]))
@@ -113,9 +143,15 @@ function D.install()
     -- Only one cheap check per vehicle/second; only changed snapshots produce a log entry.
     local originalUpdate = CpAIWorker.onUpdate
     CpAIWorker.onUpdate = function(self, dt, ...)
+        if not D.enabled then return originalUpdate(self, dt, ...) end
         local result = pack(originalUpdate(self, dt, ...))
         local spec = self.spec_cpAIWorker
         if spec ~= nil then
+            if spec.cpLifecycleDiagnosticSession ~= D.session then
+                spec.cpLifecycleDiagnosticSession = D.session
+                spec.cpLifecycleDiagnosticElapsed = 0
+                spec.cpLifecycleDiagnosticSnapshot = nil
+            end
             spec.cpLifecycleDiagnosticElapsed = (spec.cpLifecycleDiagnosticElapsed or 0) + dt
             if spec.cpLifecycleDiagnosticElapsed >= 1000 then
                 spec.cpLifecycleDiagnosticElapsed = 0
@@ -131,6 +167,7 @@ function D.install()
 
     local originalRead = CpStatus.onReadUpdateStream
     CpStatus.onReadUpdateStream = function(self, ...)
+        if not D.enabled then return originalRead(self, ...) end
         local before = self.isActive
         local result = pack(originalRead(self, ...))
         if before ~= self.isActive then
@@ -140,13 +177,14 @@ function D.install()
     end
     local originalSetActive = CpStatus.setActive
     CpStatus.setActive = function(self, active)
+        if not D.enabled then return originalSetActive(self, active) end
         if self.isActive ~= active then
             D.log('HUD LOCAL active='..tostring(active)..' '..safeDescribe(self.vehicle))
         end
         return originalSetActive(self, active)
     end
     D.installed = true
-    D.log('Diagnostic build loaded; lifecycle tracing always enabled; cpDebugAIJobs available')
+    D.log('Diagnostic hooks installed; cpAIJobDiagnostics controls lifecycle tracing')
     return true
 end
 

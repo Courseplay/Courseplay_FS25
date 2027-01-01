@@ -79,6 +79,8 @@ AIDriveStrategyCombineCourse.isAAIDriveStrategyCombineCourse = true
 function AIDriveStrategyCombineCourse:init(task, job)
     AIDriveStrategyFieldWorkCourse.init(self, task, job)
     AIDriveStrategyCourse.initStates(self, AIDriveStrategyCombineCourse.myStates)
+    -- Per strategy/job, never rearmed by a headland turn or unloading manoeuvre.
+    self.initialWorkStartPending = true
     self.fruitLeft, self.fruitRight = 0, 0
     self.litersPerMeter = 0
     self.litersPerSecond = 0
@@ -2394,4 +2396,85 @@ function AIDriveStrategyCombineCourse:tryReturnHeaderToTrailer()
     self:debug('Header return: retired fieldwork PPC; header-return PPC owns the approach')
     self:debug('Fieldwork finished and tank empty: preparing header transport after fieldwork')
     return true
+end
+
+
+--- Only the first work-line request after starting this harvester gets an
+--- explicit action-state reconciliation. Do not change the shared line events:
+--- turns, self-unloading and subsequent rows retain their existing behaviour.
+function AIDriveStrategyCombineCourse:lowerImplements()
+    AIDriveStrategyCourse.lowerImplements(self)
+    if not self.initialWorkStartPending or self.aiWorkStart or self.aiWorkStartCancelled then
+        return
+    end
+    self.initialWorkStartPending = nil
+    self.initialWorkStartCheck = {retryAt=g_time, attempts=0}
+    self:reconcileInitialWorkStart(true)
+end
+
+--- Read the registered native target directions, not lastDirection, which may
+--- describe a previous manual action. onAIEvent supplies an explicit direction
+--- and also replaces an opposing forceDirectionUntilFinished through GIANTS.
+function AIDriveStrategyCombineCourse:reconcileInitialWorkStart(firstRequest)
+    local check=self.initialWorkStartCheck
+    if not check or self.aiWorkStartCancelled or not self.vehicle.isServer then return true end
+    local controller=self.vehicle.actionController
+    if not controller then return true end
+    local ready=true
+    local retry=g_time>=check.retryAt and check.attempts<20
+    -- Preserve preparation-before-lowering dependencies. Never resend Start:
+    -- that event intentionally raises attached implements.
+    for _, events in ipairs({
+        {onAIFieldWorkerPrepareForWork=true,onAIImplementPrepareForWork=true},
+        {onAIFieldWorkerStartLine=true,onAIImplementStartLine=true}
+    }) do
+        for _, action in ipairs(controller.actions) do
+            for _, listener in ipairs(action.aiEventListener) do
+                if events[listener.eventName] and listener.direction and listener.direction~=0 then
+                    local finished=action:getIsFinished(listener.direction)
+                    if not finished then ready=false end
+                    if retry and (not finished or firstRequest) then
+                        self:debug('Initial work start: action %s event %s target %s finished %s',
+                            tostring(action.name),listener.eventName,tostring(listener.direction),tostring(finished))
+                        action:onAIEvent(listener.eventName)
+                    end
+                    break
+                end
+            end
+        end
+    end
+    if retry then
+        check.attempts=check.attempts+1
+        check.retryAt=g_time+500
+    end
+    return ready
+end
+
+function AIDriveStrategyCombineCourse:getCanContinueWork()
+    local check=self.initialWorkStartCheck
+    if not check or self.aiWorkStartCancelled or
+        (self.state~=self.states.WAITING_FOR_LOWER and self.state~=self.states.WAITING_FOR_LOWER_DELAYED) then
+        return AIDriveStrategyCourse.getCanContinueWork(self)
+    end
+    local actionsReady=self:reconcileInitialWorkStart(false)
+    local canContinue,stopAI,reason=AIDriveStrategyCourse.getCanContinueWork(self)
+    if actionsReady and canContinue then
+        self:debug('Initial work start: actual work readiness confirmed')
+        self.initialWorkStartCheck=nil
+        return canContinue,stopAI,reason
+    end
+    if g_time>=(check.nextDebugAt or 0) then
+        self:debug('Initial work start: waiting, actions ready %s, work ready %s, attempts %d/20',
+            tostring(actionsReady),tostring(canContinue),check.attempts)
+        for _, implement in pairs(self.vehicle:getChildVehicles()) do
+            self:debug('Initial work start: %s lowered %s turned on %s',
+                tostring(implement.typeName),
+                implement.getIsLowered and tostring(implement:getIsLowered()) or 'n/a',
+                implement.getIsTurnedOn and tostring(implement:getIsTurnedOn()) or 'n/a')
+        end
+        check.nextDebugAt=g_time+5000
+    end
+    -- After the bounded reconciliation, retain the normal safe waiting state.
+    -- Do not start driving with an unready implement or toggle it indefinitely.
+    return false,stopAI,reason
 end

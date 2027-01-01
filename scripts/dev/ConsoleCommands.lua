@@ -13,6 +13,7 @@ CpConsoleCommands.commands = {
 	{ 'printStrategyVariable', 'Print a CP drive strategy variable', 'printStrategyVariable' },
 	{ 'printAiPageVariable', 'Print a in game menu ai page variable.', 'printAiPageVariable' },
 	{ 'cpLoadFile', 'Load a lua file', 'loadFile' },
+    { 'cpAIJobDiagnostics', 'Toggle local AI job tracing; on/off/status; disabled by default', 'cpAIJobDiagnostics' },
 	{ 'cpToggleDevHelper', 'Toggle development helper visual debug info', 'cpToggleDevHelper' },
     { 'cpTerrainDebug', 'SP terrain preview: toggle, or cpTerrainDebug <radius 8-30 m> <test width 2-8 m>', 'cpTerrainDebug' },
 	{ 'cpSaveAllFields', 'Save all fields of the map to an XML file for offline debugging', 'cpSaveAllFields' },
@@ -284,6 +285,12 @@ end
 --- Standalone SP preview; do not enable the other dev-helper collision overlays.
 function CpConsoleCommands:cpTerrainDebug(radius, width)
     return g_devHelper:toggleTerrainPreview(radius, width)
+end
+
+--- Local-only switch: never sends a network event or modifies an AI job.
+function CpConsoleCommands:cpAIJobDiagnostics(mode)
+    if not CpAIJobDiagnostics then return 'CP AI job diagnostics unavailable' end
+    return CpAIJobDiagnostics.setEnabled(mode)
 end
 
 g_consoleCommands = CpConsoleCommands()
