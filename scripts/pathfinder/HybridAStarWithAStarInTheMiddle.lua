@@ -45,7 +45,7 @@ end
 ---@param hitchLength number hitch length of a trailer (length between hitch on the towing vehicle and the
 --- rear axle of the trailer), can be nil
 ---@return PathfinderResult
-function HybridAStarWithAStarInTheMiddle:start(start, goal, turnRadius, allowReverse, constraints, hitchLength)
+function HybridAStarWithAStarInTheMiddle:start(start, goal, turnRadius, allowReverse, constraints, hitchLength, directHybrid)
     self.startNode, self.goalNode = State3D.copy(start), State3D.copy(goal)
     self.originalStartNode = State3D.copy(self.startNode)
     self.turnRadius, self.allowReverse, self.hitchLength = turnRadius, allowReverse, hitchLength
@@ -54,6 +54,11 @@ function HybridAStarWithAStarInTheMiddle:start(start, goal, turnRadius, allowRev
     self.hybridRange = self.hybridRange and self.hybridRange or turnRadius * 3
     -- how far is start/goal apart?
     self.startNode:updateH(self.goalNode, turnRadius)
+    if directHybrid then
+        -- A nearby target should not inherit a huge detour from coarse search.
+        -- The caller opts in for this request; ordinary jobs are unchanged.
+        return self:findHybridStartToEnd()
+    end
     self.phase = self.FAST
     self:debug('Start first pass, fast pathfinding between start and goal...')
     self.coroutine = coursePlayCoroutine.create(self.middlePathfinder.run)

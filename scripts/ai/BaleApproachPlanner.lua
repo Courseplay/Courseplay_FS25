@@ -172,7 +172,7 @@ function BaleApproachPlanner:validatePlan(plan, constraints)
     return false
 end
 
-function BaleApproachPlanner:plan(bale)
+function BaleApproachPlanner:plan(bale, constraints)
     local bx,_,bz=bale:getPosition()
     local vx,_,vz=getWorldTranslation(self.reference)
     local dx,dz=bx-vx,bz-vz
@@ -185,12 +185,41 @@ function BaleApproachPlanner:plan(bale)
         table.insert(directions,{-edge.fx,-edge.fz})
     else
         local fx,_,fz=localDirectionToWorld(self.reference,0,0,1)
-        if fx*dx/distance+fz*dz/distance>0.85 then table.insert(directions,{fx,fz}) end
+        -- In the field interior there is no preferred side to enter from.
+        -- Compare the current heading and eight directions around the bale;
+        -- these are cheap geometric candidates, not additional path searches.
+        table.insert(directions,{fx,fz})
+        local bearing=math.atan2(dz,dx)
+        for i=1,7 do
+            local angle=bearing+i*math.pi/4
+            table.insert(directions,{math.cos(angle),math.sin(angle)})
+        end
     end
-    local best
+    local plans,seen={},{}
     for _,direction in ipairs(directions) do
-        local plan=self:createPlan(bale,direction[1],direction[2],edge)
-        if plan and (not best or plan.score<best.score) then best=plan end
+        local duplicate=false
+        for _,previous in ipairs(seen) do
+            if direction[1]*previous[1]+direction[2]*previous[2]>0.9999 then duplicate=true;break end
+        end
+        if not duplicate then
+            seen[#seen+1]=direction
+            local plan=self:createPlan(bale,direction[1],direction[2],edge)
+            if plan then plans[#plans+1]=plan end
+        end
     end
-    return best
+    -- Stable ordering also makes identical geometry deterministic on repeats.
+    for i,plan in ipairs(plans) do plan.directionIndex=i end
+    table.sort(plans,function(a,b)
+        if math.abs(a.score-b.score)>0.000001 then return a.score<b.score end
+        return a.directionIndex<b.directionIndex
+    end)
+    for i,plan in ipairs(plans) do
+        -- Only the chosen bale's receiving lines use measured constraints.
+        -- A blocked line must not make all other entry directions unreachable.
+        if not constraints or self:validatePlan(plan,constraints) then
+            plan.testedDirections=i;plan.directionCount=#plans
+            return plan
+        end
+    end
+    return nil
 end

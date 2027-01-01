@@ -275,7 +275,6 @@ function AIDriveStrategyFindBales:findClosestBale(bales, balesToIgnore)
         end
         if distance<(score or math.huge) then best,score,plan=candidate,distance,candidatePlan end
     end
-    self.selectedBaleApproach=plan
     if best then
         self:debug('Bale approach: selected %d of %d candidates, estimated distance %.1f m, plan=%s',
             best.bale:getId(),#candidates,score,tostring(plan~=nil))
@@ -409,8 +408,8 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
                     self:retryPathfindingWithAnotherBale()
                 end
             else
+                self:info('No path to remaining bales after %d target attempts, giving up', #self.balesTried)
                 self.balesTried = {}
-                self:info('Pathfinding failed five times, giving up')
                 self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
             end
         end
@@ -476,21 +475,19 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
     self.pathfinderController:registerListeners(self, self.onPathfindingFinished, nil,
             self.onPathfindingObstacleAtStart)
     local planner=self:createBaleApproachPlanner()
-    self.baleApproach=self.selectedBaleApproach
-    self.selectedBaleApproach=nil
+    self.baleApproach=nil
     if planner then
-        if not self.baleApproach or self.baleApproach.bale~=bale or
-                math.abs(self.baleApproach.offset-self.baleApproach.correction-self:getConfiguredOffset())>0.051 then
-            self.baleApproach=planner:plan(bale)
-        end
+        -- Ranking used geometry only. Select the actual receiving direction
+        -- once below, against the measured constraints for this target.
         -- Native constraints are measured once, then reused for both the short
         -- receiving line and the one full pathfinder request for this target.
         context:mustBeAccurate(true)
         local constraints=PathfinderConstraints(context)
         self.pathfinderController:start(context,0,function()
-            local plan=self.baleApproach
-            if not plan or not planner:validatePlan(plan,constraints) then
-                self:debug('Bale approach: receiving line blocked, trying another bale')
+            local plan=planner:plan(bale,constraints)
+            self.baleApproach=plan
+            if not plan then
+                self:debug('Bale approach: no valid receiving line among candidate directions, trying another bale')
                 -- This rejects the receiving line at the target, not the vehicle's
                 -- starting position. Do not trigger the obstacle-at-start reverse
                 -- handler: try the next bale through the bounded retry flow.
@@ -500,8 +497,12 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
                 bale:getId(),plan.offset,plan.correction,plan.lead,tostring(plan.edge),math.deg(plan.goal.t))
             local start=PathfinderUtil.getVehiclePositionAsState3D(self.vehicle)
             PathfinderUtil.initializeTrailerHeading(start,constraints.vehicleData)
+            local distance=math.sqrt((start.x-plan.goal.x)^2+(start.y-plan.goal.y)^2)
+            local directHybrid=distance<=40
+            self:debug('Bale approach: directions tested %d/%d, target distance %.1f m, direct hybrid %s',
+                plan.testedDirections,plan.directionCount,distance,tostring(directHybrid))
             return PathfinderUtil.startPathfinding(self.vehicle,start,plan.goal,constraints,false,true,
-                context._maxIterations,context._hybridRange)
+                context._maxIterations,context._hybridRange,directHybrid)
         end)
     else
         self.baleApproach=nil
@@ -528,7 +529,7 @@ function AIDriveStrategyFindBales:onPathfindingObstacleAtStart(controller, lastC
         -- ten-metre reverse or restart the same recovery episode indefinitely.
         self:debug('Bale recovery: reverse already used, trying another bale')
         if self.state == self.states.DRIVING_TO_NEXT_BALE then
-            self:onPathfindingFinished(controller, false, nil, true)
+            self:onPathfindingFinished(controller, false, nil, false)
         else
             self:finishJob()
         end
