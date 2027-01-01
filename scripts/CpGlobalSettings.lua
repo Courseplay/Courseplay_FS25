@@ -144,6 +144,19 @@ function CpSavegameLibrary.registerSchema(schema,root)
     schema:register(XMLValueType.INT,root..'#savegameSlot','Originating server/SP savegame slot')
 end
 
+--- Filtering reads metadata without loading courses or custom field objects.
+--- XMLFile:getValue needs an explicit schema even for an optional attribute.
+--- Keep this separate from the full content schemas and reuse it across files.
+function CpSavegameLibrary.getMetadataSchema()
+    if not CpSavegameLibrary.metadataSchema then
+        local schema = XMLSchema.new('cpLibraryMetadata')
+        CpSavegameLibrary.registerSchema(schema, 'Courses')
+        CpSavegameLibrary.registerSchema(schema, 'customField')
+        CpSavegameLibrary.metadataSchema = schema
+    end
+    return CpSavegameLibrary.metadataSchema
+end
+
 function CpSavegameLibrary.isVisible(id,kind)
     local cp=g_Courseplay
     local setting=cp and cp.globalSettings and cp.globalSettings[kind=='fields' and 'savedFieldScope' or 'savedCourseScope']
@@ -166,7 +179,7 @@ function CpSavegameLibrary.fileVisible(file)
     if not kind or CpSavegameLibrary.isVisible(nil,kind)then return true end
     local cached=CpSavegameLibrary.metadata[path]
     if not cached then
-        local xml=XMLFile.load('cpLibraryMetadata',path)
+        local xml=XMLFile.load('cpLibraryMetadata',path,CpSavegameLibrary.getMetadataSchema())
         cached={id=xml and xml:getValue(root..'#savegameId') or false}
         if xml then xml:delete()end
         CpSavegameLibrary.metadata[path]=cached
