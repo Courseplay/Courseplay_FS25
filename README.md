@@ -20,6 +20,8 @@ English Tutorial by Argsy Gaming: https://www.youtube.com/playlist?list=PLFh-GZb
 
 Courseplay functions are also documented on our [website](https://courseplay.github.io/CourseplayHelpFS25/) and in the in-game Courseplay menu.
 
+For optional AI-job diagnostics, terrain previews and related debugging tools, see [Debug commands](docs/DebugCommands.md).
+
 <img width="1920" height="1200" alt="Courseplay Website" src="https://github.com/user-attachments/assets/52a82a7e-ca9d-40ae-9443-f60c7cbeebe4" />
 
 ## Developer version
