@@ -11,6 +11,13 @@ function BunkerSiloManager:addBunkerSilo(silo)
 	local triggerNode = silo.interactionTriggerNode
 	if triggerNode then
 		self.silos[triggerNode] = CpBunkerSilo(silo)
+        -- The combined work list can already exist before MP streaming finishes
+        -- (also when there are no kit modules). Keep late native silos visible
+        -- without rebuilding unrelated kit groups or stopping their workers.
+        if self.kitWorkSilos then
+            self.kitWorkSilos[triggerNode] =
+                (self.kitMemberWrappers and self.kitMemberWrappers[triggerNode]) or self.silos[triggerNode]
+        end
 	end
 end
 
@@ -22,6 +29,9 @@ function BunkerSiloManager:removeBunkerSilo(silo)
 	if triggerNode and self.silos[triggerNode] then
 		self.silos[triggerNode]:delete()
 		self.silos[triggerNode] = nil
+        -- A removed native wrapper must not survive in the cached map/work list.
+        -- Kit-member removal already invalidates its whole group above.
+        if self.kitWorkSilos then self.kitWorkSilos[triggerNode] = nil end
 	end
 end
 
