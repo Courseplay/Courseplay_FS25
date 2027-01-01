@@ -75,7 +75,12 @@ function PathfinderConstraints:init(context)
     self.initialOffFieldPenalty = self.offFieldPenalty
     self.strictMode = false
     self.penaltyFactor = self.vehicle:getCpSettings().penaltyFactor:getValue()
-    self.terrainCheck = context._checkFieldTerrain and FieldTerrainCheck(self.vehicleData) or nil
+    if context._checkFieldTerrain then
+        local polygon = self.vehicle.cpGetFieldPolygon and self.vehicle:cpGetFieldPolygon()
+        self.terrainCheck = FieldTerrainCheck(self.vehicleData, polygon)
+        self.logger:debug(self.vehicle, 'Field terrain: outside-field four-direction rule %s',
+            self.terrainCheck.fieldPolygon and 'active (selected work field)' or 'inactive (no known work field)')
+    end
     self:resetCounts()
     local areaToAvoidText = self.areaToAvoid and
             string.format('are to avoid %.1f x %.1f m', self.areaToAvoid.length, self.areaToAvoid.width) or 'none'

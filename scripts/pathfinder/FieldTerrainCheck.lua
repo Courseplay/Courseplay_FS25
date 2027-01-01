@@ -10,10 +10,46 @@ FieldTerrainCheck.MAX_CROSS_GRADE = 0.4    -- 40% across the vehicle, about 21.8
 FieldTerrainCheck.MAX_GRADE_CHANGE = 0.55 -- adjacent one-metre gradients at a crest/dip
 FieldTerrainCheck.MAX_CACHE_POINTS = 32768
 
-function FieldTerrainCheck:init(vehicleData)
+function FieldTerrainCheck:init(vehicleData, fieldPolygon)
     self.vehicleData = vehicleData
     self.heights, self.heightCount = {}, 0
     self.rejected, self.queries = 0, 0
+    -- Snapshot the selected work field, not whichever GIANTS field happens to be
+    -- under a search node. Another field is still outside this working area.
+    -- Without a known polygon retain the previous directional rule; do not guess.
+    if fieldPolygon and #fieldPolygon >= 3 then
+        self.fieldPolygon = {}
+        self.fieldMinX,self.fieldMaxX,self.fieldMinZ,self.fieldMaxZ=math.huge,-math.huge,math.huge,-math.huge
+        for _,p in ipairs(fieldPolygon) do
+            table.insert(self.fieldPolygon,{x=p.x,z=p.z})
+            self.fieldMinX,self.fieldMaxX=math.min(self.fieldMinX,p.x),math.max(self.fieldMaxX,p.x)
+            self.fieldMinZ,self.fieldMaxZ=math.min(self.fieldMinZ,p.z),math.max(self.fieldMaxZ,p.z)
+        end
+    end
+end
+
+function FieldTerrainCheck:isInsideWorkField(x,z)
+    if not self.fieldPolygon then return nil end
+    if x<self.fieldMinX or x>self.fieldMaxX or z<self.fieldMinZ or z>self.fieldMaxZ then return false end
+    return CpMathUtil.isPointInPolygon(self.fieldPolygon,x,z)
+end
+
+function FieldTerrainCheck:profileAllDirections(x,z,halfWidth)
+    for i=0,3 do
+        local ok,reason,value,px,pz=self:profile(x,z,i*math.pi/4,halfWidth)
+        if not ok then return ok,reason,value,px,pz end
+    end
+    return true
+end
+
+function FieldTerrainCheck:profileForField(x,z,heading,halfWidth)
+    -- Field approaches may leave the field on benign ground. Outside the known
+    -- work field, any failing axis makes the spot invalid (preview yellow/red).
+    -- Inside, keep the heading-specific profile; no hard field boundary or margin.
+    if self:isInsideWorkField(x,z)==false then
+        return self:profileAllDirections(x,z,halfWidth)
+    end
+    return self:profile(x,z,heading,halfWidth)
 end
 
 function FieldTerrainCheck:gridHeight(ix, iz)
@@ -69,15 +105,11 @@ function FieldTerrainCheck:pose(node,ignoreTrailer)
         -- Coarse A*/JPS headings are grid directions, not the eventual vehicle
         -- orientation. Leave clearance for that later orientation rather than
         -- selecting a corridor that only works with a fictitious grid heading.
-        for i=0,3 do
-            local ok,reason,value,x,z=self:profile(node.x,-node.y,i*math.pi/4,box.width)
-            if not ok then return ok,reason,value,x,z end
-        end
-        return true
+        return self:profileAllDirections(node.x,-node.y,box.width)
     end
     local fx,fz=math.cos(node.t),-math.sin(node.t)
     local lx,lz=fz,-fx
-    local ok,reason,value,x,z=self:profile(node.x+fx*box.zOffset+lx*box.xOffset,
+    local ok,reason,value,x,z=self:profileForField(node.x+fx*box.zOffset+lx*box.xOffset,
         -node.y+fz*box.zOffset+lz*box.xOffset,node.t,box.width)
     if not ok then return ok,reason,value,x,z end
     if not ignoreTrailer and self.vehicleData:getTowedImplement() then
@@ -87,7 +119,7 @@ function FieldTerrainCheck:pose(node,ignoreTrailer)
         local tx,tz=math.cos(heading),-math.sin(heading)
         local lx,lz=tz,-tx
         local hx,hz=node.x+fx*self.vehicleData:getHitchOffset(),-node.y+fz*self.vehicleData:getHitchOffset()
-        return self:profile(hx+tx*trailer.zOffset+lx*trailer.xOffset,
+        return self:profileForField(hx+tx*trailer.zOffset+lx*trailer.xOffset,
             hz+tz*trailer.zOffset+lz*trailer.xOffset,heading,trailer.width)
     end
     return true

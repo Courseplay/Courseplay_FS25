@@ -565,7 +565,7 @@ function DevHelper:toggleTerrainPreview(radius, width)
     self.terrainPreviewRadius = math.max(8, math.min(30, r or 20))
     self.terrainPreviewWidth = w and math.max(2, math.min(8, w)) or nil
     self.terrainPreviewEnabled, self.terrainPreview = true, nil
-    return 'cpTerrainDebug: an. Gruen=4 Richtungen frei, Gelb=teilweise gesperrt, Rot=4 gesperrt; erneut ohne Zahlen=aus.'
+    return 'cpTerrainDebug: an. Rot auch bei Gelb ausserhalb des bekannten Arbeitsfeldes; erneut ohne Zahlen=aus.'
 end
 
 function DevHelper:getTerrainPreviewObserver()
@@ -574,14 +574,16 @@ function DevHelper:getTerrainPreviewObserver()
         local x, _, z = getWorldTranslation(vehicle.rootNode)
         -- Native width + 0.5 m total preview margin. This is a declared test width,
         -- not a rescan of the entire articulated rig or an exact PF pose footprint.
-        return x, z, self.terrainPreviewWidth or ((vehicle.size and vehicle.size.width or 2.5) + 0.5)
+        self.terrainPreviewFieldPolygon = vehicle.cpGetFieldPolygon and vehicle:cpGetFieldPolygon() or nil
+        return x, z, self.terrainPreviewWidth or ((vehicle.size and vehicle.size.width or 2.5) + 0.5), self.terrainPreviewFieldPolygon
     end
     local system = g_currentMission.playerSystem
     local player = system and system:getLocalPlayer()
     local node = player and player:getCurrentCameraNode()
     if node and entityExists(node) then
         local x, _, z = getWorldTranslation(node)
-        return x, z, self.terrainPreviewWidth or 3
+        -- Keep the last selected vehicle field when inspecting on foot.
+        return x, z, self.terrainPreviewWidth or 3, self.terrainPreviewFieldPolygon
     end
 end
 
@@ -607,6 +609,8 @@ function DevHelper:sampleTerrainPreview(check, x, z, width)
         cell.cross = math.max(cell.cross, math.abs(check:height(x+lx*half,z+lz*half)-cell.h)/half,
             math.abs(check:height(x-lx*half,z-lz*half)-cell.h)/half)
     end
+    cell.inside = check:isInsideWorkField(x,z)
+    cell.blockedOutside = cell.inside == false and cell.failed > 0
     -- Store sampled corner heights once, rather than doing terrain queries every
     -- draw frame. Subdivided cell edges show the terrain mesh being tested.
     cell.points = {}
@@ -624,14 +628,14 @@ function DevHelper:updateTerrainPreview()
         self.terrainPreviewEnabled, self.terrainPreview = false, nil
         return
     end
-    local x,z,width = self:getTerrainPreviewObserver()
+    local x,z,width,polygon = self:getTerrainPreviewObserver()
     if not x then return end
     width = math.max(2,math.min(8,width))
     local scan = self.terrainPreview
-    if not scan or (x-scan.x)^2+(z-scan.z)^2>36 or math.abs(width-scan.width)>0.05 then
+    if not scan or (x-scan.x)^2+(z-scan.z)^2>36 or math.abs(width-scan.width)>0.05 or scan.fieldSource ~= polygon then
         local steps = math.floor(self.terrainPreviewRadius/2)
         scan = {x=math.floor(x/2)*2,z=math.floor(z/2)*2,width=width,steps=steps,
-            cells={},next=0,total=(2*steps+1)^2,check=FieldTerrainCheck({}),counts={0,0,0}}
+            cells={},next=0,total=(2*steps+1)^2,check=FieldTerrainCheck({},polygon),fieldSource=polygon,counts={0,0,0}}
         self.terrainPreview = scan
     end
     -- At maximum radius this is 961 cells, at most 24 new cells per frame.
@@ -642,7 +646,7 @@ function DevHelper:updateTerrainPreview()
         local sz=scan.z+(math.floor(scan.next/row)-scan.steps)*2
         local cell=self:sampleTerrainPreview(scan.check,sx,sz,scan.width)
         table.insert(scan.cells,cell)
-        local category=cell.failed==0 and 1 or (cell.failed==4 and 3 or 2)
+        local category=cell.failed==0 and 1 or ((cell.failed==4 or cell.blockedOutside) and 3 or 2)
         scan.counts[category]=scan.counts[category]+1
         scan.next=scan.next+1
     end
@@ -667,7 +671,7 @@ function DevHelper:drawTerrainPreview()
     if not scan then return end
     for _,cell in ipairs(scan.cells) do
         local r,g,b = 0.1,0.8,0.15
-        if cell.failed==4 then r,g,b=1,0.1,0.1
+        if cell.failed==4 or cell.blockedOutside then r,g,b=1,0.1,0.1
         elseif cell.failed>0 then r,g,b=1,0.8,0.05 end
         for i,a in ipairs(cell.points) do
             local p=cell.points[i%#cell.points+1]
@@ -690,7 +694,7 @@ function DevHelper:drawTerrainPreview()
     setTextBold(false)
     setTextColor(1,1,1,1)
     local function text(y,s)renderText(0.02,y,getCorrectTextSize(0.013),s)end
-    text(0.94,'CP Terrain-Vorschau (SP): Gruen=4 Richtungen frei | Gelb=teilweise gesperrt | Rot=4 gesperrt')
+    text(0.94,'CP Terrain-Vorschau: Gruen=4 frei | Gelb=richtungsabhaengig | Rot=4 gesperrt ODER ausserhalb + Gelb')
     text(0.92,string.format('2-m-Raster, Pruefbreite %.2f m, %d/%d Punkte. Nur Terrain; keine Kollisions-/Fahrspur!',scan.width,scan.next,scan.total))
     text(0.90,string.format('Grenzen: Steigung %.0f%% | Quer %.0f%% | Kuppe/Senke %.0f Prozentpunkte auf 1 m',
         FieldTerrainCheck.MAX_GRADE*100,FieldTerrainCheck.MAX_CROSS_GRADE*100,FieldTerrainCheck.MAX_GRADE_CHANGE*100))
@@ -698,6 +702,7 @@ function DevHelper:drawTerrainPreview()
         text(0.88,string.format('Naechster Punkt x=%.1f z=%.1f: max. Steigung %.1f%% | Quer %.1f%% | Wechsel %.1f pp | Hoehe %.2f m',
             cell.x,cell.z,cell.grade*100,cell.cross*100,cell.change*100,cell.h))
         local names={grade='Steigung',['cross grade']='Querneigung',['crest/dip']='Kuppe/Senke'}
-        text(0.86,'Erster Ablehnungsgrund hier: '..(names[cell.reason] or 'keiner in den vier Pruefrichtungen'))
+        text(0.86,'Erster Ablehnungsgrund: '..(names[cell.reason] or 'keiner')..' | Arbeitsfeld: '..
+            (cell.inside == nil and 'unbekannt, alte Regel' or (cell.inside and 'innen' or 'aussen, jede Ablehnung sperrt')))
     end
 end
