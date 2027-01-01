@@ -181,9 +181,9 @@ function AIDriveStrategyFindBales:getBalesToIgnore()
         end
     end
     if self.baleUnloadNode then
-        -- Native carried and deposited bales are ignored by this collector's
-        -- pathfinder checks, including pickup and the return to its start marker.
-        -- The row scan still measures them to retain the unloading stand-off.
+        -- Collision exclusions contain only the native loader's current load.
+        -- Deposited bales stay excluded from target selection separately, but
+        -- must be obstacles again for every route and manoeuvre.
         local included={}
         for _,bale in ipairs(objectsToIgnore) do included[bale]=true end
         local function add(bale)
@@ -192,7 +192,6 @@ function AIDriveStrategyFindBales:getBalesToIgnore()
             end
         end
         for _,bale in ipairs(self.baleLoader:getLoadedBales()) do add(bale) end
-        for bale in pairs(self.depositedBales) do add(bale) end
     end
     return objectsToIgnore
 end
@@ -955,10 +954,9 @@ function AIDriveStrategyFindBales:scanBaleUnloadRow()
 end
 
 function AIDriveStrategyFindBales:ignoreBalesDuringFieldUnload(object,vehicle,moveForwards)
-    -- All depot bales are excluded from CP sensor checks for this collector,
-    -- not just its most recent batch and not just in the forward direction.
-    -- This does not disable engine physics or ignore unrelated field bales.
-    if object and self:isDepositedBale(object) then return true end
+    -- Only currently carried bales are ignored. As soon as GIANTS releases a
+    -- bale from the load, it must be detected again in both directions. Target
+    -- exclusion and the last unloading batch never grant a collision exception.
     for _,bale in ipairs(self.baleLoader:getLoadedBales()) do
         if object==bale then return true end
     end
@@ -1099,7 +1097,6 @@ function AIDriveStrategyFindBales:beginBaleUnloading()
         self:failBaleFieldUnload('rear of loader missed the unloading pose');return
     end
     self.baleUnloadStarted=false
-    self.baleUnloadBatch={}
     self:setBaleUnloadState(self.states.UNLOADING_BALES)
     self.ppc:setNormalLookaheadDistance()
     self:startCourse(Course.createStraightForwardCourse(self.vehicle,2*AIUtil.getLength(self.vehicle)+10),1)
@@ -1135,7 +1132,6 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
                 self.baleUnloadStarted=true
                 for _,bale in ipairs(self.baleLoader:getLoadedBales()) do
                     self.depositedBales[bale]=true
-                    self.baleUnloadBatch[bale]=true
                 end
                 self:debug('Bale field unload: native unloading started')
             end
@@ -1152,7 +1148,6 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
     elseif self.state==self.states.PREPARING_BALE_COLLECTION then
         if self.baleUnloadFinalLoad then
             self.baleFieldUnloadActive=false
-            self.baleUnloadBatch=nil
             self.pathfinderController:registerListeners(self,self.onPathfindingFinished,nil,self.onPathfindingObstacleAtStart)
             self.state=self.states.WAITING_FOR_IMPLEMENTS_TO_FOLD
         else
@@ -1160,7 +1155,6 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
             local spec=self.baleLoader.spec_baleLoader
             if spec.isInWorkPosition and not spec.grabberIsMoving then
                 self.baleFieldUnloadActive=false
-                self.baleUnloadBatch=nil
                 self.bales=self:findBales()
                 self.balesTried={}
                 self.baleRecoveryReverseUsed=false
