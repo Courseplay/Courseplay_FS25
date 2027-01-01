@@ -56,12 +56,16 @@ function AIDriveStrategyFindBales:init(task, job)
 end
 
 function AIDriveStrategyFindBales:delete()
+    if self.baleFinderDeleted then return end
+    self.baleFinderDeleted=true
+    self.baleFieldUnloadActive=false
     AIDriveStrategyCourse.delete(self)
     g_baleToCollectManager:unlockBalesByDriver(self)
-    if self.baleUnloadNode then CpUtil.destroyNode(self.baleUnloadNode) end
-    if self.baleUnloadRearNode then CpUtil.destroyNode(self.baleUnloadRearNode) end
+    if self.baleUnloadNode then CpUtil.destroyNode(self.baleUnloadNode);self.baleUnloadNode=nil end
+    if self.baleUnloadRearNode then CpUtil.destroyNode(self.baleUnloadRearNode);self.baleUnloadRearNode=nil end
     if self.invertedStartPositionMarkerNode then
         CpUtil.destroyNode(self.invertedStartPositionMarkerNode)
+        self.invertedStartPositionMarkerNode=nil
     end
 end
 
@@ -163,9 +167,9 @@ end
 function AIDriveStrategyFindBales:getBalesToIgnore()
     local objectsToIgnore = {}
     if self.lastBale then
-        return { self.lastBale }
+        objectsToIgnore = { self.lastBale }
     elseif self.baleLoaderController then
-        return self.baleLoaderController:getBalesToIgnore()
+        objectsToIgnore = self.baleLoaderController:getBalesToIgnore()
     else
         for i, controller in pairs(self.controllers) do
             if controller.getBalesToIgnore then
@@ -175,6 +179,20 @@ function AIDriveStrategyFindBales:getBalesToIgnore()
 
             end
         end
+    end
+    if self.baleUnloadNode then
+        -- Native carried and deposited bales are ignored by this collector's
+        -- pathfinder checks, including pickup and the return to its start marker.
+        -- The row scan still measures them to retain the unloading stand-off.
+        local included={}
+        for _,bale in ipairs(objectsToIgnore) do included[bale]=true end
+        local function add(bale)
+            if not included[bale] and bale.nodeId and entityExists(bale.nodeId) then
+                table.insert(objectsToIgnore,bale);included[bale]=true
+            end
+        end
+        for _,bale in ipairs(self.baleLoader:getLoadedBales()) do add(bale) end
+        for bale in pairs(self.depositedBales) do add(bale) end
     end
     return objectsToIgnore
 end
@@ -599,6 +617,7 @@ end
 --- Event listeners
 -----------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyFindBales:onWaypointPassed(ix, course)
+    if self.baleFinderDeleted then return end
     if self.baleFieldUnloadActive and course:isLastWaypointIx(ix) then
         self:onBaleUnloadWaypointPassed()
         return
@@ -645,8 +664,11 @@ end
 --- this the part doing the actual work on the field after/before all
 --- implements are started/lowered etc.
 function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
+    if self.baleFinderDeleted then return 0,0,true,0,100 end
     self:updateLowFrequencyImplementControllers()
+    if self.baleFinderDeleted then return 0,0,true,0,100 end
     self:updateLowFrequencyPathfinder()
+    if self.baleFinderDeleted then return 0,0,true,0,100 end
     if self.baleFieldUnloadActive then
         self:driveBaleFieldUnload()
     elseif self.state == self.states.WAITING_FOR_FIELD_BOUNDARY_DETECTION then
@@ -706,6 +728,7 @@ function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
         self:setMaxSpeed(0) --- folding
     end
 
+    if self.baleFinderDeleted then return 0,0,true,0,100 end
     local moveForwards = not self.ppc:isReversing()
     local gx, gz
     if not moveForwards then
@@ -817,8 +840,13 @@ function AIDriveStrategyFindBales:isStoppingAtWaitPointAllowed()
 end
 
 function AIDriveStrategyFindBales:update(dt)
+    if self.baleFinderDeleted then return end
     AIDriveStrategyCourse.update(self, dt)
+    -- PPC/pathfinder callbacks can stop and delete this strategy synchronously.
+    -- Do not keep drawing or touching sensors after that callback returns.
+    if self.baleFinderDeleted then return end
     self:updateImplementControllers(dt)
+    if self.baleFinderDeleted then return end
 
     if CpDebug:isChannelActive(self.debugChannel, self.vehicle) then
         self:drawBaleFieldUnload()
@@ -927,9 +955,14 @@ function AIDriveStrategyFindBales:scanBaleUnloadRow()
 end
 
 function AIDriveStrategyFindBales:ignoreBalesDuringFieldUnload(object,vehicle,moveForwards)
-    -- Released bales can still be beneath the platform during native unloading.
-    -- Never ignore buildings/vehicles or an existing row while reversing.
-    return moveForwards and self.baleUnloadBatch and self.baleUnloadBatch[object] == true
+    -- All depot bales are excluded from CP sensor checks for this collector,
+    -- not just its most recent batch and not just in the forward direction.
+    -- This does not disable engine physics or ignore unrelated field bales.
+    if object and self:isDepositedBale(object) then return true end
+    for _,bale in ipairs(self.baleLoader:getLoadedBales()) do
+        if object==bale then return true end
+    end
+    return false
 end
 
 function AIDriveStrategyFindBales:setBaleUnloadState(state)
@@ -965,12 +998,18 @@ function AIDriveStrategyFindBales:startPathfindingToBaleUnload()
     -- The marker describes the rear, not the tractor. A three metre gap is
     -- measured from the nearest outer edge of the existing row.
     self.baleUnloadDropZ=front>0 and front+3 or 0
-    local totalLength=AIUtil.getLength(self.vehicle)
-    self.baleUnloadSettle=math.max(8,totalLength)
-    local rearDistance=math.max(self.baleUnloadHalfLength,totalLength-self.vehicle.size.length/2)
+    -- Native AI agent length may describe only the tractor for a bale loader.
+    -- Measure to its actual rear as well, even if the hitch is currently bent.
+    local vx,_,vz=getWorldTranslation(self.vehicle:getAIDirectionNode())
+    local rx,_,rz=getWorldTranslation(self.baleUnloadRearNode)
+    local measuredRearDistance=math.sqrt((rx-vx)^2+(rz-vz)^2)
+    local totalLength=math.max(AIUtil.getLength(self.vehicle),
+        measuredRearDistance+self.vehicle.size.length/2)
+    self.baleUnloadSettle=math.max(10,totalLength)
+    local rearDistance=math.max(self.baleUnloadHalfLength,measuredRearDistance)
     self.baleUnloadTractorZ=self.baleUnloadDropZ+rearDistance
     self.baleUnloadApproachZ=self.baleUnloadTractorZ+10
-    local loaded=self.baleLoader:getLoadedBales()
+    local loaded=self:getBalesToIgnore()
     local context=PathfinderContext(self.vehicle):allowReverse(false):mustBeAccurate(true):objectsToIgnore(loaded)
     context:maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
     self:setBaleUnloadState(self.states.WAITING_FOR_BALE_UNLOAD_PATH)
@@ -997,7 +1036,7 @@ end
 --- Check short, straight manoeuvres once with the normal trailer footprint.
 --- Actual trailer/rear alignment is measured before checking the reverse leg.
 function AIDriveStrategyFindBales:isBaleUnloadLineClear(fromZ,toZ)
-    local context=PathfinderContext(self.vehicle):objectsToIgnore(self.baleLoader:getLoadedBales())
+    local context=PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore())
     local constraints=PathfinderConstraints(context)
     local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
     local heading=math.atan2(-fz,fx)
@@ -1021,7 +1060,10 @@ function AIDriveStrategyFindBales:startBackingToBaleUnload()
     local lx,_,lz=worldToLocal(self.baleUnloadNode,x,y,z)
     local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
     local tx,_,tz=localDirectionToWorld(self.baleLoader.rootNode,0,0,1)
-    if math.abs(lx)>0.75 or tx*fx+tz*fz<math.cos(math.rad(10)) or lz<self.baleUnloadDropZ+2 then
+    local headingError=math.deg(math.acos(math.max(-1,math.min(1,tx*fx+tz*fz))))
+    self:debug('Bale field unload alignment: rear lateral %.2f m (max 0.75), heading %.1f deg (max 10), rear %.1f m, target %.1f m',
+        lx,headingError,lz,self.baleUnloadDropZ)
+    if math.abs(lx)>0.75 or headingError>10 or lz<self.baleUnloadDropZ+2 then
         self:failBaleFieldUnload('loader not aligned for a straight reverse');return
     end
     local vx,vy,vz=getWorldTranslation(self.vehicle:getAIDirectionNode())
@@ -1132,7 +1174,7 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
 end
 
 function AIDriveStrategyFindBales:drawBaleFieldUnload()
-    if not self.baleUnloadNode then return end
+    if self.baleFinderDeleted or not self.baleUnloadNode or not entityExists(self.baleUnloadNode) then return end
     local z=self.baleUnloadDropZ or 0
     local x,y,wz=localToWorld(self.baleUnloadNode,0,0,z)
     local ex,ey,ez=localToWorld(self.baleUnloadNode,0,0,z+12)
