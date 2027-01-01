@@ -3,6 +3,7 @@
 BaleApproachPlanner = CpObject()
 
 BaleApproachPlanner.MAX_CANDIDATES = 8
+BaleApproachPlanner.EDGE_ANGLE_TOLERANCE = math.rad(25)
 -- Clearance beyond the native tractor size box and bale footprint. Ten cm
 -- proved too tight for small tracking/steering deviations during pickup.
 -- The existing grabber tolerance still caps any temporary lateral correction.
@@ -177,6 +178,25 @@ function BaleApproachPlanner:validatePlan(plan, constraints)
     return false
 end
 
+--- Prefer a roughly parallel receiving line at the selected field boundary.
+--- This ranks candidates, never forbids another direction or permits a collision.
+function BaleApproachPlanner:getEdgePreference(plan, edge)
+    if not edge then return 0 end
+    local parallel=math.abs(plan.fx*edge.fx+plan.fz*edge.fz)>=
+        math.cos(BaleApproachPlanner.EDGE_ANGLE_TOLERANCE)-0.000001
+    local inside=true
+    -- Sample the tractor centre line, including its settling section. This is
+    -- a cheap field-side preference, not another collision/footprint scan.
+    for i=0,4 do
+        local t=i/4
+        if not self:inside(plan.sx+(plan.ex-plan.sx)*t,plan.sz+(plan.ez-plan.sz)*t) then
+            inside=false;break
+        end
+    end
+    if parallel then return inside and 0 or 1 end
+    return inside and 2 or 3
+end
+
 function BaleApproachPlanner:plan(bale, constraints)
     local bx,_,bz=bale:getPosition()
     local vx,_,vz=getWorldTranslation(self.reference)
@@ -185,19 +205,22 @@ function BaleApproachPlanner:plan(bale, constraints)
     if distance<0.01 then return end
     local edge=self:nearestEdge(bx,bz)
     local directions={{dx/distance,dz/distance}}
+    local fx,_,fz=localDirectionToWorld(self.reference,0,0,1)
+    -- Keep ordinary directions as fallbacks even near an edge. A preference
+    -- for parallel entry must not turn into a three-direction restriction.
+    table.insert(directions,{fx,fz})
+    local bearing=math.atan2(dz,dx)
+    for i=1,7 do
+        local angle=bearing+i*math.pi/4
+        table.insert(directions,{math.cos(angle),math.sin(angle)})
+    end
     if edge then
-        table.insert(directions,{edge.fx,edge.fz})
-        table.insert(directions,{-edge.fx,-edge.fz})
-    else
-        local fx,_,fz=localDirectionToWorld(self.reference,0,0,1)
-        -- In the field interior there is no preferred side to enter from.
-        -- Compare the current heading and eight directions around the bale;
-        -- these are cheap geometric candidates, not additional path searches.
-        table.insert(directions,{fx,fz})
-        local bearing=math.atan2(dz,dx)
-        for i=1,7 do
-            local angle=bearing+i*math.pi/4
+        local tangent=math.atan2(edge.fz,edge.fx)
+        for _,deviation in ipairs({0,math.rad(15),-math.rad(15),
+                BaleApproachPlanner.EDGE_ANGLE_TOLERANCE,-BaleApproachPlanner.EDGE_ANGLE_TOLERANCE}) do
+            local angle=tangent+deviation
             table.insert(directions,{math.cos(angle),math.sin(angle)})
+            table.insert(directions,{-math.cos(angle),-math.sin(angle)})
         end
     end
     local plans,seen={},{}
@@ -213,18 +236,31 @@ function BaleApproachPlanner:plan(bale, constraints)
         end
     end
     -- Stable ordering also makes identical geometry deterministic on repeats.
-    for i,plan in ipairs(plans) do plan.directionIndex=i end
+    for i,plan in ipairs(plans) do
+        plan.directionIndex=i
+        plan.edgePreference=self:getEdgePreference(plan,edge)
+    end
     table.sort(plans,function(a,b)
-        if math.abs(a.score-b.score)>0.000001 then return a.score<b.score end
+        if a.edgePreference~=b.edgePreference then return a.edgePreference<b.edgePreference end
+        if a.score~=b.score then return a.score<b.score end
         return a.directionIndex<b.directionIndex
     end)
-    for i,plan in ipairs(plans) do
-        -- Only the chosen bale's receiving lines use measured constraints.
-        -- A blocked line must not make all other entry directions unreachable.
+    local best,tested=nil,0
+    for _,plan in ipairs(plans) do
+        -- A correction may shift a centre line over the boundary. Re-evaluate
+        -- its field-side preference after validation rather than returning an
+        -- outside line while another inside/parallel candidate is still valid.
+        if best and plan.edgePreference>best.validatedEdgePreference then break end
+        tested=tested+1
         if not constraints or self:validatePlan(plan,constraints) then
-            plan.testedDirections=i;plan.directionCount=#plans
-            return plan
+            plan.validatedEdgePreference=self:getEdgePreference(plan,edge)
+            if not best or plan.validatedEdgePreference<best.validatedEdgePreference or
+                (plan.validatedEdgePreference==best.validatedEdgePreference and plan.score<best.score) then
+                best=plan
+            end
+            if plan.validatedEdgePreference==plan.edgePreference then break end
         end
     end
-    return nil
+    if best then best.testedDirections=tested;best.directionCount=#plans end
+    return best
 end
