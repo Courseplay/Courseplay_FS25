@@ -136,6 +136,7 @@ function CpVehicleSettings:onUpdate()
             spec.baleCollectorOffset:setFloatValue(spec.baleCollectorOffset.loadedValue, 0.001, true)
         end
         CpVehicleSettings.setAutomaticBaleCollectorOffset(self, nil, true)
+        spec.baleOffsetRefreshPending = g_updateLoopIndex
         spec.raiseImplementLate:resetToLoadedValue()
         spec.lowerImplementEarly:resetToLoadedValue()
         spec.bunkerSiloWorkWidth:resetToLoadedValue()
@@ -145,6 +146,13 @@ function CpVehicleSettings:onUpdate()
     end
     spec.finishedFirstUpdate = true
     CpVehicleSettings.updatePendingWorkWidth(self)
+    -- Attachment callbacks can run before the child list/hitch transforms are
+    -- final. Recheck once in the next synchronized update, before starting AI.
+    if self.isServer and spec.baleOffsetRefreshPending and
+        spec.baleOffsetRefreshPending ~= g_updateLoopIndex and self:getIsSynchronized() then
+        spec.baleOffsetRefreshPending = nil
+        CpVehicleSettings.setAutomaticBaleCollectorOffset(self, nil, true)
+    end
     if spec.needsRefresh then 
         CpVehicleSettings.validateSettings(self)
         spec.needsRefresh = false
@@ -160,6 +168,7 @@ function CpVehicleSettings:onStateChange(state, data)
             CpVehicleSettings.requestWorkWidthUpdate(self, false)
         end
     elseif state == VehicleStateChange.ATTACH then
+        spec.baleOffsetRefreshPending = g_updateLoopIndex
         CpVehicleSettings.setAutomaticWorkWidthAndOffset(self)
         CpVehicleSettings.setAutomaticBunkerSiloWorkWidth(self)
         CpVehicleSettings.setAutomaticBaleCollectorOffset(self, nil, true)
@@ -174,6 +183,7 @@ function CpVehicleSettings:onStateChange(state, data)
         CpVehicleSettings.setPipeOffset(self)
         spec.needsRefresh = true
     elseif state == VehicleStateChange.DETACH then
+        spec.baleOffsetRefreshPending = g_updateLoopIndex
         CpVehicleSettings.setAutomaticWorkWidthAndOffset(self, data.attachedVehicle)
         CpVehicleSettings.setAutomaticBunkerSiloWorkWidth(self, data.attachedVehicle)
         
@@ -503,7 +513,9 @@ function CpVehicleSettings:setAutomaticBaleCollectorOffset(noEventSend, keepPlay
     spec.baleCollectorValueEdited = false
     offset = math.max(-10,math.min(10,math.floor(offset*10+0.5)/10))
     spec.settingAutomaticBaleCollectorOffset = true
-    setting:setFloatValue(offset, nil, noEventSend)
+    if not keepPlayerValue or math.abs(setting:getValue() - offset) > 0.001 then
+        setting:setFloatValue(offset, nil, noEventSend)
+    end
     spec.settingAutomaticBaleCollectorOffset = nil
     spec.baleCollectorAutoValue = setting:getValue()
     spec.baleCollectorOffsetSource = source

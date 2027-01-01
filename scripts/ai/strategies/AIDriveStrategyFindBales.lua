@@ -178,6 +178,7 @@ end
 --- Static parameters (won't change while driving)
 -----------------------------------------------------------------------------------------------------------------------
 function AIDriveStrategyFindBales:setAllStaticParameters()
+    self.baleRecoveryReverseUsed = false
     -- make sure we have a good turning radius set
     self.turningRadius = AIUtil.getTurningRadius(self.vehicle, true)
     -- Set the offset to 0, we'll take care of getting the grabber to the right place
@@ -399,7 +400,7 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
                     -- there may be another bale too close to the previous one
                     self:debug('Finding path to next bale failed, goal node invalid.')
                     self:retryPathfindingWithAnotherBale()
-                elseif self:isNearFieldEdge() then
+                elseif not self.baleRecoveryReverseUsed and self:isNearFieldEdge() then
                     self.balesTried = {}
                     self:debug('Finding path to next bale failed, we are close to the field edge, back up a bit and then try again')
                     self:startReversing(self.states.REVERSING_AFTER_PATHFINDER_FAILURE)
@@ -522,12 +523,26 @@ end
 
 function AIDriveStrategyFindBales:onPathfindingObstacleAtStart(controller, lastContext, maxDistance, trailerCollisionsOnly)
     g_baleToCollectManager:unlockBalesByDriver(self)
+    if self.baleRecoveryReverseUsed then
+        -- Keep the tried list: another failed search must not start a new
+        -- ten-metre reverse or restart the same recovery episode indefinitely.
+        self:debug('Bale recovery: reverse already used, trying another bale')
+        if self.state == self.states.DRIVING_TO_NEXT_BALE then
+            self:onPathfindingFinished(controller, false, nil, true)
+        else
+            self:finishJob()
+        end
+        return
+    end
     self.balesTried = {}
     self:debug('Pathfinding detected obstacle at start, back up and retry')
     self:startReversing(self.states.REVERSING_DUE_TO_OBSTACLE_AHEAD)
 end
 
 function AIDriveStrategyFindBales:startReversing(state)
+    -- Both recovery reasons share one allowance, reset only by a real pickup.
+    if self.baleRecoveryReverseUsed then return end
+    self.baleRecoveryReverseUsed = true
     self.state = state
     self:startCourse(Course.createStraightReverseCourse(self.vehicle, 10), 1)
 end
@@ -664,6 +679,7 @@ function AIDriveStrategyFindBales:approachBale()
     if self.baleLoaderController then
         if self.baleLoaderController:isGrabbingBale() then
             self:debug('Start picking up bale')
+            self.baleRecoveryReverseUsed = false
             self.state = self.states.WORKING_ON_BALE
             self.numBalesLeftOver = math.max(self.numBalesLeftOver - 1, 0)
         end
@@ -671,11 +687,13 @@ function AIDriveStrategyFindBales:approachBale()
         self.baleWrapperController:handleBaleWrapper()
         if self.baleWrapperController:isWorking() then
             self:debug('Start wrapping bale')
+            self.baleRecoveryReverseUsed = false
             self.state = self.states.WORKING_ON_BALE
             self.numBalesLeftOver = math.max(self.numBalesLeftOver - 1, 0)
         end
     else
         if self:isReadyToLoadNextBale() then 
+            self.baleRecoveryReverseUsed = false
             self:debug('Successfully loaded a baled')
             self:collectNextBale()
             self.numBalesLeftOver = math.max(self.numBalesLeftOver - 1, 0)
@@ -760,6 +778,32 @@ function AIDriveStrategyFindBales:update(dt)
             local sy=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.sx,0,p.sz)+0.2
             local ey=getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode,p.ex,0,p.ez)+0.2
             DebugUtil.drawDebugLine(p.sx,sy,p.sz,p.ex,ey,p.ez,1,0,1)
+            -- Read-only alignment diagnosis: magenta = tractor receiving line,
+            -- cyan = intended pickup line; green/yellow = actual headings.
+            local lx,lz=p.fz,-p.fx
+            DebugUtil.drawDebugLine(p.sx-lx*p.offset,sy,p.sz-lz*p.offset,
+                p.ex-lx*p.offset,ey,p.ez-lz*p.offset,0,1,1)
+            local reference=self.vehicle:getAIDirectionNode()
+            local x,y,z=getWorldTranslation(reference)
+            local fx,_,fz=localDirectionToWorld(reference,0,0,1)
+            DebugUtil.drawDebugLine(x,y+0.5,z,x+fx*5,y+0.5,z+fz*5,0,1,0)
+            local pickup=BaleApproachPlanner.getPickup(self.vehicle)
+            if pickup then
+                local tool=pickup.object
+                local spec=tool.spec_baleWrapper or tool.spec_baleLoader
+                local grabber=spec and spec.baleGrabber
+                local node=grabber and (grabber.grabNode or grabber.triggerNode)
+                if node and node~=0 and entityExists(node) then
+                    local px,py,pz=getWorldTranslation(node)
+                    local tx,_,tz=localDirectionToWorld(tool.rootNode,0,0,1)
+                    DebugUtil.drawDebugLine(px,py+0.5,pz,px+tx*5,py+0.5,pz+tz*5,1,1,0)
+                    local lateral=(px-p.sx)*lx+(pz-p.sz)*lz+p.offset
+                    local angle=math.deg(math.acos(math.max(-1,math.min(1,tx*p.fx+tz*p.fz))))
+                    Utils.renderTextAtWorldPosition(px,py+2,pz,
+                        string.format('Pickup: lateral %.2f m, heading %.1f deg',lateral,angle),
+                        getCorrectTextSize(0.012),0)
+                end
+            end
         end
         if self.course then
             self.course:draw()

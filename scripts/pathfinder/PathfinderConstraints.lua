@@ -75,7 +75,11 @@ function PathfinderConstraints:init(context)
     self.initialOffFieldPenalty = self.offFieldPenalty
     self.strictMode = false
     self.penaltyFactor = self.vehicle:getCpSettings().penaltyFactor:getValue()
-    if context._checkFieldTerrain then
+    -- Temporarily disabled for driving: native height-query volume causes
+    -- excessive search cost. The independent SP terrain preview remains usable.
+    -- Keep this local to terrain filtering; collision/fruit checks are unchanged.
+    local enableFieldTerrainPathfinding = false
+    if context._checkFieldTerrain and enableFieldTerrainPathfinding then
         local polygon = self.vehicle.cpGetFieldPolygon and self.vehicle:cpGetFieldPolygon()
         self.terrainCheck = FieldTerrainCheck(self.vehicleData, polygon)
         self.logger:debug(self.vehicle, 'Field terrain: outside-field four-direction rule %s',
