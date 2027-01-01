@@ -150,6 +150,9 @@ function CpAITaskFieldWork:start()
 			if not cpDriveStrategy then
 				self:debug('Installing default CP fieldwork drive strategy')
 				cpDriveStrategy = AIDriveStrategyFieldWorkCourse(self, self.job)
+                -- Only the default worker: combine, plow and vine strategies have
+                -- their own preparation/alignment requirements. Preserve those.
+                cpDriveStrategy.deferInitialPreparation = true
 			end
 		end
 		cpDriveStrategy:beginAIWorkStart()

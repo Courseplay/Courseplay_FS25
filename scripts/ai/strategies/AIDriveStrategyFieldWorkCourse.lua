@@ -142,9 +142,45 @@ function AIDriveStrategyFieldWorkCourse:update(dt)
     self.remainingTime:update(dt)
 end
 
+--- Keep the initial alignment in its existing transport state. The preceding
+--- drive-to-start task hands over up to 15 m early; that handover is not work-start
+--- arrival. Do not send START/PREPARE or call the row-lowering handler until here.
+--- Only the default task enables this; later turns/refill returns are unaffected.
+---@return number|nil speed cap while approaching/braking, nil for normal startup
+function AIDriveStrategyFieldWorkCourse:getInitialPreparationApproachSpeed()
+    local startup = self.aiWorkStart
+    if not self.deferInitialPreparation or not startup or startup.phase ~= 'START' or
+            self.aiWorkStartCancelled then return nil end
+    if self.currentTask and self.currentTask.waitingForRefillingActive then
+        return nil -- the common startup guard holds the vehicle during refilling
+    end
+    if self.state == self.states.WAITING_FOR_PATHFINDER then return 0 end
+    if self.state == self.states.DRIVING_TO_WORK_START_WAYPOINT and self.turnContext then
+        local x, _, z = self.turnContext:getLocalPositionFromTurnEnd(self.vehicle.rootNode)
+        local distance = math.sqrt(x*x + z*z)
+        if distance <= 1 or (z >= 0 and math.abs(x) <= 2 and z <= 3) then
+            if not self.initialPreparationBraking then
+                self:debug('Initial alignment reached work start; braking before preparation')
+            end
+            self.initialPreparationBraking = true
+        end
+        if not self.initialPreparationBraking then
+            return math.min(10, math.max(3, distance * 1.4))
+        end
+    end
+    -- Latch braking through a waypoint/state transition. Even a direct start
+    -- must be nearly stationary before work preparation changes implement width.
+    if self.vehicle:getLastSpeed() > 0.3 then return 0 end
+    self.deferInitialPreparation = nil
+    self.initialPreparationBraking = nil
+    self:debug('Initial approach stopped; releasing normal AI startup')
+    return nil
+end
+
 --- This is the interface to the Giant's AIFieldWorker specialization, telling it the direction and speed
 function AIDriveStrategyFieldWorkCourse:getDriveData(dt, vX, vY, vZ)
-    if not self:updateAIWorkStart() then
+    local approachSpeed = self:getInitialPreparationApproachSpeed()
+    if approachSpeed == 0 or (approachSpeed == nil and not self:updateAIWorkStart()) then
         return self:getAIWorkStartDriveData()
     end
     if self.state == self.states.DRIVING_TO_WORK_START_WAYPOINT and self.course ~= self.fieldWorkCourse then
@@ -223,7 +259,13 @@ function AIDriveStrategyFieldWorkCourse:getDriveData(dt, vX, vY, vZ)
         end
     elseif self.state == self.states.DRIVING_TO_WORK_START_WAYPOINT then
         self:setMaxSpeed(self.settings.fieldSpeed:getValue())
-        local _, _, _, maxSpeed = self.workStarter:getDriveData()
+        local maxSpeed = approachSpeed
+        if maxSpeed == nil then
+            -- This can lower tools or finish alignment: never call it while
+            -- transport-state approach is still holding the first START event.
+            local _, _, _, rowSpeed = self.workStarter:getDriveData()
+            maxSpeed = rowSpeed
+        end
         if maxSpeed ~= nil then
             self:setMaxSpeed(maxSpeed)
         end
@@ -397,6 +439,12 @@ function AIDriveStrategyFieldWorkCourse:onLastWaypointPassed()
         self:debug('Returned to first waypoint after fieldwork done, stopping job')
         self.vehicle:stopCurrentAIJob(AIMessageSuccessFinishedJob.new())
     elseif self.state == self.states.DRIVING_TO_WORK_START_WAYPOINT then
+        if self.deferInitialPreparation and self.aiWorkStart and self.aiWorkStart.phase == 'START' then
+            -- PPC can pass the last point between drive-data updates. Hold here
+            -- instead of resuming fieldwork/lowering before braking and startup.
+            self.initialPreparationBraking = true
+            return
+        end
         self.workStarter:onLastWaypoint()
     else
         -- by default, stop the job
