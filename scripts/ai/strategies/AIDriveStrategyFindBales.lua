@@ -38,7 +38,6 @@ AIDriveStrategyFindBales.myStates = {
     DRIVING_TO_BALE_UNLOAD = {},
     REVERSING_TO_BALE_UNLOAD = {},
     UNLOADING_BALES = {},
-    LEAVING_BALE_UNLOAD = {},
     PREPARING_BALE_COLLECTION = {}
 }
 --- Offset to apply at the goal marker, so we don't crash with an empty unloader waiting there with the same position.
@@ -1101,8 +1100,6 @@ function AIDriveStrategyFindBales:onBaleUnloadWaypointPassed()
         self:beginBaleUnloading()
     elseif self.state==self.states.UNLOADING_BALES then
         self:failBaleFieldUnload('unloading did not finish within the forward clearance course')
-    elseif self.state==self.states.LEAVING_BALE_UNLOAD then
-        self:setBaleUnloadState(self.states.PREPARING_BALE_COLLECTION)
     end
 end
 
@@ -1117,13 +1114,16 @@ function AIDriveStrategyFindBales:beginBaleUnloading()
     self.baleUnloadStarted=false
     self:setBaleUnloadState(self.states.UNLOADING_BALES)
     self.ppc:setNormalLookaheadDistance()
-    self:startCourse(Course.createStraightForwardCourse(self.vehicle,2*AIUtil.getLength(self.vehicle)+10),1)
+    -- This is only the straight course used WHILE unloading. The native
+    -- completion signal ends it; there is no separate drive-out leg afterward.
+    local length=math.max(AIUtil.getLength(self.vehicle),self.baleUnloadSettle or 0)
+    self:startCourse(Course.createStraightForwardCourse(self.vehicle,2*length+10),1)
 end
 
 function AIDriveStrategyFindBales:driveBaleFieldUnload()
     local speed=0
     if self.vehicle:getLastSpeed()>0.5 and (self.state==self.states.DRIVING_TO_BALE_UNLOAD or
-            self.state==self.states.REVERSING_TO_BALE_UNLOAD or self.state==self.states.LEAVING_BALE_UNLOAD) then
+            self.state==self.states.REVERSING_TO_BALE_UNLOAD) then
         self.baleUnloadDeadline=g_time+180000
     end
     if g_time>self.baleUnloadDeadline then self:failBaleFieldUnload('manoeuvre timed out');return end
@@ -1160,12 +1160,9 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
             speed=self.baleLoaderController:updateFieldUnloading()
             if self.baleLoaderController:isFieldUnloadingFinished() then
                 self:scanBaleUnloadRow()
-                self:setBaleUnloadState(self.states.LEAVING_BALE_UNLOAD)
-                self:startCourse(Course.createStraightForwardCourse(self.vehicle,AIUtil.getLength(self.vehicle)+6),1)
+                self:setBaleUnloadState(self.states.PREPARING_BALE_COLLECTION)
             end
         end
-    elseif self.state==self.states.LEAVING_BALE_UNLOAD then
-        speed=3
     elseif self.state==self.states.PREPARING_BALE_COLLECTION then
         if self.baleUnloadFinalLoad then
             self.baleFieldUnloadActive=false

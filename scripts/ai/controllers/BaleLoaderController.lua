@@ -83,7 +83,9 @@ function BaleLoaderController:getDriveData()
         maxSpeed = 0
     end
     if self.baleLoaderSpec.emptyState == BaleLoader.EMPTY_WAIT_TO_SINK then
-        maxSpeed = 1
+        -- The field-depot strategy uses one continuous creep speed, including
+        -- the native release phase. Other modes keep their existing limit.
+        maxSpeed = self:isBaleFinderMode() and self.driveStrategy.baleFieldUnloadActive and 2 or 1
     end
     if self:isGrabbingBale() then 
         self:debugSparse("Slowing down down during the bale grabbing.")
@@ -156,7 +158,14 @@ function BaleLoaderController:updateFieldUnloading()
                 not self.baleLoader:getIsAnimationPlaying(spec.animations.releaseFrontPlatform) then
             self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
         end
-        return 1
+        return 2
+    elseif spec.emptyState == BaleLoader.EMPTY_SINK or
+            (spec.emptyState == BaleLoader.EMPTY_NONE and not self:hasBales()) then
+        -- Keep moving away while GIANTS resets the platform/flaps. Stopping
+        -- here lets the returning flaps catch the just released bales.
+        -- Also bridge EMPTY_NONE/remaining folding and the strategy's switch
+        -- back to collection without a one-frame zero-speed request.
+        return 2
     elseif spec.emptyState == BaleLoader.EMPTY_WAIT_TO_REDO then
         self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
     end
