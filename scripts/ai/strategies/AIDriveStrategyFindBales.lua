@@ -1161,7 +1161,7 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
             if self.baleLoaderController:isFieldUnloadingFinished() then
                 self:scanBaleUnloadRow()
                 self:setBaleUnloadState(self.states.LEAVING_BALE_UNLOAD)
-                self:startCourse(Course.createStraightForwardCourse(self.vehicle,AIUtil.getLength(self.vehicle)+3),1)
+                self:startCourse(Course.createStraightForwardCourse(self.vehicle,AIUtil.getLength(self.vehicle)+6),1)
             end
         end
     elseif self.state==self.states.LEAVING_BALE_UNLOAD then
