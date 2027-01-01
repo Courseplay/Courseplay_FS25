@@ -1026,6 +1026,7 @@ function AIDriveStrategyFindBales:onBaleUnloadPathfindingFinished(controller,suc
     end
     local sx,_,sz=localToWorld(self.baleUnloadNode,0,0,self.baleUnloadApproachZ)
     local ex,_,ez=localToWorld(self.baleUnloadNode,0,0,finish)
+    self.baleUnloadAlignmentStartIx=course:getNumberOfWaypoints()
     course:append(Course.createFromTwoWorldPositions(self.vehicle,sx,sz,ex,ez,0,0,0,1,false))
     self:setBaleUnloadState(self.states.DRIVING_TO_BALE_UNLOAD)
     self:startCourse(course,1)
@@ -1033,17 +1034,24 @@ end
 
 --- Check short, straight manoeuvres once with the normal trailer footprint.
 --- Actual trailer/rear alignment is measured before checking the reverse leg.
-function AIDriveStrategyFindBales:isBaleUnloadLineClear(fromZ,toZ)
+function AIDriveStrategyFindBales:isBaleUnloadLineClear(fromZ,toZ,startPose)
     local context=PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore())
     local constraints=PathfinderConstraints(context)
     local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
     local heading=math.atan2(-fz,fx)
-    local distance=math.abs(toZ-fromZ)
+    local fromX=startPose and startPose.x or 0
+    local distance=math.sqrt((toZ-fromZ)^2+fromX^2)
+    local function interpolateAngle(a,b,t)
+        return a+((b-a+math.pi)%(2*math.pi)-math.pi)*t
+    end
     for i=0,math.ceil(distance) do
-        local z=fromZ+(toZ-fromZ)*(distance>0 and math.min(i/distance,1) or 0)
-        local x,_,wz=localToWorld(self.baleUnloadNode,0,0,z)
-        local node=State3D(x,-wz,heading)
-        node:setTrailerHeading(heading)
+        local t=distance>0 and math.min(i/distance,1) or 0
+        local z=fromZ+(toZ-fromZ)*t
+        local x,_,wz=localToWorld(self.baleUnloadNode,fromX*(1-t),0,z)
+        local tractorHeading=startPose and interpolateAngle(startPose.heading,heading,t) or heading
+        local trailerHeading=startPose and interpolateAngle(startPose.trailerHeading,heading,t) or heading
+        local node=State3D(x,-wz,tractorHeading)
+        node:setTrailerHeading(trailerHeading)
         if not constraints:isValidNode(node,false,true) then
             return false
         end
@@ -1059,14 +1067,24 @@ function AIDriveStrategyFindBales:startBackingToBaleUnload()
     local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
     local tx,_,tz=localDirectionToWorld(self.baleLoader.rootNode,0,0,1)
     local headingError=math.deg(math.acos(math.max(-1,math.min(1,tx*fx+tz*fz))))
-    self:debug('Bale field unload alignment: rear lateral %.2f m (max 0.75), heading %.1f deg (max 10), rear %.1f m, target %.1f m',
-        lx,headingError,lz,self.baleUnloadDropZ)
-    if math.abs(lx)>0.75 or headingError>10 or lz<self.baleUnloadDropZ+2 then
+    local reverseDistance=lz-self.baleUnloadDropZ
+    -- This is a staging pose, not the unloading pose. The existing reverse
+    -- driver can correct a small displacement over a long remaining approach.
+    -- Bound that correction to five degrees and two metres; keep the final
+    -- unloading-position tolerance unchanged.
+    local maxLateral=math.min(2,math.max(0.25,reverseDistance*math.tan(math.rad(5))))
+    self:debug('Bale field unload alignment: rear lateral %.2f m (max %.2f), heading %.1f deg (max 10), reverse distance %.1f m, target %.1f m',
+        lx,maxLateral,headingError,reverseDistance,self.baleUnloadDropZ)
+    if math.abs(lx)>maxLateral or headingError>10 or reverseDistance<2 then
         self:failBaleFieldUnload('loader not aligned for a straight reverse');return
     end
     local vx,vy,vz=getWorldTranslation(self.vehicle:getAIDirectionNode())
-    local _,_,tractorZ=worldToLocal(self.baleUnloadNode,vx,vy,vz)
-    if not self:isBaleUnloadLineClear(tractorZ,self.baleUnloadDropZ+tractorZ-lz) then
+    local tractorX,_,tractorZ=worldToLocal(self.baleUnloadNode,vx,vy,vz)
+    local vfx,_,vfz=localDirectionToWorld(self.vehicle:getAIDirectionNode(),0,0,1)
+    -- Include the actual displaced tractor and trailer headings in this
+    -- short corridor check, rather than assuming an already aligned rig.
+    local startPose={x=tractorX,heading=math.atan2(-vfz,vfx),trailerHeading=math.atan2(-tz,tx)}
+    if not self:isBaleUnloadLineClear(tractorZ,self.baleUnloadDropZ+tractorZ-lz,startPose) then
         self:failBaleFieldUnload('reverse corridor blocked');return
     end
     local sx,_,sz=getWorldTranslation(self.baleLoader.rootNode)
@@ -1121,6 +1139,9 @@ function AIDriveStrategyFindBales:driveBaleFieldUnload()
         end
     elseif self.state==self.states.DRIVING_TO_BALE_UNLOAD then
         speed=self.settings.fieldSpeed:getValue()
+        if self.baleUnloadAlignmentStartIx and self.ppc:getCurrentWaypointIx()>=self.baleUnloadAlignmentStartIx then
+            speed=math.min(speed,8)
+        end
     elseif self.state==self.states.REVERSING_TO_BALE_UNLOAD then
         local x,y,z=getWorldTranslation(self.baleUnloadRearNode)
         local _,_,lz=worldToLocal(self.baleUnloadNode,x,y,z)
