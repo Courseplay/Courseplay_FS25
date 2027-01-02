@@ -1151,6 +1151,6 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <!---->
     <!--Bale approach diagnostics-->
     <!---->
-    <text name="CP_infoTexts_baleOffsetNeedsAdjustment" text="Versatz anpassen"/>
+    <text name="CP_ai_messageBaleOffsetHint" text="Versatz anpassen"/>
   </texts>
 </l10n>
