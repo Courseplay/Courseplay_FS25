@@ -1148,5 +1148,9 @@ Das Kreuz sollte jetzt, wie im Bild dargestellt, gelb sein.
     <text name="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip" text="Position des Sammlerhecks und Vorwärtsrichtung beim Abladen. Eine bestehende Ballenreihe wird verlängert. Freie Anfahrt und Platz zum Vorfahren vorsehen."/>
     <text name="CP_baleFinderJobParameters_unloadUnsupported" text="Feldablage benötigt einen einzelnen unterstützten Ballensammler direkt am Fahrzeug."/>
     <text name="CP_baleFinderJobParameters_unloadPositionMissing" text="Bitte Ablageposition und Richtung für die Ballen festlegen."/>
+    <!---->
+    <!--Bale approach diagnostics-->
+    <!---->
+    <text name="CP_infoTexts_baleOffsetNeedsAdjustment" text="Versatz anpassen"/>
   </texts>
 </l10n>
