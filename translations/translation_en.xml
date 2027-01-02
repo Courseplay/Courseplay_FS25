@@ -1160,7 +1160,7 @@ Now your selection should look similar to the image.
     <!---->
     <!--Bale field unloading-->
     <!---->
-    <text name="CP_baleFinderJobParameters_useFieldUnload_tooltip" text="Unload at the marked position when full and at the end of work. Native loaders reverse into position; Universal Autoload unloads to the side using the configured bale pickup offset."/>
+    <text name="CP_baleFinderJobParameters_useFieldUnload_tooltip" text="Unload at the marked position when full and at the end of work. Native loaders reverse into position; Universal Autoload unloads to the side with a fixed approach offset of 2.5 m, on the side selected by the bale pickup offset."/>
     <text name="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip" text="Rear of native loader, or bale row for Universal Autoload, and forward direction when unloading. An existing row is extended. Leave space for approach and forward clearance."/>
     <text name="CP_baleFinderJobParameters_unloadUnsupported" text="Field unloading requires one supported native bale loader or Universal Autoload trailer directly attached to the vehicle."/>
     <text name="CP_baleFinderJobParameters_unloadPositionMissing" text="Please set the bale unloading position and direction."/>
