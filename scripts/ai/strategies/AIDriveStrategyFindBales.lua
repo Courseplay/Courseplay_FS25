@@ -1381,7 +1381,10 @@ function AIDriveStrategyFindBales:startUniversalAutoloadPath()
     local _,longitudinal=controller:getStraightLoadVolumePosition()
     local centreTarget=(front>0 and front+3 or 0)+volume.length/2
     local targetZ=centreTarget-longitudinal
-    local settle=math.max(10,reach+self.vehicle.size.length/2+volume.length/2)
+    -- A drawbar/bogie and the main trailer body need more distance to align
+    -- than the tractor alone. Reserve two measured rig reaches before dropping;
+    -- this moves the PF staging pose back, not the final unloading position.
+    local settle=math.max(20,2*(reach+self.vehicle.size.length/2+volume.length/2))
     self.ualUnload={side=offset>0 and 'right' or 'left',offset=offset,
         fromZ=targetZ-settle,toZ=targetZ,centreZ=centreTarget,settle=settle}
     if not self:isUniversalAutoloadLineClear(self.ualUnload.fromZ,targetZ) then
@@ -1438,11 +1441,16 @@ function AIDriveStrategyFindBales:beginUniversalAutoloadUnloading()
     local _,_,centreZ=worldToLocal(self.baleUnloadNode,cx,cy,cz)
     -- One arrival log records which gate rejected the pose. Do not mask an
     -- inaccurate longitudinal prediction by widening unrelated tolerances.
-    local headingError=math.deg(math.acos(math.max(-1,math.min(1,tx*fx+tz*fz))))
-    self:info('UAL unloading pose: tractor lateral error %.2f m (max 1), longitudinal error %.2f m (max 2), load-centre error %.2f m (max 2), trailer angle %.1f deg (max 15)',
-        lx-p.offset,lz-p.toZ,centreZ-p.centreZ,headingError)
+    -- Compare yaw on the ground plane. The unnormalised horizontal dot
+    -- product also counted pitch on a slope as a steering/alignment error.
+    local horizontalLength=math.sqrt((tx*tx+tz*tz)*(fx*fx+fz*fz))
+    local headingDot=horizontalLength>0.0001 and (tx*fx+tz*fz)/horizontalLength or -1
+    local headingError=math.deg(math.acos(math.max(-1,math.min(1,headingDot))))
+    local spatialError=math.deg(math.acos(math.max(-1,math.min(1,tx*fx+tz*fz))))
+    self:info('UAL unloading pose: tractor lateral error %.2f m (max 1), longitudinal error %.2f m (max 2), load-centre error %.2f m (max 2), trailer angle %.1f deg horizontal (max 15; including slope %.1f deg)',
+        lx-p.offset,lz-p.toZ,centreZ-p.centreZ,headingError,spatialError)
     if math.abs(lx-p.offset)>1 or math.abs(lz-p.toZ)>2 or
-            math.abs(centreZ-p.centreZ)>2 or tx*fx+tz*fz<math.cos(math.rad(15)) then
+            math.abs(centreZ-p.centreZ)>2 or headingError>15 then
         self:failBaleFieldUnload('UAL trailer missed the side unloading pose');return
     end
     p.nextAttempt=0
