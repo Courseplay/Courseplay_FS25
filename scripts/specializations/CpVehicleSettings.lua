@@ -499,6 +499,14 @@ function CpVehicleSettings:isBaleCollectorOffsetVisible()
     return self:getCanStartCpBaleFinder()
 end
 
+--- Settings callbacks receive (vehicle, setting, noEventSend), while the
+--- automatic update API receives (vehicle, noEventSend, keepPlayerValue).
+--- The HUD also passes its element as the setDefault argument. Accept only
+--- an explicit boolean here so a normal click is a synchronized user reset.
+function CpVehicleSettings:resetAutomaticBaleCollectorOffset(setting, noEventSend)
+    CpVehicleSettings.setAutomaticBaleCollectorOffset(self, noEventSend == true, false)
+end
+
 function CpVehicleSettings:setAutomaticBaleCollectorOffset(noEventSend, keepPlayerValue)
     -- Attachment/ready-state initialization is server-owned. Explicit reset to
     -- default may also originate from a client and uses the normal settings event.

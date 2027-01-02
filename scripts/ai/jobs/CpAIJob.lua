@@ -488,7 +488,13 @@ function CpAIJob:showNotification(aiMessage)
 	local vehicle = self:getVehicle()
 	--- Makes sure the message is shown, when a player is in the vehicle.
 	if releaseMessage and vehicle and vehicle:getIsEntered() then 
-		g_currentMission:showBlinkingWarning(releaseMessage:getText(), 5000)
+        local text = releaseMessage:getText()
+        if aiMessage.is_a and aiMessage:is_a(AIMessageCpErrorBaleOffset) then
+            -- Keep the CP info panel's usual one-line no-path text; the
+            -- actionable hint belongs below the central red warning.
+            text = text .. string.char(10) .. aiMessage:getOffsetHintText()
+        end
+        g_currentMission:showBlinkingWarning(text, 5000)
 	end
 end
 

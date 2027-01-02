@@ -226,10 +226,6 @@ end
 --- Bale wrap type for the bale loader.
 function AIDriveStrategyFindBales:setAIVehicle(vehicle, jobParameters)
     AIDriveStrategyCourse.setAIVehicle(self, vehicle, jobParameters)
-    if vehicle:getIsCpInfoTextActive(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT) then
-        vehicle:resetCpActiveInfoText(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT)
-        vehicle:resetCpActiveInfoText(InfoTextManager.ERROR_NO_PATH_FOUND)
-    end
     self.baleWrapType = jobParameters.baleWrapType:getValue()
     self:debug("Bale type selected: %s", tostring(self.baleWrapType))
     if jobParameters.useFieldUnload:getValue() then
@@ -1211,19 +1207,13 @@ function AIDriveStrategyFindBales:drawBaleFieldUnload()
         getCorrectTextSize(0.012),0)
 end
 
---- Add a second CP info line only if every failed target in this episode was
---- rejected by the offset/tractor-clearance check. Mixed/unknown path failures
---- retain the ordinary message, without guessing at an offset problem.
+--- Only a confirmed offset-only failure gets the central warning's second
+--- line. Other/mixed path failures keep the ordinary no-path reason.
 function AIDriveStrategyFindBales:stopAfterBalePathFailure()
     local offsetOnly = (self.baleOffsetFailures or 0)>0 and (self.baleOtherPathFailures or 0)==0
     local vehicle = self.vehicle
     self:debug('Bale approach failed: offset=%d, other=%d, adjust-offset hint=%s',
         self.baleOffsetFailures or 0,self.baleOtherPathFailures or 0,tostring(offsetOnly))
-    vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
-    if offsetOnly then
-        -- Job.stop clears active texts synchronously. Set these afterward;
-        -- both use the normal server-owned CP info-text synchronization.
-        vehicle:setCpInfoTextActive(InfoTextManager.ERROR_NO_PATH_FOUND)
-        vehicle:setCpInfoTextActive(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT)
-    end
+    local message = offsetOnly and AIMessageCpErrorBaleOffset.new() or AIMessageCpErrorNoPathFound.new()
+    vehicle:stopCurrentAIJob(message)
 end

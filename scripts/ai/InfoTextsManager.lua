@@ -176,6 +176,10 @@ end
 ---@param message table
 ---@return CpInfoTextElement
 function InfoTextManager:getInfoTextByAIMessage(message)
+    -- This reason changes the central warning, not the CP panel's text/IDs.
+    if message.is_a and message:is_a(AIMessageCpErrorBaleOffset) then
+        return InfoTextManager.ERROR_NO_PATH_FOUND
+    end
 	for i, infoText in pairs(self.infoTexts) do 
 		if infoText:isAssignedToAIMessage(message)then 
 			return infoText

@@ -19,6 +19,18 @@ function AIMessageCpErrorNoPathFound:getI18NText()
 	return g_i18n:getText("CP_ai_messageErrorNoPathFound")
 end
 
+--- A distinct registered reason carries the hint through the normal AI stop
+--- event to clients. No extra fields/stream payload on existing messages.
+AIMessageCpErrorBaleOffset = CpObject(AIMessage, AIMessage.new)
+AIMessageCpErrorBaleOffset.name = "CP_ERROR_BALE_OFFSET"
+function AIMessageCpErrorBaleOffset:getI18NText()
+    return AIMessageCpErrorNoPathFound.getI18NText(self) .. string.char(10) ..
+        self:getOffsetHintText()
+end
+function AIMessageCpErrorBaleOffset:getOffsetHintText()
+    return g_i18n:getText("CP_ai_messageBaleOffsetHint")
+end
+
 ---@class AIMessageErrorWrongBaleWrapType 
 AIMessageErrorWrongBaleWrapType = CpObject(AIMessage, AIMessage.new)
 AIMessageErrorWrongBaleWrapType.name = "CP_ERROR_WRONG_WRAP_TYPE"
@@ -75,6 +87,7 @@ function CpAIMessages.register()
 	register(AIMessageErrorAutomaticCutterAttachNotActive)
 	register(AIMessageErrorWrongMissionFruitType)
 	register(AIMessageErrorTooFarFromField)
+    register(AIMessageCpErrorBaleOffset) -- append: keep existing message indices
 end
 
 --- Another ugly hack, as the giants code to get the message index in mp isn't working ..
