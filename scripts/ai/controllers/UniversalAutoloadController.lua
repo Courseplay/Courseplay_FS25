@@ -110,7 +110,10 @@ end
 --- Only the documented UAL object queries are vehicle methods; its normal,
 --- non-forced unload command lives on the specialization itself.
 function UniversalAutoloadController.getAPI()
-    local api=g_specializationManager and g_specializationManager:getSpecializationByName('universalAutoload')
+    -- Mod specializations are registered with their mod-qualified name.
+    -- spec_universalAutoload is only UAL's vehicle alias, not its registry key.
+    local api=g_specializationManager and
+        g_specializationManager:getSpecializationByName('FS25_UniversalAutoload.universalAutoload')
     if api and api.setAutoCollectionMode and api.stopLoading and api.setCurrentTipside and
             api.buildObjectsToUnloadTable and api.startUnloading and api.getIsUnloadingKeyAllowed then
         return api
