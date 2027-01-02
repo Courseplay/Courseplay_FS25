@@ -143,6 +143,22 @@ end
 
 function BaleLoaderController:startFieldUnloading()
     if not self.baleLoader.isServer or not self.baleLoader:getIsAutomaticBaleUnloadingAllowed() then return false end
+    local spec = self.baleLoaderSpec
+    -- Native unloading capability, not a model name or bale-shape exception:
+    -- pushing/mover-based release needs forward motion; a tipped stack is
+    -- released standing still. Both then use exactly the same pull-off phase.
+    self.fieldUnloadMovingRelease = spec.animations.pusherPushBalesOnEmpty == true or
+        spec.unloadingMover.trigger ~= nil
+    self.fieldUnloadPullOff = nil
+    local baleSize = 0
+    for _, bale in ipairs(self.baleLoader:getLoadedBales()) do
+        baleSize = math.max(baleSize, bale.length or bale.diameter or 0, bale.width or 0)
+    end
+    self.fieldUnloadPullOffDistance = math.max(3, math.min(4, baleSize + 0.5))
+    if self.driveStrategy then
+        self.driveStrategy:debug('Bale field unload: %s release, then %.1f m pull-off, stop and fold',
+            self.fieldUnloadMovingRelease and 'moving' or 'stationary',self.fieldUnloadPullOffDistance)
+    end
     self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
     return true
 end
@@ -152,20 +168,36 @@ function BaleLoaderController:updateFieldUnloading()
     if spec.emptyState == BaleLoader.EMPTY_WAIT_TO_DROP then
         self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
     elseif spec.emptyState == BaleLoader.EMPTY_WAIT_TO_SINK then
-        -- Forward creep is needed while the released bales are still under
-        -- the platform. Let GIANTS decide when lowering is allowed.
-        if not spec.unloadingMover.isActive and
-                not self.baleLoader:getIsAnimationPlaying(spec.animations.releaseFrontPlatform) then
-            self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
+        local releaseFinished = not spec.unloadingMover.isActive and
+            not self.baleLoader:getIsAnimationPlaying(spec.animations.releaseFrontPlatform) and
+            not self.baleLoader:getIsAnimationPlaying(spec.animations.closeGrippers)
+        if not releaseFinished then
+            -- Do not lower/reset while the native discharge is still active.
+            return self.fieldUnloadMovingRelease and 2 or 0
         end
-        return 2
-    elseif spec.emptyState == BaleLoader.EMPTY_SINK or
-            (spec.emptyState == BaleLoader.EMPTY_NONE and not self:hasBales()) then
-        -- Keep moving away while GIANTS resets the platform/flaps. Stopping
-        -- here lets the returning flaps catch the just released bales.
-        -- Also bridge EMPTY_NONE/remaining folding and the strategy's switch
-        -- back to collection without a one-frame zero-speed request.
-        return 2
+        -- All loaders must physically clear the released bales before folding.
+        -- Measure actual movement, not time at a requested speed: an obstacle
+        -- or a stalled vehicle must never count as a completed pull-off.
+        if not self.fieldUnloadPullOff then
+            local x,_,z = getWorldTranslation(self.baleLoader.rootNode)
+            local fx,_,fz = localDirectionToWorld(self.baleLoader.rootNode,0,0,1)
+            self.fieldUnloadPullOff = {x=x,z=z,fx=fx,fz=fz}
+            if self.driveStrategy then
+                self.driveStrategy:debug('Bale field unload: release finished, pull off %.1f m before folding',
+                    self.fieldUnloadPullOffDistance)
+            end
+        end
+        local p = self.fieldUnloadPullOff
+        local x,_,z = getWorldTranslation(self.baleLoader.rootNode)
+        local travelled = (x-p.x)*p.fx+(z-p.z)*p.fz
+        if travelled < self.fieldUnloadPullOffDistance then return 2 end
+        -- Request the native fold only after braking to a stop. During SINK
+        -- and the final native reset we deliberately remain stationary.
+        if self.vehicle:getLastSpeed() >= 0.5 then return 0 end
+        if self.driveStrategy then
+            self.driveStrategy:debug('Bale field unload: pulled off %.1f m and stopped, native folding starts',travelled)
+        end
+        self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
     elseif spec.emptyState == BaleLoader.EMPTY_WAIT_TO_REDO then
         self.baleLoader:doStateChange(BaleLoader.CHANGE_BUTTON_EMPTY)
     end
