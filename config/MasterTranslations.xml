@@ -3471,8 +3471,8 @@ TPS extension
 
 	<Category name="Bale field unloading">
 		<Translation name="CP_baleFinderJobParameters_useFieldUnload_tooltip">
-			<Text language="de"><![CDATA[Bei vollem Sammler und am Arbeitsende zur Ablage fahren. Normale Sammler richten sich rückwärts aus; Universal Autoload entlädt seitlich mit dem eingestellten Ballenaufnahmeversatz.]]></Text>
-			<Text language="en"><![CDATA[Unload at the marked position when full and at the end of work. Native loaders reverse into position; Universal Autoload unloads to the side using the configured bale pickup offset.]]></Text>
+			<Text language="de"><![CDATA[Bei vollem Sammler und am Arbeitsende zur Ablage fahren. Normale Sammler richten sich rückwärts aus; Universal Autoload entlädt seitlich mit festem Anfahrversatz von 2,5 m. Die Seite entspricht dem Ballenaufnahmeversatz.]]></Text>
+			<Text language="en"><![CDATA[Unload at the marked position when full and at the end of work. Native loaders reverse into position; Universal Autoload unloads to the side with a fixed approach offset of 2.5 m, on the side selected by the bale pickup offset.]]></Text>
 		</Translation>
 		<Translation name="CP_baleFinderJobParameters_fieldUnloadPosition_tooltip">
 			<Text language="de"><![CDATA[Position des Sammlerhecks bzw. der Ballenreihe bei Universal Autoload und Vorwärtsrichtung beim Abladen. Eine bestehende Ballenreihe wird verlängert. Freie Anfahrt und Platz zum Vorfahren vorsehen.]]></Text>

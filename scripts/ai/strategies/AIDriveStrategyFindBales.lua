@@ -1317,13 +1317,23 @@ end
 
 --- UAL side unloading is intentionally independent from the proven native
 --- loader reverse/drop/fold sequence above. It reuses only generic job states.
+--- UAL unloading has a fixed lane distance, independent of the tuned pickup
+--- distance. Keep its side; a zero pickup offset uses the selected UAL side.
+function AIDriveStrategyFindBales:getUniversalAutoloadUnloadOffset()
+    local pickupOffset=self:getConfiguredOffset()
+    if math.abs(pickupOffset)<0.05 then
+        return self.baleLoader.spec_universalAutoload.currentTipside=='left' and -2.5 or 2.5
+    end
+    return pickupOffset<0 and -2.5 or 2.5
+end
+
 function AIDriveStrategyFindBales:scanUniversalAutoloadRow()
     local carried={}
     for _,object in ipairs(self.universalAutoloadController:getBalesToIgnore()) do carried[object]=true end
     local candidates={}
     local volume=self.baleLoader.spec_universalAutoload.loadVolume
     local width=volume.width
-    local offset=self:getConfiguredOffset()
+    local offset=self:getUniversalAutoloadUnloadOffset()
     local centreX=self.universalAutoloadController:getStraightLoadVolumePosition()
     -- UAL places objects 1.5 load-volume widths to the selected side. Keep
     -- detecting the actual row even when HUD offset and native drop reach differ.
@@ -1357,8 +1367,7 @@ end
 function AIDriveStrategyFindBales:startUniversalAutoloadPath()
     local controller=self.universalAutoloadController
     if not controller:hasOnlyBalesLoaded() then self:failBaleFieldUnload('UAL load contains non-bale objects');return end
-    local offset=self:getConfiguredOffset()
-    if math.abs(offset)<0.1 then self:failBaleFieldUnload('UAL side unloading needs a non-zero bale pickup offset');return end
+    local offset=self:getUniversalAutoloadUnloadOffset()
     local spec=self.baleLoader.spec_universalAutoload
     local volume=spec.loadVolume
     local front=self:scanUniversalAutoloadRow()
@@ -1427,6 +1436,11 @@ function AIDriveStrategyFindBales:beginUniversalAutoloadUnloading()
     local tx,_,tz=localDirectionToWorld(self.baleLoader.rootNode,0,0,1)
     local cx,cy,cz=getWorldTranslation(self.baleLoader.spec_universalAutoload.loadVolume.rootNode)
     local _,_,centreZ=worldToLocal(self.baleUnloadNode,cx,cy,cz)
+    -- One arrival log records which gate rejected the pose. Do not mask an
+    -- inaccurate longitudinal prediction by widening unrelated tolerances.
+    local headingError=math.deg(math.acos(math.max(-1,math.min(1,tx*fx+tz*fz))))
+    self:info('UAL unloading pose: tractor lateral error %.2f m (max 1), longitudinal error %.2f m (max 2), load-centre error %.2f m (max 2), trailer angle %.1f deg (max 15)',
+        lx-p.offset,lz-p.toZ,centreZ-p.centreZ,headingError)
     if math.abs(lx-p.offset)>1 or math.abs(lz-p.toZ)>2 or
             math.abs(centreZ-p.centreZ)>2 or tx*fx+tz*fz<math.cos(math.rad(15)) then
         self:failBaleFieldUnload('UAL trailer missed the side unloading pose');return
