@@ -216,6 +216,8 @@ function AIDriveStrategyFindBales:setAllStaticParameters()
     self.reverser = AIReverseDriver(self.vehicle, self.ppc)
     -- list of bales we tried (or in the process of trying) to find path for
     self.balesTried = {}
+    self.baleOffsetFailures = 0
+    self.baleOtherPathFailures = 0
     -- when everything fails, reverse and try again. This is reset only when a pathfinding succeeds to avoid
     -- backing up forever
     self.numBalesLeftOver = 0
@@ -224,6 +226,10 @@ end
 --- Bale wrap type for the bale loader.
 function AIDriveStrategyFindBales:setAIVehicle(vehicle, jobParameters)
     AIDriveStrategyCourse.setAIVehicle(self, vehicle, jobParameters)
+    if vehicle:getIsCpInfoTextActive(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT) then
+        vehicle:resetCpActiveInfoText(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT)
+        vehicle:resetCpActiveInfoText(InfoTextManager.ERROR_NO_PATH_FOUND)
+    end
     self.baleWrapType = jobParameters.baleWrapType:getValue()
     self:debug("Bale type selected: %s", tostring(self.baleWrapType))
     if jobParameters.useFieldUnload:getValue() then
@@ -435,6 +441,8 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
     if self.state == self.states.DRIVING_TO_NEXT_BALE then
         if success then
             self.balesTried = {}
+            self.baleOffsetFailures = 0
+            self.baleOtherPathFailures = 0
             if self.baleApproach then
                 local plan=self.baleApproach
                 -- Preserve the searched pose; do not generate a new line from
@@ -446,6 +454,11 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
             self:startCourse(course, 1)
             self:onStartDrivingToBale()
         else
+            if self.balePathFailureReason == 'offset' then
+                self.baleOffsetFailures = (self.baleOffsetFailures or 0) + 1
+            else
+                self.baleOtherPathFailures = (self.baleOtherPathFailures or 0) + 1
+            end
             g_baleToCollectManager:unlockBalesByDriver(self)
             if #self.balesTried < 5 and #self.bales > #self.balesTried then
                 if goalNodeInvalid then
@@ -463,7 +476,7 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
             else
                 self:info('No path to remaining bales after %d target attempts, giving up', #self.balesTried)
                 self.balesTried = {}
-                self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+                self:stopAfterBalePathFailure()
             end
         end
     elseif self.state == self.states.DRIVING_TO_START_MARKER then
@@ -490,7 +503,7 @@ function AIDriveStrategyFindBales:retryPathfindingWithAnotherBale()
     else
         self.balesTried = {}
         self:debug("No valid bale found on retry!")
-        self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+        self:stopAfterBalePathFailure()
     end
 end
 
@@ -516,6 +529,7 @@ end
 ---@param bale BaleToCollect
 function AIDriveStrategyFindBales:startPathfindingToBale(bale)
     self.state = self.states.DRIVING_TO_NEXT_BALE
+    self.balePathFailureReason = nil
     self.baleApproachStartIx=nil
     self.ppc:setNormalLookaheadDistance()
     g_baleToCollectManager:lockBale(bale:getBaleObject(), self)
@@ -537,10 +551,11 @@ function AIDriveStrategyFindBales:startPathfindingToBale(bale)
         context:mustBeAccurate(true)
         local constraints=PathfinderConstraints(context)
         self.pathfinderController:start(context,0,function()
-            local plan=planner:plan(bale,constraints)
+            local plan,reason=planner:plan(bale,constraints)
+            self.balePathFailureReason=reason
             self.baleApproach=plan
             if not plan then
-                self:debug('Bale approach: no valid receiving line among candidate directions, trying another bale')
+                self:debug('Bale approach: no valid receiving line (reason=%s), trying another bale',tostring(reason))
                 -- This rejects the receiving line at the target, not the vehicle's
                 -- starting position. Do not trigger the obstacle-at-start reverse
                 -- handler: try the next bale through the bounded retry flow.
@@ -1194,4 +1209,21 @@ function AIDriveStrategyFindBales:drawBaleFieldUnload()
     Utils.renderTextAtWorldPosition(x,y+2,wz,
         string.format('Bale unload: REAR / forward direction; row %.1f m',self.baleUnloadRowEnd or 0),
         getCorrectTextSize(0.012),0)
+end
+
+--- Add a second CP info line only if every failed target in this episode was
+--- rejected by the offset/tractor-clearance check. Mixed/unknown path failures
+--- retain the ordinary message, without guessing at an offset problem.
+function AIDriveStrategyFindBales:stopAfterBalePathFailure()
+    local offsetOnly = (self.baleOffsetFailures or 0)>0 and (self.baleOtherPathFailures or 0)==0
+    local vehicle = self.vehicle
+    self:debug('Bale approach failed: offset=%d, other=%d, adjust-offset hint=%s',
+        self.baleOffsetFailures or 0,self.baleOtherPathFailures or 0,tostring(offsetOnly))
+    vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+    if offsetOnly then
+        -- Job.stop clears active texts synchronously. Set these afterward;
+        -- both use the normal server-owned CP info-text synchronization.
+        vehicle:setCpInfoTextActive(InfoTextManager.ERROR_NO_PATH_FOUND)
+        vehicle:setCpInfoTextActive(InfoTextManager.BALE_OFFSET_NEEDS_ADJUSTMENT)
+    end
 end

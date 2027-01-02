@@ -3487,4 +3487,10 @@ TPS extension
 			<Text language="en"><![CDATA[Please set the bale unloading position and direction.]]></Text>
 		</Translation>
 	</Category>
+    <Category name="Bale approach diagnostics">
+        <Translation name="CP_infoTexts_baleOffsetNeedsAdjustment">
+            <Text language="de"><![CDATA[Versatz anpassen]]></Text>
+            <Text language="en"><![CDATA[Adjust bale offset]]></Text>
+        </Translation>
+    </Category>
 </Translations>

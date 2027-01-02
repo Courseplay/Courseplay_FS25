@@ -50,4 +50,5 @@
     <InfoText name="NO_MANUAL_UNLOADER_AVAILABLE" text="noManualUnloaderAvailable"/>
     <InfoText name="WAITING_FOR_SILO_PARTNER" text="waitingForSiloPartner"/>
     <InfoText name="WAITING_FOR_SILO_MATERIAL" text="waitingForSiloMaterial"/>
+    <InfoText name="BALE_OFFSET_NEEDS_ADJUSTMENT" text="baleOffsetNeedsAdjustment"/>
 </InfoTexts>

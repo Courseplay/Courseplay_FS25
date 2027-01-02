@@ -314,6 +314,7 @@ You can define the following custom settings:
     <!--\vehicles\arcusin-->
     <Vehicle name="fsx6372.xml"
              toolOffsetX = "-2.4"
+             baleCollectorOffset = "2.4"
              balerUnloadDistance = "-3.8"
              turnRadius = "12"
     />

@@ -198,6 +198,10 @@ function BaleApproachPlanner:getEdgePreference(plan, edge)
 end
 
 function BaleApproachPlanner:plan(bale, constraints)
+    -- This is a geometric rejection, before any full path search: even the
+    -- permitted pickup corrections cannot keep this bale clear of the tractor.
+    -- Do not use this reason for obstacles, field-edge preferences or timeouts.
+    if self:getCorrection(bale,self.offset)==nil then return nil,'offset' end
     local bx,_,bz=bale:getPosition()
     local vx,_,vz=getWorldTranslation(self.reference)
     local dx,dz=bx-vx,bz-vz
