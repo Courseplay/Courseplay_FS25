@@ -730,6 +730,6 @@
     <!---->
     <!--Bale approach diagnostics-->
     <!---->
-    <text name="CP_infoTexts_baleOffsetNeedsAdjustment" text="Adjust bale offset"/>
+    <text name="CP_ai_messageBaleOffsetHint" text="Adjust bale offset"/>
   </texts>
 </l10n>
