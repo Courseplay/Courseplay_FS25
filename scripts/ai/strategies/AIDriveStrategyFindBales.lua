@@ -244,6 +244,7 @@ function AIDriveStrategyFindBales:setAIVehicle(vehicle, jobParameters)
         self.baleUnloadNode=CpUtil.createNode('Bale unload position',x,z,jobParameters.fieldUnloadPosition:getAngle())
         if self.universalAutoloadController then
             self.universalAutoloadUnload=true
+            self.universalAutoloadController:setFieldUnloadBales(self.depositedBales)
             self.baleUnloadWidth=math.max(self.vehicle.size.width,self.baleLoader.size.width)+2
             self.baleUnloadProximity=ProximityController(self.vehicle,self.baleUnloadWidth)
             self.baleUnloadProximity:registerIgnoreObjectCallback(self,self.ignoreBalesDuringFieldUnload)
@@ -597,6 +598,9 @@ end
 
 --- Searches for a path to the start marker in the inverted direction.
 function AIDriveStrategyFindBales:startPathfindingToStartMarker()
+    if self.universalAutoloadUnload then
+        self.universalAutoloadController:pauseForFieldUnload()
+    end
     self.baleApproach=nil
     self.baleApproachStartIx=nil
     self.ppc:setNormalLookaheadDistance()
@@ -622,6 +626,9 @@ function AIDriveStrategyFindBales:onPathfindingObstacleAtStart(controller, lastC
     end
     self.balesTried = {}
     self:debug('Pathfinding detected obstacle at start, back up and retry')
+    if self.universalAutoloadUnload and self.state==self.states.DRIVING_TO_START_MARKER then
+        self.ualReturnToStartAfterRecovery=true
+    end
     self:startReversing(self.states.REVERSING_DUE_TO_OBSTACLE_AHEAD)
 end
 
@@ -676,8 +683,14 @@ function AIDriveStrategyFindBales:onWaypointPassed(ix, course)
             self:debug('backed up after pathfinder failed, trying again')
             self.state = self.states.SEARCHING_FOR_NEXT_BALE
         elseif self.state == self.states.REVERSING_DUE_TO_OBSTACLE_AHEAD then
-            self:debug('backed due to obstacle, trying again')
-            self.state = self.states.SEARCHING_FOR_NEXT_BALE
+            if self.ualReturnToStartAfterRecovery then
+                self.ualReturnToStartAfterRecovery=nil
+                self:debug('UAL return-to-start recovery finished, retrying start marker without resuming collection')
+                self:startPathfindingToStartMarker()
+            else
+                self:debug('backed due to obstacle, trying again')
+                self.state = self.states.SEARCHING_FOR_NEXT_BALE
+            end
         elseif self.state == self.states.DRIVING_TO_START_MARKER then
             self:debug("Inverted start marker position is reached.")
             self:finishJob()
@@ -1503,20 +1516,29 @@ function AIDriveStrategyFindBales:driveUniversalAutoloadFieldUnload()
                 end
                 if next(carried) then self:failBaleFieldUnload('UAL unloaded only part of the load');return end
                 self:scanUniversalAutoloadRow()
-                -- A short forward clearance keeps the empty trailer away from
-                -- its new stack before a different pickup course is selected.
+                -- Clear a complete rig length before selecting another path.
+                -- Four metres left the long trailer beside its own new stack.
+                -- The depot filter remains active after the normal UAL AI
+                -- loading mode resumes; these bales can never be reloaded.
                 local node=self.vehicle:getAIDirectionNode()
                 local x,_,z=getWorldTranslation(node)
                 local fx,_,fz=localDirectionToWorld(node,0,0,1)
                 local heading=math.atan2(-fz,fx)
+                local trailer=self.baleLoader
+                local rear=trailer.size.length/2-(trailer.size.lengthOffset or 0)
+                local rx,_,rz=localToWorld(trailer.rootNode,0,0,-rear)
+                local distance=math.max(AIUtil.getLength(self.vehicle),
+                    math.sqrt((rx-x)^2+(rz-z)^2)+self.vehicle.size.length/2)
+                p.clearDistance=distance
                 local constraints=PathfinderConstraints(PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore()))
-                for d=0,4 do
+                for i=0,math.ceil(distance) do
+                    local d=math.min(i,distance)
                     local state=State3D(x+fx*d,-(z+fz*d),heading);state:setTrailerHeading(state.t)
                     if not constraints:isValidNode(state,false,true) then self:failBaleFieldUnload('UAL forward clearance blocked');return end
                 end
                 self:setBaleUnloadState(self.states.CLEARING_UNIVERSAL_AUTOLOAD)
-                self:startCourse(Course.createStraightForwardCourse(self.vehicle,4),1)
-                self:debug('UAL field unload: %d bales deposited, clearing forward',#batch)
+                self:startCourse(Course.createStraightForwardCourse(self.vehicle,distance),1)
+                self:debug('UAL field unload: %d bales deposited, clearing forward %.1f m (complete rig)',#batch,distance)
             else
                 self:debugSparse('UAL field unload waiting: %s',reason)
             end

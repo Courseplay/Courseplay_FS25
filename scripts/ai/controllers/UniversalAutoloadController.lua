@@ -20,6 +20,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 ---@class UniversalAutoloadController : BaleLoaderController
 UniversalAutoloadController = CpObject(BaleLoaderController)
+-- Per-loader and server-owned: other UAL vehicles/manual loading are unchanged.
+UniversalAutoloadController.fieldUnloadBalesByLoader=setmetatable({}, {__mode='k'})
+UniversalAutoloadController.filteredAPIs=setmetatable({}, {__mode='k'})
 
 function UniversalAutoloadController:init(vehicle, implement)
     ImplementController.init(self, vehicle, implement)
@@ -58,6 +61,7 @@ function UniversalAutoloadController:onFinished()
     self:restoreFieldUnloadSide()
     -- turning the autoloader on when CP starts
     self.vehicle:raiseAIEvent("onAIFieldWorkerEnd", "onAIImplementEnd")
+    self:clearFieldUnloadBales()
 end
 
 --- Ignore all already loaded bales when pathfinding
@@ -116,7 +120,8 @@ function UniversalAutoloadController.getAPI()
     local api=g_specializationManager and
         g_specializationManager:getSpecializationObjectByName('FS25_UniversalAutoload.universalAutoload')
     if api and api.setAutoCollectionMode and api.stopLoading and api.setCurrentTipside and
-            api.buildObjectsToUnloadTable and api.startUnloading and api.getIsUnloadingKeyAllowed then
+            api.buildObjectsToUnloadTable and api.startUnloading and api.getIsUnloadingKeyAllowed and
+            api.isValidForLoading and api.onAIImplementStart and api.onAIImplementEnd then
         return api
     end
 end
@@ -169,7 +174,10 @@ function UniversalAutoloadController:pauseForFieldUnload()
     local api=UniversalAutoloadController.getAPI()
     if not api then return false end
     if self.fieldUnloadOldSide==nil then self.fieldUnloadOldSide=self.autoLoaderSpec.currentTipside end
-    api.setAutoCollectionMode(self.autoLoader,false)
+    -- UAL's update also starts loading when aiLoadingActive is true, even if
+    -- autoCollectionMode is false. Use its own AI end handler to suspend BOTH.
+    api.onAIImplementEnd(self.autoLoader)
+    if self.autoLoaderSpec.autoCollectionMode then api.setAutoCollectionMode(self.autoLoader,false) end
     -- Force here only stops active loading; it does NOT force an unload.
     api.stopLoading(self.autoLoader,true)
     return true
@@ -186,7 +194,7 @@ end
 function UniversalAutoloadController:resumeAfterFieldUnload()
     self:restoreFieldUnloadSide()
     local api=UniversalAutoloadController.getAPI()
-    if api then api.setAutoCollectionMode(self.autoLoader,true) end
+    if api then api.onAIImplementStart(self.autoLoader) end
 end
 
 --- Native space/cover/filter checks remain authoritative. Never use ualUnload:
@@ -220,4 +228,43 @@ function UniversalAutoloadController:tryFieldUnloading(side)
     -- UAL rechecks the area and broadcasts its own unload/move events.
     api.startUnloading(self.autoLoader,false)
     return true,nil,loaded
+end
+
+--- CP target filtering alone cannot stop UAL from picking up any nearby bale.
+--- UAL 1.1.1.0 uses this same predicate for its queue AND its final loadObject
+--- check, so a bale already queued before unloading is rejected as well.
+function UniversalAutoloadController:setFieldUnloadBales(bales)
+    local api=UniversalAutoloadController.getAPI()
+    if not api then return false end
+    if not UniversalAutoloadController.filteredAPIs[api] then
+        local original=api.isValidForLoading
+        api.isValidForLoading=function(loader,object)
+            local excluded=UniversalAutoloadController.fieldUnloadBalesByLoader[loader]
+            if excluded and excluded[object] then return false end
+            return original(loader,object)
+        end
+        UniversalAutoloadController.filteredAPIs[api]=true
+    end
+    self.fieldUnloadBales=bales
+    UniversalAutoloadController.fieldUnloadBalesByLoader[self.autoLoader]=bales
+    return true
+end
+
+function UniversalAutoloadController:clearFieldUnloadBales()
+    UniversalAutoloadController.fieldUnloadBalesByLoader[self.autoLoader]=nil
+    self.fieldUnloadBales=nil
+end
+
+function UniversalAutoloadController:delete()
+    -- Also clean up when a strategy is deleted without its normal finish hook.
+    if self.fieldUnloadBales then
+        local api=UniversalAutoloadController.getAPI()
+        if api then
+            api.onAIImplementEnd(self.autoLoader)
+            api.stopLoading(self.autoLoader,true)
+        end
+        self:restoreFieldUnloadSide()
+        self:clearFieldUnloadBales()
+    end
+    ImplementController.delete(self)
 end
