@@ -260,13 +260,18 @@ function CpBaleFinderJobParameters:hasBaleLoader()
     return true
 end
 
---- First version: one native loader, directly behind the towing vehicle.
---- Bale packers, autoload mods and multiple/dolly combinations keep their existing behaviour.
+--- One native bale loader or supported UAL trailer directly on the vehicle.
+--- The native reverse-unload restrictions remain unchanged.
 function CpBaleFinderJobParameters.getFieldUnloadLoader(vehicle)
     if not vehicle then return nil end
     local loader
     for _, child in pairs(vehicle:getChildVehicles()) do
-        if child.spec_baleWrapper or child.spec_aPalletAutoLoader or child.spec_universalAutoload then return nil end
+        if child.spec_baleWrapper or child.spec_aPalletAutoLoader then return nil end
+        if child.spec_universalAutoload then
+            if loader or child.spec_baleLoader or
+                    not UniversalAutoloadController.supportsFieldUnload(child) then return nil end
+            loader=child
+        end
         local spec = child.spec_baleLoader
         if spec then
             if loader or spec.fullAutomaticUnloading or
@@ -275,7 +280,8 @@ function CpBaleFinderJobParameters.getFieldUnloadLoader(vehicle)
             loader = child
         end
     end
-    if loader and loader:getAttacherVehicle() == vehicle and AIUtil.canReverse(vehicle) then return loader end
+    if loader and loader:getAttacherVehicle() == vehicle and
+            (loader.spec_universalAutoload or AIUtil.canReverse(vehicle)) then return loader end
 end
 
 function CpBaleFinderJobParameters:isFieldUnloadDisabled()

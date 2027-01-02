@@ -39,7 +39,8 @@ AIDriveStrategyFindBales.myStates = {
     DRIVING_TO_BALE_UNLOAD = {},
     REVERSING_TO_BALE_UNLOAD = {},
     UNLOADING_BALES = {},
-    PREPARING_BALE_COLLECTION = {}
+    PREPARING_BALE_COLLECTION = {},
+    CLEARING_UNIVERSAL_AUTOLOAD = {}
 }
 --- Offset to apply at the goal marker, so we don't crash with an empty unloader waiting there with the same position.
 AIDriveStrategyFindBales.invertedGoalPositionOffset = -4.5
@@ -115,7 +116,10 @@ function AIDriveStrategyFindBales:initializeImplementControllers(vehicle)
     self.baleWrapper, self.baleWrapperController = self:addImplementController(vehicle, BaleWrapperController, BaleWrapper, {}, nil)
     self.baleLoader, self.baleLoaderController = self:addImplementController(vehicle, BaleLoaderController, BaleLoader, {}, nil)
     self.baleLoader = self.baleLoader or self:addImplementController(vehicle, APalletAutoLoaderController, nil, {}, "spec_aPalletAutoLoader")
-    self.baleLoader = self.baleLoader or self:addImplementController(vehicle, UniversalAutoloadController, nil, {}, "spec_universalAutoload")
+    if not self.baleLoader then
+        self.baleLoader,self.universalAutoloadController = self:addImplementController(vehicle,
+            UniversalAutoloadController,nil,{},"spec_universalAutoload")
+    end
     self:addImplementController(vehicle, MotorController, Motorized, {}, nil)
     self:addImplementController(vehicle, WearableController, Wearable, {}, nil)
     self:addImplementController(vehicle, FoldableController, Foldable, {})
@@ -180,7 +184,7 @@ function AIDriveStrategyFindBales:getBalesToIgnore()
             end
         end
     end
-    if self.baleUnloadNode then
+    if self.baleUnloadNode and not self.universalAutoloadUnload then
         -- Collision exclusions contain only the native loader's current load.
         -- Deposited bales stay excluded from target selection separately, but
         -- must be obstacles again for every route and manoeuvre.
@@ -238,6 +242,14 @@ function AIDriveStrategyFindBales:setAIVehicle(vehicle, jobParameters)
         end
         local x,z=jobParameters.fieldUnloadPosition:getPosition()
         self.baleUnloadNode=CpUtil.createNode('Bale unload position',x,z,jobParameters.fieldUnloadPosition:getAngle())
+        if self.universalAutoloadController then
+            self.universalAutoloadUnload=true
+            self.baleUnloadWidth=math.max(self.vehicle.size.width,self.baleLoader.size.width)+2
+            self.baleUnloadProximity=ProximityController(self.vehicle,self.baleUnloadWidth)
+            self.baleUnloadProximity:registerIgnoreObjectCallback(self,self.ignoreBalesDuringFieldUnload)
+            self:scanUniversalAutoloadRow()
+            return
+        end
         self.baleUnloadRearNode=createTransformGroup('Bale unload rear')
         link(self.baleLoader.rootNode,self.baleUnloadRearNode)
         self.baleUnloadHalfLength=self.baleLoader.size.length/2-(self.baleLoader.size.lengthOffset or 0)
@@ -269,6 +281,14 @@ function AIDriveStrategyFindBales:findBales()
     for _, object in pairs(g_baleToCollectManager:getBales()) do
         local isValid, wrongWrapType = BaleToCollect.isValidBale(object,
                 self.baleWrapper, self.baleLoader, self.baleWrapType)
+        if isValid and self.universalAutoloadController then
+            isValid=self.universalAutoloadController:isBaleLoadable(object)
+            if self.baleWrapType==CpBaleFinderJobParameters.ONLY_WRAPPED_BALES then
+                isValid=isValid and object.wrappingState>0
+            elseif self.baleWrapType==CpBaleFinderJobParameters.ONLY_NOT_WRAPPED_BALES then
+                isValid=isValid and object.wrappingState<=0
+            end
+        end
         if isValid and g_baleToCollectManager:isValidBale(object) then
             local bale = BaleToCollect(object)
             -- if the bale has a mountObject it is already on the loader so ignore it
@@ -698,6 +718,12 @@ function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
     elseif self.state == self.states.INITIAL then
         if self:getCanContinueWork() then
             CpVehicleSettings.setAutomaticBaleCollectorOffset(self.vehicle, nil, true)
+            if self.universalAutoloadUnload then
+                -- Reconstruct the depot with the final startup offset, before
+                -- selecting a target from a scan made while unfolding.
+                self:scanUniversalAutoloadRow()
+                self.bales=self:findBales()
+            end
             self.state = self.states.SEARCHING_FOR_NEXT_BALE
         else
             --- Waiting until the unfolding has finished.
@@ -1012,6 +1038,12 @@ function AIDriveStrategyFindBales:scanBaleUnloadRow()
 end
 
 function AIDriveStrategyFindBales:ignoreBalesDuringFieldUnload(object,vehicle,moveForwards)
+    if self.universalAutoloadUnload then
+        for _,loaded in ipairs(self.universalAutoloadController:getBalesToIgnore()) do
+            if object==loaded then return true end
+        end
+        return false
+    end
     -- Only currently carried bales are ignored. As soon as GIANTS releases a
     -- bale from the load, it must be detected again in both directions. Target
     -- exclusion and the last unloading batch never grant a collision exception.
@@ -1045,6 +1077,9 @@ function AIDriveStrategyFindBales:startBaleFieldUnload(finalLoad)
     g_baleToCollectManager:unlockBalesByDriver(self)
     self.balesTried={}
     self:setBaleUnloadState(self.states.PREPARING_BALE_UNLOAD)
+    if self.universalAutoloadUnload then
+        self.universalAutoloadController:pauseForFieldUnload()
+    end
     self:debug('Bale field unload: requested, final load=%s',tostring(finalLoad))
 end
 
@@ -1153,6 +1188,14 @@ function AIDriveStrategyFindBales:startBackingToBaleUnload()
 end
 
 function AIDriveStrategyFindBales:onBaleUnloadWaypointPassed()
+    if self.universalAutoloadUnload then
+        if self.state==self.states.DRIVING_TO_BALE_UNLOAD then
+            self:beginUniversalAutoloadUnloading()
+        elseif self.state==self.states.CLEARING_UNIVERSAL_AUTOLOAD then
+            self:finishUniversalAutoloadUnloading()
+        end
+        return
+    end
     if self.state==self.states.DRIVING_TO_BALE_UNLOAD then
         self:startBackingToBaleUnload()
     elseif self.state==self.states.REVERSING_TO_BALE_UNLOAD then
@@ -1180,6 +1223,10 @@ function AIDriveStrategyFindBales:beginBaleUnloading()
 end
 
 function AIDriveStrategyFindBales:driveBaleFieldUnload()
+    if self.universalAutoloadUnload then
+        self:driveUniversalAutoloadFieldUnload()
+        return
+    end
     local speed=0
     if self.vehicle:getLastSpeed()>0.5 and (self.state==self.states.DRIVING_TO_BALE_UNLOAD or
             self.state==self.states.REVERSING_TO_BALE_UNLOAD) then
@@ -1251,7 +1298,9 @@ function AIDriveStrategyFindBales:drawBaleFieldUnload()
     local ex,ey,ez=localToWorld(self.baleUnloadNode,0,0,z+12)
     DebugUtil.drawDebugLine(x,y+0.5,wz,ex,ey+0.5,ez,0,1,1)
     Utils.renderTextAtWorldPosition(x,y+2,wz,
-        string.format('Bale unload: REAR / forward direction; row %.1f m',self.baleUnloadRowEnd or 0),
+        string.format('Bale unload: %s / forward direction; row %.1f m',
+            self.universalAutoloadUnload and ('UAL '..(self.ualUnload and self.ualUnload.side or '?')) or 'REAR',
+            self.baleUnloadRowEnd or 0),
         getCorrectTextSize(0.012),0)
 end
 
@@ -1264,4 +1313,194 @@ function AIDriveStrategyFindBales:stopAfterBalePathFailure()
         self.baleOffsetFailures or 0,self.baleOtherPathFailures or 0,tostring(offsetOnly))
     local message = offsetOnly and AIMessageCpErrorBaleOffset.new() or AIMessageCpErrorNoPathFound.new()
     vehicle:stopCurrentAIJob(message)
+end
+
+--- UAL side unloading is intentionally independent from the proven native
+--- loader reverse/drop/fold sequence above. It reuses only generic job states.
+function AIDriveStrategyFindBales:scanUniversalAutoloadRow()
+    local carried={}
+    for _,object in ipairs(self.universalAutoloadController:getBalesToIgnore()) do carried[object]=true end
+    local candidates={}
+    local volume=self.baleLoader.spec_universalAutoload.loadVolume
+    local width=volume.width
+    local offset=self:getConfiguredOffset()
+    local centreX=self.universalAutoloadController:getStraightLoadVolumePosition()
+    -- UAL places objects 1.5 load-volume widths to the selected side. Keep
+    -- detecting the actual row even when HUD offset and native drop reach differ.
+    local rowX=offset+centreX+(offset>0 and -1 or 1)*1.5*width
+    for _,bale in pairs(g_baleToCollectManager:getBales()) do
+        if not carried[bale] and bale.nodeId and entityExists(bale.nodeId) and not bale.mountObject and
+                not (bale.getIsMounted and bale:getIsMounted()) then
+            local x,y,z=getWorldTranslation(bale.nodeId)
+            local lx,_,lz=worldToLocal(self.baleUnloadNode,x,y,z)
+            local radius=math.max(0.5,math.sqrt((bale.width or 1.2)^2+
+                (bale.diameter or bale.length or 1.5)^2)/2)
+            if math.abs(lx-rowX)<width+radius and lz>=-6 and lz<=80 then
+                candidates[#candidates+1]={bale=bale,z=lz,radius=radius}
+            end
+        end
+    end
+    table.sort(candidates,function(a,b)return a.z<b.z end)
+    local front=0
+    for _,entry in ipairs(candidates) do
+        -- A partial first load may occupy only the far end of the load volume.
+        local gap=front==0 and math.max(6,volume.length+3) or 6
+        if entry.z-entry.radius<=front+gap then
+            front=math.max(front,entry.z+entry.radius)
+            self.depositedBales[entry.bale]=true
+        end
+    end
+    self.baleUnloadRowEnd=front
+    return front
+end
+
+function AIDriveStrategyFindBales:startUniversalAutoloadPath()
+    local controller=self.universalAutoloadController
+    if not controller:hasOnlyBalesLoaded() then self:failBaleFieldUnload('UAL load contains non-bale objects');return end
+    local offset=self:getConfiguredOffset()
+    if math.abs(offset)<0.1 then self:failBaleFieldUnload('UAL side unloading needs a non-zero bale pickup offset');return end
+    local spec=self.baleLoader.spec_universalAutoload
+    local volume=spec.loadVolume
+    local front=self:scanUniversalAutoloadRow()
+    if front>70 then self:failBaleFieldUnload('marked UAL row has reached the 70 m test limit');return end
+    local reference=self.vehicle:getAIDirectionNode()
+    -- Measure the trailer's longitudinal reach even when the hitch is bent.
+    -- A long straight final section then aligns it before the actual pose check.
+    local vx,_,vz=getWorldTranslation(reference)
+    local rx,_,rz=getWorldTranslation(self.baleLoader.rootNode)
+    local reach=math.sqrt((rx-vx)^2+(rz-vz)^2)
+    local _,longitudinal=controller:getStraightLoadVolumePosition()
+    local centreTarget=(front>0 and front+3 or 0)+volume.length/2
+    local targetZ=centreTarget-longitudinal
+    local settle=math.max(10,reach+self.vehicle.size.length/2+volume.length/2)
+    self.ualUnload={side=offset>0 and 'right' or 'left',offset=offset,
+        fromZ=targetZ-settle,toZ=targetZ,centreZ=centreTarget,settle=settle}
+    if not self:isUniversalAutoloadLineClear(self.ualUnload.fromZ,targetZ) then
+        self:failBaleFieldUnload('UAL alignment corridor blocked');return
+    end
+    local context=PathfinderContext(self.vehicle):allowReverse(false):mustBeAccurate(true):objectsToIgnore(self:getBalesToIgnore())
+    context:maxFruitPercent(self.settings.avoidFruit:getValue() and 10 or math.huge)
+    self:setBaleUnloadState(self.states.WAITING_FOR_BALE_UNLOAD_PATH)
+    self.pathfinderController:registerListeners(self,self.onUniversalAutoloadPathFinished)
+    self:debug('UAL field unload: side=%s offset=%.1f row=%.1f target=%.1f settle=%.1f',
+        self.ualUnload.side,offset,front,targetZ,settle)
+    self.pathfinderController:findPathToNode(context,self.baleUnloadNode,offset,self.ualUnload.fromZ,0)
+end
+
+function AIDriveStrategyFindBales:isUniversalAutoloadLineClear(fromZ,toZ)
+    local constraints=PathfinderConstraints(PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore()))
+    local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
+    local heading=math.atan2(-fz,fx)
+    local distance=math.abs(toZ-fromZ)
+    for i=0,math.ceil(distance) do
+        local t=distance>0 and math.min(i/distance,1) or 0
+        local x,_,z=localToWorld(self.baleUnloadNode,self.ualUnload.offset,0,fromZ+(toZ-fromZ)*t)
+        local node=State3D(x,-z,heading)
+        node:setTrailerHeading(node.t)
+        if not constraints:isValidNode(node,false,true) then return false end
+    end
+    return true
+end
+
+function AIDriveStrategyFindBales:onUniversalAutoloadPathFinished(controller,success,course)
+    if self.baleFinderDeleted or not self.baleFieldUnloadActive or
+            self.state~=self.states.WAITING_FOR_BALE_UNLOAD_PATH then return end
+    if not success then self:failBaleFieldUnload('no path to UAL side unloading pose');return end
+    local p=self.ualUnload
+    if not self:isUniversalAutoloadLineClear(p.fromZ,p.toZ) then
+        self:failBaleFieldUnload('UAL alignment corridor became blocked');return
+    end
+    local sx,_,sz=localToWorld(self.baleUnloadNode,p.offset,0,p.fromZ)
+    local ex,_,ez=localToWorld(self.baleUnloadNode,p.offset,0,p.toZ)
+    self.baleUnloadAlignmentStartIx=course:getNumberOfWaypoints()
+    course:append(Course.createFromTwoWorldPositions(self.vehicle,sx,sz,ex,ez,0,0,0,1,false))
+    self:setBaleUnloadState(self.states.DRIVING_TO_BALE_UNLOAD)
+    self:startCourse(course,1)
+end
+
+function AIDriveStrategyFindBales:beginUniversalAutoloadUnloading()
+    local p=self.ualUnload
+    local reference=self.vehicle:getAIDirectionNode()
+    local x,y,z=getWorldTranslation(reference)
+    local lx,_,lz=worldToLocal(self.baleUnloadNode,x,y,z)
+    local fx,_,fz=localDirectionToWorld(self.baleUnloadNode,0,0,1)
+    local tx,_,tz=localDirectionToWorld(self.baleLoader.rootNode,0,0,1)
+    local cx,cy,cz=getWorldTranslation(self.baleLoader.spec_universalAutoload.loadVolume.rootNode)
+    local _,_,centreZ=worldToLocal(self.baleUnloadNode,cx,cy,cz)
+    if math.abs(lx-p.offset)>1 or math.abs(lz-p.toZ)>2 or
+            math.abs(centreZ-p.centreZ)>2 or tx*fx+tz*fz<math.cos(math.rad(15)) then
+        self:failBaleFieldUnload('UAL trailer missed the side unloading pose');return
+    end
+    p.nextAttempt=0
+    self:setBaleUnloadState(self.states.UNLOADING_BALES)
+end
+
+function AIDriveStrategyFindBales:finishUniversalAutoloadUnloading()
+    self.universalAutoloadController:restoreFieldUnloadSide()
+    self.baleFieldUnloadActive=false
+    self.pathfinderController:registerListeners(self,self.onPathfindingFinished,nil,self.onPathfindingObstacleAtStart)
+    if self.baleUnloadFinalLoad then
+        self.state=self.states.WAITING_FOR_IMPLEMENTS_TO_FOLD
+    else
+        self.universalAutoloadController:resumeAfterFieldUnload()
+        self.bales=self:findBales()
+        self.balesTried={}
+        self.baleRecoveryReverseUsed=false
+        self.state=self.states.SEARCHING_FOR_NEXT_BALE
+    end
+end
+
+function AIDriveStrategyFindBales:driveUniversalAutoloadFieldUnload()
+    local speed=0
+    if self.vehicle:getLastSpeed()>0.5 and (self.state==self.states.DRIVING_TO_BALE_UNLOAD or
+            self.state==self.states.CLEARING_UNIVERSAL_AUTOLOAD) then self.baleUnloadDeadline=g_time+180000 end
+    if g_time>self.baleUnloadDeadline then self:failBaleFieldUnload('UAL unloading manoeuvre timed out');return end
+    if self.state==self.states.PREPARING_BALE_UNLOAD then
+        if self.vehicle:getLastSpeed()<0.5 then
+            if not self:hasBalesLoaded() then
+                if self.universalAutoloadController:isFull() then
+                    self:failBaleFieldUnload('UAL reports full with an empty load; check bale size and UAL configuration')
+                else self:finishUniversalAutoloadUnloading() end
+            elseif not UniversalAutoloadController.supportsFieldUnload(self.baleLoader) then self:failBaleFieldUnload('UAL side unloading unavailable')
+            elseif self.universalAutoloadController:isReadyForFieldUnloadTravel() then self:startUniversalAutoloadPath()
+            end
+        end
+    elseif self.state==self.states.DRIVING_TO_BALE_UNLOAD then
+        speed=self.settings.fieldSpeed:getValue()
+        if self.baleUnloadAlignmentStartIx and self.ppc:getCurrentWaypointIx()>=self.baleUnloadAlignmentStartIx then speed=math.min(speed,8) end
+    elseif self.state==self.states.UNLOADING_BALES then
+        local p=self.ualUnload
+        if self.vehicle:getLastSpeed()<0.5 and g_time>=p.nextAttempt then
+            p.nextAttempt=g_time+1000
+            local started,reason,batch=self.universalAutoloadController:tryFieldUnloading(p.side)
+            if started then
+                local carried={}
+                for _,bale in ipairs(self.universalAutoloadController:getBalesToIgnore()) do carried[bale]=true end
+                for _,bale in ipairs(batch) do
+                    if not carried[bale] then self.depositedBales[bale]=true end
+                end
+                if next(carried) then self:failBaleFieldUnload('UAL unloaded only part of the load');return end
+                self:scanUniversalAutoloadRow()
+                -- A short forward clearance keeps the empty trailer away from
+                -- its new stack before a different pickup course is selected.
+                local node=self.vehicle:getAIDirectionNode()
+                local x,_,z=getWorldTranslation(node)
+                local fx,_,fz=localDirectionToWorld(node,0,0,1)
+                local heading=math.atan2(-fz,fx)
+                local constraints=PathfinderConstraints(PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore()))
+                for d=0,4 do
+                    local state=State3D(x+fx*d,-(z+fz*d),heading);state:setTrailerHeading(state.t)
+                    if not constraints:isValidNode(state,false,true) then self:failBaleFieldUnload('UAL forward clearance blocked');return end
+                end
+                self:setBaleUnloadState(self.states.CLEARING_UNIVERSAL_AUTOLOAD)
+                self:startCourse(Course.createStraightForwardCourse(self.vehicle,4),1)
+                self:debug('UAL field unload: %d bales deposited, clearing forward',#batch)
+            else
+                self:debugSparse('UAL field unload waiting: %s',reason)
+            end
+        end
+    elseif self.state==self.states.CLEARING_UNIVERSAL_AUTOLOAD then
+        speed=2
+    end
+    self:setMaxSpeed(speed)
 end
