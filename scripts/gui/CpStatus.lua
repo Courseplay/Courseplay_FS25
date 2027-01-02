@@ -110,7 +110,13 @@ function CpStatus:getWaypointText()
     if self.isActive and self.currentWaypointIx and self.numberOfWaypoints then 
         return string.format('%d/%d', self.currentWaypointIx, self.numberOfWaypoints)
     end 
-    return '--/--'
+    -- The loaded field course exists independently of a running AI strategy.
+    -- Do not retain a temporary pathfinder course's progress after stopping.
+    local course = self.vehicle:getFieldWorkCourse()
+    if course then
+        return string.format('--/%d', course:getNumberOfWaypoints())
+    end
+    return '--/--' 
 end
 
 function CpStatus:getBalesText()

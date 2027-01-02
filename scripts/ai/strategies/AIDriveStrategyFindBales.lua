@@ -29,6 +29,7 @@ AIDriveStrategyFindBales.myStates = {
     DRIVING_TO_NEXT_BALE = {},
     APPROACHING_BALE = {},
     WORKING_ON_BALE = {},
+    CLEARING_THREE_POINT_WRAPPER = {},
     REVERSING_AFTER_PATHFINDER_FAILURE = {},
     REVERSING_DUE_TO_OBSTACLE_AHEAD = {},
     DRIVING_TO_START_MARKER = {},
@@ -445,7 +446,7 @@ function AIDriveStrategyFindBales:onPathfindingFinished(controller,
                 -- the tractor's instantaneous heading at the end of the search.
                 self.baleApproachStartIx=course:getNumberOfWaypoints()
                 course:append(Course.createFromTwoWorldPositions(self.vehicle,plan.sx,plan.sz,
-                    plan.ex,plan.ez,0,0,0,0.75,false))
+                    plan.ex,plan.ez,0,0,0,0.75,plan.reverse == true))
             end
             self:startCourse(course, 1)
             self:onStartDrivingToBale()
@@ -632,12 +633,18 @@ function AIDriveStrategyFindBales:onWaypointPassed(ix, course)
         return
     end
     if course:isLastWaypointIx(ix) then
-        if self.state == self.states.DRIVING_TO_NEXT_BALE then
+        if self.state == self.states.CLEARING_THREE_POINT_WRAPPER then
+            self:collectNextBale()
+        elseif self.state == self.states.DRIVING_TO_NEXT_BALE then
             self:debug('last waypoint while driving to next bale reached')
             self:startApproachingBale()
         elseif self.state == self.states.WORKING_ON_BALE then
             if self.baleWrapperController and self.baleWrapperController:isWorking() then
                 return -- A short receiving line may end while the wrapper is still busy.
+            end
+            if self.baleWrapperController and self.baleWrapperController.threePoint then
+                self:workOnBale()
+                return
             end
             self:debug('last waypoint on bale pickup reached, start collecting bales again')
             self:collectNextBale()
@@ -723,6 +730,8 @@ function AIDriveStrategyFindBales:getDriveData(dt, vX, vY, vZ)
     elseif self.state == self.states.APPROACHING_BALE then
         self:setMaxSpeed(self.settings.fieldWorkSpeed:getValue() / 2)
         self:approachBale()
+    elseif self.state == self.states.CLEARING_THREE_POINT_WRAPPER then
+        self:setMaxSpeed(3)
     elseif self.state == self.states.WORKING_ON_BALE then
         self:workOnBale()
         self:setMaxSpeed(0)
@@ -827,9 +836,48 @@ function AIDriveStrategyFindBales:workOnBale()
         if not self.baleWrapperController:isWorking() then
             self.lastBale = self.baleWrapperController:getLastDroppedBale()
             self:debug('Bale wrapped, moving on to the next, last dropped bale %s', self.lastBale)
-            self:collectNextBale()
+            if self.baleWrapperController.threePoint then
+                self:startClearingThreePointWrapper()
+            else
+                self:collectNextBale()
+            end
         end
     end
+end
+
+--- Clear a mounted wrapper in the opposite direction to pickup. This is a
+--- checked straight manoeuvre, not another pathfinder search/recovery attempt.
+function AIDriveStrategyFindBales:startClearingThreePointWrapper()
+    local pickup=BaleApproachPlanner.getPickup(self.vehicle)
+    if not pickup then
+        self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+        return
+    end
+    local reverse=pickup.z>0
+    local sign=reverse and -1 or 1
+    local reference=self.vehicle:getAIDirectionNode()
+    local x,_,z=getWorldTranslation(reference)
+    local fx,_,fz=localDirectionToWorld(reference,0,0,1)
+    local distance=4
+    local context=PathfinderContext(self.vehicle):objectsToIgnore(self:getBalesToIgnore())
+    local constraints=PathfinderConstraints(context)
+    local heading=math.atan2(-fz,fx)
+    for d=0,distance do
+        local node=State3D(x+fx*d*sign,-(z+fz*d*sign),heading)
+        node:setTrailerHeading(node.t)
+        if not constraints:isValidNode(node,false,true) then
+            self:debug('Three-point wrapper: clearing corridor blocked at %.1f m',d)
+            self.vehicle:stopCurrentAIJob(AIMessageCpErrorNoPathFound.new())
+            return
+        end
+    end
+    self.baleApproach=nil
+    self.baleApproachStartIx=nil
+    self.state=self.states.CLEARING_THREE_POINT_WRAPPER
+    self.ppc:setShortLookaheadDistance()
+    self:debug('Three-point wrapper: clearing %.1f m, reverse=%s',distance,tostring(reverse))
+    self:startCourse(Course.createFromTwoWorldPositions(self.vehicle,x,z,
+        x+fx*distance*sign,z+fz*distance*sign,0,0,0,0.5,reverse),1)
 end
 
 function AIDriveStrategyFindBales:calculateTightTurnOffset()

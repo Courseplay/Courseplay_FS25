@@ -33,6 +33,7 @@ function BaleWrapperController:init(vehicle, baleWrapper)
             return ImplementUtil.getAIMarkersFromGrabberNode(object, object.spec_baleWrapper)
         end
     end
+    self.threePoint = BaleApproachPlanner.isThreePointWrapper(vehicle,baleWrapper)
     self:debug('Bale wrapper controller initialized')
 end
 
@@ -102,6 +103,15 @@ end
 
 --- Giants isn't unfolding the bale wrapper for us, so we do it here.
 function BaleWrapperController:onStart()
+    if self.threePoint then
+        -- Some native three-point wrappers declare needsLowering=false, so
+        -- the generic AI lower event does not lower their pickup to the ground.
+        local implement=self.vehicle:getImplementByObject(self.baleWrapper)
+        if implement and self.vehicle.setJointMoveDown then
+            self.loweringJointIndex=implement.jointDescIndex
+            self.vehicle:setJointMoveDown(self.loweringJointIndex,true)
+        end
+    end
     -- for some reason, bale wrappers that don't really unfold still have a spec_foldable, although there
     -- is no foldable defined in the XML file. If we unfold these, they are stuck in the unfold state, also,
     -- the check for foldAnimTime == 1 in canContinueWork() won't work, see #2598. These all have a default
@@ -114,6 +124,10 @@ end
 --- Returns false, while the wrapper is being unfolded.
 ---@return boolean
 function BaleWrapperController:canContinueWork()
+    if self.loweringJointIndex then
+        local joint=self.vehicle:getAttacherJoints()[self.loweringJointIndex]
+        if joint and (not joint.moveDown or joint.isMoving) then return false end
+    end
     local spec = self.baleWrapper.spec_foldable
     if spec == nil then 
         return true

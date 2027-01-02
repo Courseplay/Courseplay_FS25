@@ -9,6 +9,15 @@ BaleApproachPlanner.EDGE_ANGLE_TOLERANCE = math.rad(25)
 -- The existing grabber tolerance still caps any temporary lateral correction.
 BaleApproachPlanner.TRACTOR_CLEARANCE = 0.3
 
+--- Restrict the special receiving manoeuvre to a directly mounted three-point
+--- wrapper. Trailer, front-loader and telescopic joints retain their own flow.
+function BaleApproachPlanner.isThreePointWrapper(vehicle, object)
+    local joint = object and object.getActiveInputAttacherJoint and object:getActiveInputAttacherJoint()
+    return object ~= vehicle and object ~= nil and object.spec_baleWrapper ~= nil and
+        object.getAttacherVehicle ~= nil and object:getAttacherVehicle() == vehicle and
+        joint ~= nil and joint.jointType == AttacherJoints.JOINTTYPE_IMPLEMENT
+end
+
 function BaleApproachPlanner.getPickup(vehicle)
     for _, object in ipairs(vehicle:getChildVehicles()) do
         local spec = object.spec_baleWrapper or object.spec_baleLoader
@@ -20,7 +29,11 @@ function BaleApproachPlanner.getPickup(vehicle)
             local reference = vehicle:getAIDirectionNode()
             local x, _, z = localToLocal(node, object.rootNode, 0, 0, 0)
             local joint = object.getActiveInputAttacherJoint and object:getActiveInputAttacherJoint()
-            if object ~= vehicle and joint and joint.node then
+            if BaleApproachPlanner.isThreePointWrapper(vehicle,object) then
+                -- A rigid front-mounted tool may be turned 180 degrees relative
+                -- to its XML root. Keep the actual tractor-relative intake pose.
+                x, _, z = localToLocal(node, reference, 0, 0, 0)
+            elseif object ~= vehicle and joint and joint.node then
                 -- Remove the current articulation: measure the tool from its hitch,
                 -- then place that vector behind the tractor's hitch on a straight line.
                 local jx, _, jz = localToLocal(joint.node, object.rootNode, 0, 0, 0)
@@ -30,6 +43,7 @@ function BaleApproachPlanner.getPickup(vehicle)
                 x, _, z = localToLocal(node, reference, 0, 0, 0)
             end
             return {object=object, x=x, z=z, tolerance=math.min(0.5,math.max(0,(grabber.nearestDistance or 1)-0.2)),
+                threePoint=BaleApproachPlanner.isThreePointWrapper(vehicle,object),
                 source=grabber.grabNode and 'GIANTS grabber' or 'GIANTS trigger'}
         end
     end
@@ -47,14 +61,16 @@ function BaleApproachPlanner:init(vehicle, radius, polygon, offset)
     self.vehicle, self.radius, self.polygon, self.offset = vehicle, radius, polygon, offset
     self.pickup = BaleApproachPlanner.getPickup(vehicle)
     self.reference = vehicle:getAIDirectionNode()
+    self.reversePickup = self.pickup and self.pickup.threePoint and self.pickup.z < 0
     local size = vehicle.size
-    self.minX, self.maxX, self.front = math.huge, -math.huge, -math.huge
+    self.minX, self.maxX, self.front, self.back = math.huge, -math.huge, -math.huge, math.huge
     -- Same native size data used for vehicle spawn clearance. Transform all corners
     -- so a direction node offset from the root does not silently change clearance.
     for _, x in ipairs({-size.width/2 + (size.widthOffset or 0), size.width/2 + (size.widthOffset or 0)}) do
         for _, z in ipairs({-size.length/2 + (size.lengthOffset or 0), size.length/2 + (size.lengthOffset or 0)}) do
             local rx, _, rz = localToLocal(vehicle.rootNode, self.reference, x, 0, z)
             self.minX, self.maxX, self.front = math.min(self.minX,rx), math.max(self.maxX,rx), math.max(self.front,rz)
+            self.back = math.min(self.back,rz)
         end
     end
     -- An attached rear pickup needs time to straighten after the tractor has
@@ -97,6 +113,10 @@ end
 function BaleApproachPlanner:isTractorClear(bale, offset)
     -- Front pickups take the bale before the tractor reaches it. For side/rear
     -- pickups protect the tractor's swept strip using the bale's bounding radius.
+    -- A rear three-point receiver approaches backwards and stops at pickup:
+    -- unlike a towed side wrapper, the tractor never passes over the bale.
+    if self.reversePickup and self.pickup.z+0.15+math.max(0.1,bale:getSafeDistance()-0.2)+
+            BaleApproachPlanner.TRACTOR_CLEARANCE<=self.back then return true end
     if self.pickup and self.pickup.z>self.front+0.2 then return true end
     local baleRadius=math.max(0.1,bale:getSafeDistance()-0.2)
     local baleX=-offset
@@ -123,9 +143,13 @@ function BaleApproachPlanner:createPlan(bale, fx, fz, edge)
     local lx,lz=fz,-fx
     local pickupZ=self.pickup and self.pickup.z or -3
     local tx,tz=bx+lx*offset-fx*pickupZ,bz+lz*offset-fz*pickupZ
-    local sx,sz=tx-fx*self.lead,tz-fz*self.lead
-    local exit=math.min(3,math.max(1.5,bale:getSafeDistance()+0.5))
-    local plan={sx=sx,sz=sz,ex=tx+fx*exit,ez=tz+fz*exit,fx=fx,fz=fz,
+    local travelSign=self.reversePickup and -1 or 1
+    local sx,sz=tx-fx*self.lead*travelSign,tz-fz*self.lead*travelSign
+    -- Mounted receivers must stop at the bale, without carrying the tractor
+    -- through it. The native grabber's nearest-distance check completes pickup.
+    local exit=self.pickup and self.pickup.threePoint and 0.15 or
+        math.min(3,math.max(1.5,bale:getSafeDistance()+0.5))
+    local plan={sx=sx,sz=sz,ex=tx+fx*exit*travelSign,ez=tz+fz*exit*travelSign,fx=fx,fz=fz,reverse=self.reversePickup,
         offset=offset,correction=correction,bale=bale,lead=self.lead,edge=edge~=nil}
     plan.goal=State3D(sx,-sz,math.atan2(-fz,fx))
     local start=PathfinderUtil.getVehiclePositionAsState3D(self.vehicle)
@@ -163,7 +187,8 @@ function BaleApproachPlanner:validatePlan(plan, constraints)
             local valid=true
             for i=0,math.ceil(length) do
                 local d=math.min(i,length)
-                local node=State3D(sx+plan.fx*d,-(sz+plan.fz*d),plan.goal.t)
+                local travelSign=plan.reverse and -1 or 1
+                local node=State3D(sx+plan.fx*d*travelSign,-(sz+plan.fz*d*travelSign),plan.goal.t)
                 node:setTrailerHeading(node.t)
                 if not constraints:isValidNode(node,false,true) then valid=false;break end
             end
